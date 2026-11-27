@@ -1,5 +1,7 @@
 ## Trabalho atual · Backup do Compras e anexos · codex · 27/11/2026
 
+Publicado e conferido. Servidor `painel-backup` v205 e interface `deb2dbe`; GitHub Pages 46067048364 concluído com sucesso. Cópia do Compras e anexos gravada no repositório privado existente e relida com verificação de integridade. A conferência autenticada pela tela publicada confirmou a cópia. Recuperação completa exercitada em ambiente isolado com arquivos fictícios; nenhuma restauração produtiva executada. A tentativa de cópia do Painel agora registra início antes da montagem, evitando bloquear as demais após uma interrupção; a última cópia válida do próprio Painel continua antiga e precisa de investigação independente. Testes: 2.381 regressões, testes focais de backup e recuperação, lint e build aprovados. Nenhum dado real ou credencial versionado. Vez encerrada.
+
 Pedido do dono: conferir o backup externo e garantir cópia e recuperação dos anexos do Compras. Clone isolado /tmp/painel-backup-compras-20261127, ramo codex/backup-compras-anexos-20261127. Acrescentar cópia incremental, verificação dos bytes no repositório privado já aprovado e recuperação dos registros e anexos com preservação dos dados existentes. Registrar a tentativa antes de montar a cópia do Painel para que uma interrupção não impeça os demais sistemas. Sem dados reais ou credenciais no repositório público. Publicação e cópia externa autorizadas pelo pedido; validar antes de publicar.
 
 ## Trabalho atual · Planejamento anual · codex · 18/11/2026
