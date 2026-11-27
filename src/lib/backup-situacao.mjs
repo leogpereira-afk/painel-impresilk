@@ -89,16 +89,17 @@ export function linhasDoBackup(status, SISTEMAS) {
  */
 export function detalheDaLinha(l) {
   const temTotal = typeof l.arquivosExistentes === "number";
+  const unidade = l.id === "compras" ? "partes de anexos" : "arquivos";
   const selo = l.estado === "semRodada"
     ? { tom: "bad", texto: "não voltou na rodada" }
     : l.estado === "copiando"
-      ? { tom: "neutral", texto: temTotal ? `copiando · ${l.arquivos ?? 0} de ${l.arquivosExistentes} arquivos` : `copiando · ${plural(l.partes || 0, "parte", "partes")}` }
+      ? { tom: "neutral", texto: temTotal ? `copiando · ${l.arquivos ?? 0} de ${l.arquivosExistentes} ${unidade}` : `copiando · ${plural(l.partes || 0, "parte", "partes")}` }
       : l.estado === "falhou"
         ? { tom: "bad", texto: "falhou" }
         : { tom: "ok", texto: typeof l.registros === "number" ? `ok · ${l.registros} registros` : "ok" };
   const arquivos = typeof l.arquivos !== "number" ? null
     : temTotal
-      ? `${l.arquivos} de ${l.arquivosExistentes} arquivos com cópia conferida${l.arquivosCopiadosNaRodada ? ` · ${l.arquivosCopiadosNaRodada} nesta rodada` : ""}`
+      ? `${l.arquivos} de ${l.arquivosExistentes} ${unidade} com cópia conferida${l.arquivosCopiadosNaRodada ? ` · ${l.arquivosCopiadosNaRodada} nesta rodada` : ""}`
       : plural(l.arquivos, "arquivo com cópia conferida", "arquivos com cópia conferida");
   const divergencias = Array.isArray(l.divergencias) ? l.divergencias.filter(Boolean).map(String) : [];
   const lapides = typeof l.lapides === "number" && l.lapides > 0

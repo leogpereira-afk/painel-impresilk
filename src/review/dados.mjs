@@ -81,8 +81,10 @@ export async function simularTrocaDeSenha() {
 }
 
 export async function simularBackup(action) {
+  if (action === 'conferirBackupCompras') return {ok:true,registros:12,anexos:2,partes:4};
+  if (action === 'restaurarBackupCompras') return {ok:true,restaurados:12,preservados:0,anexos:2,partes:4};
   if(action !== 'status') throw new Error('Prévia local: operação de backup não executada. Nenhum dado foi enviado ou restaurado.');
   // `?cenario=erro` tambem vale para o Backup: sem isto o estado de erro da tela nunca era fotografado.
   if(cenario() === 'erro') { await espera(300); throw new Error('Falha de conexão simulada para revisão.'); }
-  return {status:{capacidades:{restauroAtomico:true,arquivos:true,individual:true},atualizadoEm:new Date().toISOString(),sistemas:Object.fromEntries(sistemas.filter(s=>!['central','dre'].includes(s)).map((s,i)=>[s,{ok:s!=='pops',em:new Date(Date.now()-3600000).toISOString(),registros:120+i*15,erro:s==='pops'?'Falha simulada de conexão':undefined,porColecao:{'registros de demonstração':120+i*15}}]))}};
+  return {status:{capacidades:{restauroAtomico:true,arquivos:true,individual:true,recuperarCompras:true},atualizadoEm:new Date().toISOString(),sistemas:Object.fromEntries(sistemas.filter(s=>!['central','dre'].includes(s)).map((s,i)=>[s,{ok:s!=='pops',em:new Date(Date.now()-3600000).toISOString(),registros:120+i*15,erro:s==='pops'?'Falha simulada de conexão':undefined,porColecao:{'registros de demonstração':120+i*15}}]))}};
 }

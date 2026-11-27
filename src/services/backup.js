@@ -27,6 +27,9 @@ export const exportarBackup = () => chamar("exportar").then((r) => r.backup);
 export const restaurarBackup = (backup, apagarAntes = false) =>
   chamar("restaurar", { backup, apagarAntes });
 export const statusBackup = () => chamar("status").then((r) => r.status);
+export const conferirBackupCompras = (dia) => chamar("conferirBackupCompras", { dia });
+export const restaurarBackupCompras = (dia) => chamar("restaurarBackupCompras", { dia });
+
 export const registrarManual = () => chamar("registrarManual").catch(() => {});
 // Cada sistema recebe uma requisição própria; uma demora não segura a rodada inteira.
 export async function backupHubAgora(sistema, progresso) {

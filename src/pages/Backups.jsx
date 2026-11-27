@@ -14,7 +14,7 @@ import { Link } from "react-router-dom";
 import {
   AlertTriangle, ArchiveRestore, CheckCircle2, DatabaseBackup, Download, Loader2, ShieldCheck,
 } from "lucide-react";
-import { baixarBackup, restaurarBackup, lerArquivoBackup, statusBackup, backupHubAgora } from "../services/backup.js";
+import { baixarBackup, restaurarBackup, lerArquivoBackup, statusBackup, backupHubAgora, conferirBackupCompras, restaurarBackupCompras } from "../services/backup.js";
 import { situacaoDoBackup, quandoCurto, detalheDaLinha } from "../lib/backup-situacao.mjs";
 import { SISTEMAS, nomeCompletoSis } from "../lib/sistemas.js";
 import { Card, ErroModulo, SectionTitle, Skeleton } from "../components/ui.jsx";
@@ -34,7 +34,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
    olhasse pensaria em erro do backup, nao em nome faltando. Agora vem do
    registro (nomeCompletoSis): sistema novo entra na lista com nome de gente no
    primeiro dia. */
-function LinhaBackup({ l, capacidades, enviando, aoRefazer, agora }) {
+function LinhaBackup({ l, capacidades, enviando, aoRefazer, aoRecuperarCompras, agora }) {
   const [vendo, setVendo] = useState(false);
   const temConteudo = !!l.porColecao && Object.keys(l.porColecao).length > 0;
   // Selo, arquivos "X de Y", divergência da contagem e lápides (o PCP desde 11/10/2026).
@@ -65,6 +65,11 @@ function LinhaBackup({ l, capacidades, enviando, aoRefazer, agora }) {
           {refazer && (
             <button type="button" className="btn-outline h-10" disabled={enviando} onClick={() => aoRefazer(l.id)}>
               {l.estado === "copiando" ? "Continuar cópia" : "Refazer"}
+            </button>
+          )}
+          {l.id === "compras" && capacidades?.recuperarCompras && l.quando && (
+            <button type="button" className="btn-outline h-10" disabled={enviando} onClick={() => aoRecuperarCompras(l.quando)}>
+              Conferir ou recuperar
             </button>
           )}
         </span>
@@ -113,6 +118,31 @@ export default function Backups() {
   const [erroStatus, setErroStatus] = useState(null);
   const [aviso, setAviso] = useState(null);
   const [pendente, setPendente] = useState(null); // backup lido, aguardando confirmacao
+  const [diaCompras, setDiaCompras] = useState("");
+  const [conferenciaCompras, setConferenciaCompras] = useState(null);
+  const [operandoCompras, setOperandoCompras] = useState(false);
+  const [erroCompras, setErroCompras] = useState("");
+  function abrirCompras(quando) {
+    const data = new Date(quando);
+    setDiaCompras(Number.isFinite(data.getTime()) ? new Intl.DateTimeFormat("en-CA", {timeZone:"America/Sao_Paulo"}).format(data) : "");
+    setConferenciaCompras(null); setErroCompras("");
+  }
+  async function verificarCompras() {
+    setOperandoCompras(true); setErroCompras("");
+    try { setConferenciaCompras(await conferirBackupCompras(diaCompras)); }
+    catch (e) { setConferenciaCompras(null); setErroCompras(e.message); }
+    finally { setOperandoCompras(false); }
+  }
+  async function recuperarCompras() {
+    setOperandoCompras(true); setErroCompras("");
+    try {
+      const r = await restaurarBackupCompras(diaCompras);
+      setAviso({tom:"ok",texto:"Recuperação do Compras concluída. " + r.restaurados + " registros recuperados, " +
+        r.preservados + " preservados e " + r.anexos + " anexos conferidos."});
+      setDiaCompras(""); setConferenciaCompras(null);
+    } catch (e) { setErroCompras(e.message); }
+    finally { setOperandoCompras(false); }
+  }
   const agora = Date.now();
 
   const lerStatus = () => statusBackup()
@@ -255,13 +285,13 @@ export default function Backups() {
             ) : (
               <div>
                 {daCasa.map((l) => (
-                  <LinhaBackup key={l.id} l={l} capacidades={status.capacidades} enviando={enviando} aoRefazer={rodarBackup} agora={agora} />
+                  <LinhaBackup key={l.id} l={l} capacidades={status.capacidades} enviando={enviando} aoRefazer={rodarBackup} aoRecuperarCompras={abrirCompras} agora={agora} />
                 ))}
                 {deFora.length > 0 && (
                   <>
                     <p className="label mb-0 border-t px-4 pb-1 pt-3">Fora da Impresilk</p>
                     {deFora.map((l) => (
-                      <LinhaBackup key={l.id} l={l} capacidades={status.capacidades} enviando={enviando} aoRefazer={rodarBackup} agora={agora} />
+                      <LinhaBackup key={l.id} l={l} capacidades={status.capacidades} enviando={enviando} aoRefazer={rodarBackup} aoRecuperarCompras={abrirCompras} agora={agora} />
                     ))}
                   </>
                 )}
@@ -339,6 +369,30 @@ export default function Backups() {
           {status?.atualizadoEm ? ` Última rodada: ${quandoCurto(status.atualizadoEm, agora)}.` : ""}
         </p>
       </SaibaMais>
+
+      {diaCompras && (
+        <JanelaFormulario titulo="Conferir ou recuperar o Compras" ocupado={operandoCompras} aoFechar={() => { if (!operandoCompras) setDiaCompras(""); }}>
+          <div className="space-y-4">
+            <label className="block text-sm font-medium">Data da cópia
+              <input type="date" value={diaCompras} disabled={operandoCompras} className="input mt-1 block"
+                onChange={(e) => { setDiaCompras(e.target.value); setConferenciaCompras(null); setErroCompras(""); }} />
+            </label>
+            <p className="text-sm text-slate-600">A conferência lê a cópia externa e verifica cada parte dos anexos.</p>
+            {erroCompras && <p className="text-sm text-red-700" role="alert">{erroCompras}</p>}
+            {conferenciaCompras && <p className="text-sm text-emerald-700" role="status">
+              Cópia conferida · {conferenciaCompras.registros} registros e {conferenciaCompras.anexos} anexos.
+            </p>}
+            <p className="text-sm text-slate-600">A recuperação acrescenta registros e arquivos ausentes, preservando os que já existem.</p>
+            <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+              <button type="button" className="btn-ghost" disabled={operandoCompras} onClick={() => setDiaCompras("")}>Fechar</button>
+              <button type="button" className="btn-outline" disabled={operandoCompras} onClick={verificarCompras}>Conferir cópia</button>
+              <button type="button" className="btn-primary" disabled={operandoCompras || !conferenciaCompras} onClick={recuperarCompras}>
+                {operandoCompras ? "Aguarde…" : "Recuperar cópia"}
+              </button>
+            </div>
+          </div>
+        </JanelaFormulario>
+      )}
 
       {pendente && (
         <JanelaFormulario titulo="Restaurar o Painel a partir de um arquivo?" classe="janela-estreita"
