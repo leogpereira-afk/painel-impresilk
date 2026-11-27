@@ -1,3 +1,7 @@
+## Trabalho atual · Backup do Compras e anexos · codex · 27/11/2026
+
+Pedido do dono: conferir o backup externo e garantir cópia e recuperação dos anexos do Compras. Clone isolado /tmp/painel-backup-compras-20261127, ramo codex/backup-compras-anexos-20261127. Acrescentar cópia incremental, verificação dos bytes no repositório privado já aprovado e recuperação dos registros e anexos com preservação dos dados existentes. Registrar a tentativa antes de montar a cópia do Painel para que uma interrupção não impeça os demais sistemas. Sem dados reais ou credenciais no repositório público. Publicação e cópia externa autorizadas pelo pedido; validar antes de publicar.
+
 ## Trabalho atual · Planejamento anual · codex · 18/11/2026
 
 Publicação autorizada pelo dono em 18/11/2026. Botão incluído na faixa Empresa/Produção/Reuniões/Demandas/Consultorias. Migration aplicada e função painel-planejamento v1 ACTIVE, acesso anônimo recusado com 401. Importação privada autorizada executada de forma atômica, sem sobrescrever registros anteriores. Acompanhamento da publicação da interface em andamento.

@@ -21,6 +21,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { verificarJwt, crachaRevogado } from "../_shared/cripto.ts";
 
 import {capturarArquivos,prepararArquivos} from "../_shared/arquivos-backup.ts";
+import {conferirBackupCompras, verificarPartesCompras, recuperarPartesCompras, resumoCompras} from "../_shared/backup-compras.mjs";
 import {conferirCopiaVirada} from "../_shared/virada-backup.mjs";
 import {buscarComRetentativa} from "../_shared/repetir-http.ts";
 import {proximoBackup} from "../_shared/fila-backup.mjs";
@@ -470,6 +471,98 @@ async function guardarArquivoPCP(bucket: string, sha256: string, bytes: Uint8Arr
   }
 }
 
+
+// O destino é o repositório privado já configurado para o Hub.
+async function lerCopiaCompras(caminho: string): Promise<Uint8Array> {
+  if (!/^(arquivos\/compras-arquivos\/[a-f0-9]{64}|compras\/\d{4}-\d{2}-\d{2}\.json)$/.test(caminho)) throw new Error("Caminho inválido da cópia.");
+  const r = await buscarComRetentativa("https://api.github.com/repos/" + GH_REPO + "/contents/" + caminho, {
+    headers: {Authorization:"Bearer " + GH_TOKEN,Accept:"application/vnd.github.raw+json","User-Agent":"impresilk-painel-backup"}
+  });
+  if (!r.ok) throw new Error("Não foi possível ler a cópia no repositório privado: " + r.status);
+  return new Uint8Array(await r.arrayBuffer());
+}
+const lerParteCompras = (hash: string) => lerCopiaCompras("arquivos/compras-arquivos/" + hash);
+
+async function guardarParteCompras(bucket: string, hash: string, bytes: Uint8Array) {
+  if (bucket !== "compras-arquivos" || !/^[a-f0-9]{64}$/.test(hash)) throw new Error("Parte do Compras inválida.");
+  const url = "https://api.github.com/repos/" + GH_REPO + "/contents/arquivos/compras-arquivos/" + hash;
+  const headers = {Authorization:"Bearer " + GH_TOKEN,Accept:"application/vnd.github+json","User-Agent":"impresilk-painel-backup"};
+  const pausa = () => Object.assign(new Error("O GitHub pediu pausa nas gravações."),{pausa:true});
+  const atual = await buscarComRetentativa(url,{headers});
+  if (atual.status === 404) {
+    const envio = await buscarComRetentativa(url,{method:"PUT",headers,body:JSON.stringify({message:"backup de anexo do compras",content:base64(bytes)})});
+    if (!envio.ok) {
+      if (await limiteDoGithub(envio)) throw pausa();
+      throw new Error("Falha ao guardar parte do anexo: " + envio.status);
+    }
+  } else if (!atual.ok) {
+    if (await limiteDoGithub(atual)) throw pausa();
+    throw new Error("Falha ao consultar parte do anexo: " + atual.status);
+  }
+  const copia = await lerParteCompras(hash);
+  if (copia.length !== bytes.length || await resumoCompras(copia) !== hash) throw new Error("A cópia enviada do anexo não confere.");
+}
+
+async function sequenciasCompras() {
+  const {data,error} = await sb.from("compras_seq").select("colecao,n");
+  if (error) throw new Error("Não foi possível copiar a numeração do Compras.");
+  const seq: Record<string,number> = {};
+  for (const linha of data || []) if (["sc","cot","oc"].includes(linha.colecao)) {
+    const n = Number(linha.n);
+    if (!Number.isSafeInteger(n) || n < 0) throw new Error("Numeração inválida no Compras.");
+    seq[linha.colecao] = n;
+  }
+  return seq;
+}
+
+async function copiarCompras(sys: any) {
+  const semDestino = await conferirDestino();
+  if (semDestino) throw new Error(semDestino.motivo);
+  const chave = "backup_arquivos_compras";
+  const {data,error} = await sb.from("painel_meta").select("valor").eq("chave",chave).maybeSingle();
+  if (error) throw new Error("Não foi possível consultar o progresso dos anexos do Compras.");
+  const copia = await copiarArquivosIncremental({
+    buckets:["compras-arquivos"],estado:data?.valor || {},bucketDe:(n:string)=>sb.storage.from(n),
+    guardar:guardarParteCompras,teto:{arquivos:1,bytes:3*1024*1024,ms:20_000},
+  });
+  const progresso = await sb.from("painel_meta").upsert({chave,valor:copia.estado,atualizado_em:new Date().toISOString()},{onConflict:"chave"});
+  if (progresso.error) throw new Error("Não foi possível confirmar o progresso da cópia dos anexos.");
+  const status: any = {
+    nome:sys.nome,em:new Date().toISOString(),ok:false,
+    arquivos:copia.comCopia,arquivosExistentes:copia.existem,partes:copia.comCopia,
+    emAndamento:!copia.completo && !copia.falhas.length,
+    erro:copia.falhas.length ? "Não foi possível copiar um anexo: " + copia.falhas[0].erro :
+      !copia.completo ? "Cópia dos anexos em andamento." : null,
+  };
+  if (!copia.completo) return status;
+  const atual = await puxarSistema(sys);
+  const backup = {...atual,formato:"compras-backup-1",seq:await sequenciasCompras(),
+    arquivos:copia.manifesto["compras-arquivos"],arquivosCompletos:true};
+  delete backup.fotos;
+  const conferencia = conferirBackupCompras(backup);
+  await verificarPartesCompras(backup.arquivos,lerParteCompras);
+  const envio = await enviarParaGithub("compras",backup);
+  if (!envio.ok) throw new Error(envio.motivo || "Não foi possível guardar o backup do Compras.");
+  const salvo = await lerCopiaCompras(envio.caminho);
+  const original = new TextEncoder().encode(JSON.stringify(backup));
+  if (salvo.length !== original.length || await resumoCompras(salvo) !== await resumoCompras(original))
+    throw new Error("A cópia dos dados do Compras não passou na conferência.");
+  const porColecao: Record<string,number> = {};
+  for (const registro of backup.registros) porColecao[registro._col] = (porColecao[registro._col] || 0) + 1;
+  return {...status,ok:true,emAndamento:false,erro:null,registros:conferencia.registros,
+    anexos:conferencia.anexos,porColecao,caminho:envio.caminho};
+}
+
+async function obterBackupCompras(dia: unknown) {
+  if (typeof dia !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dia)) throw new Error("Informe o dia da cópia no formato AAAA-MM-DD.");
+  const semDestino = await conferirDestino();
+  if (semDestino) throw new Error(semDestino.motivo);
+  const bytes = await lerCopiaCompras("compras/" + dia + ".json");
+  const backup = JSON.parse(new TextDecoder().decode(bytes));
+  const conferencia = conferirBackupCompras(backup);
+  return {backup,conferencia};
+}
+
 async function copiarPCP(sys: any, { forcar = false }: { forcar?: boolean } = {}) {
   const agora = new Date().toISOString(), hoje = diaSP(agora);
   const semDestino = await conferirDestino();
@@ -543,7 +636,12 @@ async function executarBackupHub(somente?: string, { forcar = false }: { forcar?
   };
 
   // 1) o próprio painel. Cada sistema falha sozinho.
-  if(executar("painel")) { try {
+  if(executar("painel")) {
+    // A tentativa precisa aparecer antes de montar o backup, inclusive se a
+    // função for interrompida pelo limite de memória do provedor.
+    porSistema.painel = {em:agora,ok:false,erro:"Cópia iniciada; o agendamento tentará novamente se ela não concluir."};
+    await confirmar("painel");
+    try {
     const bkp = await montarBackupPainel();
     /* Confere o backup contra o banco ANTES de reportar sucesso: um backup que
        nao copiou tudo nao e um backup bom com um detalhe, e a diferenca precisa
@@ -656,6 +754,8 @@ async function executarBackupHub(somente?: string, { forcar = false }: { forcar?
       await confirmar(sys.key);
       if(sys.key==='pcp') {
         porSistema[sys.key]=await copiarPCP(sys, { forcar });
+      } else if(sys.key==='compras') {
+        porSistema[sys.key]=await copiarCompras(sys);
       } else if(sys.key==='bosques' || sys.particionado===true) {
         porSistema[sys.key]=await copiarPorPartes(sys);
       } else {
@@ -712,7 +812,7 @@ Deno.serve(async (req: Request) => {
       return resposta({ erro: "Seu acesso foi encerrado.", semSessao: true }, 401);
     }
     if (!s) return resposta({ erro: "Entre no sistema.", semSessao: true }, 401);
-    return resposta({ ok: true, status: {...(await lerStatus() || {}),capacidades:{restauroAtomico:true,arquivos:true,individual:true,sistemas:['painel','fortemais',...sistemasExternos().map(s=>s.key)]}} });
+    return resposta({ ok: true, status: {...(await lerStatus() || {}),capacidades:{restauroAtomico:true,arquivos:true,individual:true,recuperarCompras:true,sistemas:['painel','fortemais',...sistemasExternos().map(s=>s.key)]}} });
   }
 
   // sistemas: diagnostico read-only -- QUAIS sistemas este backup enxerga hoje.
@@ -784,6 +884,37 @@ Deno.serve(async (req: Request) => {
 
       case "backupAgora":
         return resposta({ ok: true, sistemas: await backupDoHub(corpo.sistema) });
+      case "conferirBackupCompras": {
+        try {
+          const {backup,conferencia} = await obterBackupCompras(corpo.dia);
+          await verificarPartesCompras(backup.arquivos,lerParteCompras);
+          return resposta({ok:true,...conferencia});
+        } catch(e) {
+          return resposta({erro:"Não foi possível conferir a cópia do Compras: " + String((e as Error)?.message || "erro").slice(0,200)},400);
+        }
+      }
+
+      case "restaurarBackupCompras": {
+        try {
+          const {backup,conferencia} = await obterBackupCompras(corpo.dia);
+          const partesCriadas = await recuperarPartesCompras(backup.arquivos,lerParteCompras,sb.storage.from("compras-arquivos"));
+          const configuracao: Record<string,unknown> = {};
+          for (const chave of ["empresa","obras","setores","unidades","disciplinas","tiposDoc","assinaturas","clausulasOC"])
+            if (Object.hasOwn(backup.cfg,chave)) configuracao[chave] = backup.cfg[chave];
+          const {data,error} = await sb.rpc("compras_restaurar_backup",{
+            p_registros:backup.registros,p_cfg:configuracao,p_sequencias:backup.seq
+          });
+          if (error || !Number.isInteger(data?.restaurados) || !Number.isInteger(data?.preservados))
+            throw new Error("As partes foram conferidas, mas os registros não puderam ser recuperados.");
+          const log = await sb.from("compras_log").insert({entrada:{acao:"recuperou cópia externa",por:s.nome || s.sub || "Direção",
+            dia:corpo.dia,restaurados:data.restaurados,preservados:data.preservados,partesCriadas}});
+          if (log.error) console.warn("[painel-backup] recuperação concluída sem registrar o histórico.");
+          return resposta({ok:true,...data,anexos:conferencia.anexos,partes:conferencia.partes,partesCriadas});
+        } catch(e) {
+          return resposta({erro:"Não foi possível recuperar a cópia do Compras: " + String((e as Error)?.message || "erro").slice(0,200)},400);
+        }
+      }
+
 
       case "restaurar": {
         const bk = corpo.backup;
