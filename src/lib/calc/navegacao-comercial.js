@@ -1,3 +1,5 @@
+import {ENDERECO_DIRETO} from '../sistemas.js';
+
 // O endereço identifica a ferramenta; seus filtros ficam na própria query.
 // As permissões continuam sendo as dos módulos originais, inclusive no servidor.
 export const SECOES_COMERCIAIS = Object.freeze([
@@ -8,6 +10,7 @@ export const SECOES_COMERCIAIS = Object.freeze([
   {id:'contas-atrasadas',nome:'Contas atrasadas',caminho:'/comercial/contas-atrasadas',modulo:'contas-atrasadas',icone:'contas'},
   // Brief sempre teve entrada para toda sessão e autenticação própria.
   {id:'brief',nome:'Brief',caminho:'/comercial/brief',modulo:null,icone:'brief'},
+  {id:'compras',nome:'Acompanhamento de compras',caminho:`${ENDERECO_DIRETO.compras}#/acompanhamento`,modulo:'orcamentos',icone:'compras',externo:true},
   {id:'dashboard',nome:'Dashboard',caminho:'/comercial/dashboard',modulo:'orcamentos',icone:'dashboard'},
 ]);
 

@@ -1,6 +1,6 @@
 import {lazy,Suspense,useEffect,useRef} from 'react';
 import {Link,Navigate,useLocation} from 'react-router-dom';
-import {LayoutDashboard,CalendarCheck,Landmark,BookOpen,Clock3,ClipboardList,ChartNoAxesCombined,LockKeyhole} from 'lucide-react';
+import {LayoutDashboard,CalendarCheck,Landmark,BookOpen,Clock3,ClipboardList,ShoppingCart,ChartNoAxesCombined,LockKeyhole} from 'lucide-react';
 import {podeAbrir} from '../lib/sessao.js';
 import {secoesComerciais,secaoComercialAtual,destinoSecaoComercial,destinoComercialLegado} from '../lib/calc/navegacao-comercial.js';
 import GuardaDeRota from '../components/GuardaDeRota.jsx';
@@ -15,8 +15,8 @@ const GlossarioComercial=lazy(()=>import('./GlossarioComercial.jsx'));
 const ContasAtrasadas=lazy(()=>import('./ContasAtrasadas.jsx'));
 const FerramentaBrief=lazy(()=>import('./FerramentaBrief.jsx'));
 const DashboardComercial=lazy(()=>import('./DashboardComercial.jsx'));
-const ACENTOS={visao:'roxo',compromissos:'azul',bancos:'ciano',glossario:'azul',contas:'alerta',brief:'ciano',dashboard:'roxo'};
-const ICONES={visao:LayoutDashboard,compromissos:CalendarCheck,bancos:Landmark,glossario:BookOpen,contas:Clock3,brief:ClipboardList,dashboard:ChartNoAxesCombined};
+const ACENTOS={visao:'roxo',compromissos:'azul',bancos:'ciano',glossario:'azul',contas:'alerta',brief:'ciano',compras:'ciano',dashboard:'roxo'};
+const ICONES={visao:LayoutDashboard,compromissos:CalendarCheck,bancos:Landmark,glossario:BookOpen,contas:Clock3,brief:ClipboardList,compras:ShoppingCart,dashboard:ChartNoAxesCombined};
 
 function TelaAtiva({secao,sessao}) {
   switch(secao.id){
@@ -60,7 +60,9 @@ function CentralComercialTela({sessao}) {
   return <div className="central-comercial">
     <nav className="central-comercial__nav sem-impressao" aria-label="Central Comercial">
       {secoes.map(s=>{const Icone=ICONES[s.icone];return <Link key={s.id} to={s.id===secao?.id?`${s.caminho}${location.search}${location.hash}`:destinoSecaoComercial(s,memoria.current)}
-        className={`central-comercial__link ${s.id==='dashboard'?'central-comercial__link--dashboard':''}`}
+        className={`central-comercial__link central-comercial__link--${s.id}`}
+        target={s.externo?'_blank':undefined} rel={s.externo?'noopener noreferrer':undefined}
+        title={s.externo?'Abrir acompanhamento de compras em nova aba':undefined}
         data-acento={ACENTOS[s.icone]} aria-current={secao?.id===s.id?'page':undefined}><span className="central-comercial__icone" aria-hidden="true"><Icone size={17} aria-hidden="true"/></span><span>{s.nome}</span></Link>;})}
     </nav>
     <section ref={foco} tabIndex={-1} aria-label={secao?.nome||'Área não encontrada'}

@@ -30,7 +30,7 @@ try{
   await abrir('/bancos?teste=1');
   await page.getByRole('heading',{name:'Bancos e Pix',exact:true}).waitFor();
   assert.ok(page.url().endsWith('#/comercial/bancos?teste=1'),'a URL legada precisa preservar a query');
-  assert.deepEqual(await nav().getByRole('link').allTextContents(),['Visão geral','Compromissos','Bancos e Pix','Glossário','Contas atrasadas','Brief','Dashboard']);
+  assert.deepEqual(await nav().getByRole('link').allTextContents(),['Visão geral','Compromissos','Bancos e Pix','Glossário','Contas atrasadas','Brief','Acompanhamento de compras','Dashboard']);
   const lateral=page.getByRole('navigation',{name:'Módulos do painel',exact:true});
   assert.equal(await lateral.getByRole('link',{name:'Comercial',exact:true}).count(),1);
   for(const nome of ['Bancos e Pix','Glossário','Contas atrasadas','Brief'])assert.equal(await lateral.getByRole('link',{name:nome,exact:true}).count(),0);

@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {ENDERECO_DIRETO} from '../src/lib/sistemas.js';
 
 const require=createRequire(import.meta.url);
 const {build}=createRequire(require.resolve('vite'))('esbuild');
@@ -57,8 +58,20 @@ test('acesso direto a Dashboard ou cobranças sem permissão não monta a págin
 
 test('navegação completa conserva ordem e só monta a ferramenta selecionada',async()=>{
   const html=await renderizar(['*'],'/comercial/dashboard?aba=produtos&ano=2026');
-  assert.deepEqual(links(html),['/comercial','/comercial/compromissos','/comercial/bancos','/comercial/glossario','/comercial/contas-atrasadas','/comercial/brief','/comercial/dashboard?aba=produtos&amp;ano=2026']);
+  assert.deepEqual(links(html),['/comercial','/comercial/compromissos','/comercial/bancos','/comercial/glossario','/comercial/contas-atrasadas','/comercial/brief',`${ENDERECO_DIRETO.compras}#/acompanhamento`,'/comercial/dashboard?aba=produtos&amp;ano=2026']);
   assert.deepEqual([...html.matchAll(/data-tela="([^"]+)"/g)].map(m=>m[1]),['DashboardComercial']);
+});
+
+test('Comercial abre diretamente o acompanhamento em nova aba sem copiar seus filtros',async()=>{
+  const html=await renderizar(['orcamentos'],'/comercial?aba=clientes&de=2026-11-01');
+  const link=html.match(/<a\b[^>]*class="central-comercial__link central-comercial__link--compras"[^>]*>/)?.[0];
+  assert.ok(link,'o perfil comercial precisa do atalho de acompanhamento');
+  assert.ok(link.includes(`href="${ENDERECO_DIRETO.compras}#/acompanhamento"`));
+  assert.match(link,/target="_blank"/);
+  assert.match(link,/rel="noopener noreferrer"/);
+  assert.doesNotMatch(link,/aria-current=|\?aba=|\?de=/);
+  assert.match(html,/Acompanhamento de compras/);
+  assert.match(html,/data-tela="Comercial"/);
 });
 
 test('Compromissos usa tela completa e permissão própria, sem abrir dados comerciais',async()=>{
