@@ -70,6 +70,10 @@
   --cc-critico:#ffa1b0; --cc-critico-suave:#422934;
 }
 .dark .central-comercial .dash-kpi-action:hover { box-shadow:0 3px 12px #0002; }
+@media(min-width:701px) and (max-width:1350px) {
+  .central-comercial .central-comercial__link { padding:7px 6px; gap:5px; font-size:12px; }
+  .central-comercial__icone { width:23px; height:25px; }
+}
 @media(max-width:700px) {
   .central-comercial .central-comercial__link { padding:8px 4px; gap:5px; }
   .central-comercial__icone { width:23px; height:25px; border-radius:7px; }

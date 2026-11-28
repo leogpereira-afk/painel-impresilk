@@ -1,5 +1,7 @@
 ## Trabalho atual · Atalho de compras no Comercial · codex · 27/11/2026
 
+Primeira publicação a18e9f0 conferida: Pages 46099085794 concluído com sucesso, seis arquivos oficiais idênticos ao build por SHA-256, e clique na sessão real abriu o acompanhamento já autenticado em nova aba. Em uma tela de 1280 px, a barra exigiu rolagem para mostrar o Dashboard. Compactação pontual entre 701 e 1350 px aprovada na revisão independente e no build; navegador local confirmou os oito links inteiros, com largura de conteúdo igual à largura da barra e altura de 50 px. Publicação deste ajuste em andamento antes de encerrar.
+
 Pré-publicação aprovada: revisão independente sem bloqueios; 2.382 regressões, 1.496 testes de cálculo, build oficial e diff-check aprovados. Lint sem erros, com o aviso preexistente em Agenda. Integração sobre origin/main ca738dc, sem alteração concorrente. Publicar somente os arquivos deste atalho e conferir a versão oficial.
 
 Pedido do dono: inserir, no topo da Central Comercial, um botão de acesso ao acompanhamento de compras. Clone isolado /tmp/painel-comercial-compras-20261127, ramo codex/acesso-compras-comercial-20261127, base ca738dc. Atalho antes do Dashboard, com endereço direto derivado do cadastro de sistemas e abertura em nova aba. Implementação e verificação local concluídas. Publicação autorizada expressamente pelo dono após a prévia, com “sim”, e em andamento. Referências remotas atualizadas e protocolo relido antes da publicação. Sem alteração no servidor ou nos registros.
