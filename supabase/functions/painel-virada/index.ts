@@ -1,3 +1,4 @@
+import {verDiario, alterarDiario} from '../_shared/diario-bordo.mjs';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { verificarJwt, crachaRevogado } from '../_shared/cripto.ts';
 import { identidadePresenca } from '../_shared/reunioes-presenca.mjs';
@@ -85,7 +86,7 @@ Deno.serve(async (req: Request) => {
       if (sessao.master !== true) throw new ErroVirada('Somente a direção pode configurar os participantes.', 403);
       return json({ ok: true, pessoas: await pessoasRH() });
     }
-    if (!['listar', 'foto', 'documentoPdi', ...MUTACOES].includes(b.action)) throw new ErroVirada('Ação inválida.', 400);
+    if (!['diarioListar', 'diarioSalvar', 'diarioBaixar', 'listar', 'foto', 'documentoPdi', ...MUTACOES].includes(b.action)) throw new ErroVirada('Ação inválida.', 400);
     const [antes, identidade] = await Promise.all([cicloAtual(), identidadePresenca(sb, sessao.sub)]);
     if (identidade.indisponivel) throw new ErroVirada(identidade.motivo, 503);
     const ator = atorDoCiclo(antes, sessao, identidade);
@@ -93,6 +94,32 @@ Deno.serve(async (req: Request) => {
       const atual = atorDoCiclo(ciclo, sessao, identidade);
       return { ok: true, ciclo: apresentarCiclo(ciclo, atual), ator: atual, podeConfigurar: atual.direcao };
     };
+    if (['diarioListar', 'diarioSalvar', 'diarioBaixar'].includes(b.action)) {
+      const atual = b.action === 'diarioSalvar'
+        ? alterarDiario(antes, ator, b, ator.direcao && b.rhId ? await pessoasRH() : [])
+        : antes;
+      if (b.action === 'diarioSalvar') await gravar(atual, antes.versao);
+      const painel = verDiario(atual, ator);
+      if (!ator.direcao && !painel.pessoas.length) {
+        if (b.action === 'diarioBaixar') throw new ErroVirada('Material indisponível.', 403);
+        return json({...painel, materiais:[]});
+      }
+      let consulta = sb.from('diario_materiais').select('codigo,titulo,arquivo,mime,tamanho,sha256,partes,acesso,disponivel');
+      if (!ator.direcao) consulta = consulta.eq('acesso','equipe');
+      if (b.action === 'diarioBaixar') {
+        if (typeof b.codigo !== 'string' || b.codigo.length > 80 || !Number.isSafeInteger(b.inicio) || b.inicio < 0) throw new ErroVirada('Parte inválida.');
+        const {data:item,error} = await consulta.eq('codigo',b.codigo).eq('disponivel',true).maybeSingle();
+        if (error) throw error;
+        if (!item || b.inicio >= item.partes) throw new ErroVirada('Material indisponível.',404);
+        const {data:partes,error:falha} = await sb.from('diario_material_partes').select('indice,dados').eq('codigo',item.codigo)
+          .gte('indice',b.inicio).lt('indice',Math.min(b.inicio+12,item.partes)).order('indice');
+        if (falha) throw falha;
+        return json({ok:true,partes});
+      }
+      const {data:materiais,error} = await consulta.order('titulo');
+      if (error) throw error;
+      return json({...painel, materiais});
+    }
     if (b.action === 'listar') return json(resposta(antes));
     if (b.action === 'foto') {
       if (!antes || b.idCiclo !== antes.id) throw new ErroVirada('Ciclo não encontrado.', 404);

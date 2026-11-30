@@ -33,7 +33,7 @@ export default function CentralShell({children,sessao,aoSair,controles}) {
   const calendarioDestino=podeAbrir('calendario-empresa',sessao)?'/calendario-empresa':podeAbrir('agenda',sessao)?'/agenda':podeAbrir('reunioes',sessao)?'/reunioes':'/demandas';
   const naComercial=ehRotaComercial(location.pathname);
   const comercialDestino=destinoCentralComercial(m=>podeAbrir(m,sessao));
-  const titulo = naComercial ? 'Central Comercial' : location.pathname.startsWith('/patrimonio') ? 'Patrimônio' : noCalendario ? 'Calendário' : naCentral ? 'Sistemas e configurações' : MODULOS.find(m=>`/${m.id}`===location.pathname)?.nome || 'Início';
+  const titulo = location.pathname === '/diario-de-bordo' ? 'Diário de Bordo' : naComercial ? 'Central Comercial' : location.pathname.startsWith('/patrimonio') ? 'Patrimônio' : noCalendario ? 'Calendário' : naCentral ? 'Sistemas e configurações' : MODULOS.find(m=>`/${m.id}`===location.pathname)?.nome || 'Início';
   useEffect(()=>setMenu(false),[location.pathname,location.search]);
   useEffect(()=>{
     if(!menu)return;
@@ -68,6 +68,7 @@ export default function CentralShell({children,sessao,aoSair,controles}) {
         <NavLink end to="/" className={({isActive})=>isActive?'selected':''}><span className="review-link-emoji" aria-hidden="true">🏠</span>Início</NavLink>
         {(podeAbrir('calendario-empresa',sessao)||podeAbrir('agenda',sessao)||podeAbrir('reunioes',sessao)||podeAbrir('demandas',sessao))&&<Link to={calendarioDestino} className={noCalendario?'selected':''} aria-current={noCalendario?'page':undefined}><span className="review-link-emoji" aria-hidden="true">📅</span>Calendário</Link>}
         {podeAbrir('compromissos',sessao)&&<Link to="/comercial/compromissos" className={location.pathname==='/comercial/compromissos'?'selected':''} aria-current={location.pathname==='/comercial/compromissos'?'page':undefined}><span className="review-link-emoji" aria-hidden="true">📅</span>Compromissos</Link>}
+        {podeAbrir('virada',sessao)&&<NavLink end to="/diario-de-bordo" className={({isActive})=>isActive?'selected':''}><span className="review-link-emoji" aria-hidden="true">📓</span>Diário de Bordo</NavLink>}
       </nav>
       </details>
       <div className="review-sidebar-scroll">
