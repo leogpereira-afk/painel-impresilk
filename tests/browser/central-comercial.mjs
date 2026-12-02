@@ -143,6 +143,20 @@ try{
   await semOverflow();
   await page.screenshot({path:`${saida}/dashboard-mobile.png`,fullPage:false});
   console.log('OK: navegação e conteúdo responsivos a 390px');
+  await abrir('/comercial','comercial-ana');
+  const notas=page.getByRole('navigation',{name:'Notas fiscais',exact:true});
+  const planilha=notas.getByRole('link',{name:'Planilha de emissão de NF',exact:true});
+  const pasta=notas.getByRole('link',{name:'Pasta de NF',exact:true});
+  await planilha.waitFor(); await pasta.waitFor();
+  assert.equal(await planilha.getAttribute('href'),'https://docs.google.com/spreadsheets/d/planilha-exemplo/edit#gid=0');
+  assert.equal(await pasta.getAttribute('href'),'https://drive.google.com/drive/folders/pasta-exemplo');
+  for(const link of [planilha,pasta])assert.equal(await link.getAttribute('target'),'_blank');
+  for(const width of [375,1280]){
+    await page.setViewportSize({width,height:900});
+    const [a,b]=await Promise.all([planilha.boundingBox(),pasta.boundingBox()]);
+    assert.ok(Math.abs(a.y-b.y)<1 && a.x+a.width<=b.x,'atalhos de NF lado a lado');
+    await semOverflow();
+  }
   assert.deepEqual(erros,[],'o navegador não deve apresentar erro JavaScript');
   console.log(JSON.stringify({resultado:'aprovado',errosJavaScript:erros.length,pedidosExternosBloqueados:bloqueadas.length,screenshots:saida}));
 }finally{await browser.close();}

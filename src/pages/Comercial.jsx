@@ -12,6 +12,7 @@ import ConsultaClientes from '../components/ConsultaClientes.jsx';
 import {clienteCorresponde} from '../../supabase/functions/_shared/consulta-clientes.mjs';
 import {resumoFinanceiroComercial} from '../lib/calc/financeiroComercial.js';
 import ComercialDicas from '../components/ComercialDicas.jsx';
+import AtalhosNf from '../components/comercial/AtalhosNf.jsx';
 import Dialogo from '../components/comercial/DialogoComercial.jsx';
 import AcaoForm from '../components/comercial/AcaoComercial.jsx';
 import MetaResumo from '../components/comercial/MetaComercial.jsx';
@@ -86,6 +87,7 @@ function ComercialTela({sessao,integrada}){
    <button className="btn-outline" onClick={()=>setRevisao(n=>n+1)} disabled={carregando}><RefreshCw size={16} aria-hidden="true"/><span>Atualizar</span></button>
    <button className="btn-primary" onClick={()=>setModal({tipo:'novo'})}><Plus size={18} aria-hidden="true"/>Novo orçamento</button>
   </div>}/>
+ <AtalhosNf/>
  <details className="com-tools-drawer sem-impressao"><summary>Atalhos e materiais <ChevronRight size={14}/></summary><nav className="com-shortcuts sem-impressao" aria-label="Atalhos da rotina comercial">
  {calendario&&<Link className="com-shortcut com-shortcut-calendar" state={retornoComercial} to={`/${calendario}?mes=${filtro.de.slice(0,7)}`}><CalendarDays size={18} aria-hidden="true"/><span>Calendário</span><ChevronRight size={14} aria-hidden="true"/></Link>}
  {podeAbrir('compromissos',sessao)&&<Link className="com-shortcut com-shortcut-appointments" state={retornoComercial} to="/compromissos"><CalendarCheck size={18} aria-hidden="true"/><span>Compromissos</span><ChevronRight size={14} aria-hidden="true"/></Link>}
