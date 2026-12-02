@@ -1,6 +1,6 @@
 ## Trabalho atual · Atalhos de NF na Central Comercial · codex · 02/12/2026
 
-Escopo: exibir juntos a planilha de emissão e a pasta de notas fiscais na Visão geral do Comercial, com destinos privados por sessão. Implementação e testes locais concluídos.
+Publicação autorizada pelo dono. A Visão geral do Comercial exibe lado a lado a planilha de emissão de NF e a pasta de NF. A função do servidor foi publicada e conferida antes da interface. Após a publicação no Pages, os dois cliques na sessão de Direção abriram em novas abas a planilha na guia configurada e a pasta correta do Drive. Vez encerrada.
 
 ## Trabalho anterior · Diário de Bordo no Painel de Gestão · codex · 30/11/2026
 
