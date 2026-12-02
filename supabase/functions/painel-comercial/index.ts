@@ -17,6 +17,34 @@ const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':
 const json=(v:any,status=200)=>new Response(JSON.stringify(v),{status,headers});
 async function todas(criar:any){const xs:any[]=[];for(let inicio=0;inicio<100000;inicio+=500){const {data,error}=await criar().range(inicio,inicio+499);if(error)throw Object.assign(new Error('Não foi possível ler todos os registros.'),{status:503});xs.push(...data);if(data.length<500)return xs;}throw Object.assign(new Error('Consulta excedeu o limite. Reduza o período.'),{status:422});}
 const hojeLocal=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+
+async function consultarAtalhosNf() {
+  async function registro(colecao: string, id: string) {
+    const {data, error} = await sb.from('painel_registros').select('registro')
+      .eq('colecao', colecao).eq('id', id).maybeSingle();
+    if (error) throw new Error('Falha ao consultar os atalhos de NF.');
+    return data?.registro;
+  }
+
+  const config = await registro('comercial_atalhos', 'nf');
+  const idGoogle = (id: unknown): id is string =>
+    typeof id === 'string' && /^[A-Za-z0-9_-]{20,}$/.test(id);
+  const pasta = idGoogle(config?.pastaId)
+    ? `https://drive.google.com/drive/folders/${config.pastaId}` : null;
+
+  // A referência vem exclusivamente da configuração privada da direção.
+  const id = config?.planilhaRegistroId;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)) return {planilha: null, pasta};
+  const planilha = await registro('planilhas', id);
+  if (!idGoogle(planilha?.docId)) return {planilha: null, pasta};
+  const gid = planilha.gid ?? '';
+  const abaValida = (typeof gid === 'string' && /^\d*$/.test(gid))
+    || (Number.isSafeInteger(gid) && gid >= 0);
+  if (!abaValida) return {planilha: null, pasta};
+  const url = `https://docs.google.com/spreadsheets/d/${planilha.docId}/edit`;
+  return {planilha: gid === '' ? url : `${url}#gid=${gid}`, pasta};
+}
+
 Deno.serve(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers});if(req.method!=='POST')return json({erro:'Use POST.'},405);
  const token=(req.headers.get('authorization')||'').match(/^Bearer\s+(.+)$/i)?.[1];
@@ -25,6 +53,7 @@ Deno.serve(async(req:Request)=>{
  if(!sessao.master && !(sessao.perms||[]).includes('*') && !(sessao.perms||[]).includes('orcamentos'))return json({erro:'Seu acesso não inclui o Comercial.'},403);
  try{
   const b=await req.json();if(!b||typeof b!=='object')return json({erro:'Solicitação inválida.'},400);const filtro=b.filtro||{},hoje=hojeLocal();
+  if(b.action==='atalhosNf')return json(await consultarAtalhosNf());
   if(b.action==='dashboard'||b.action==='dashboardDetalhe')return json(await consultarDashboard(sb,sessao,b,hoje));
   if(b.action==='apoioComercial')return json(await consultarApoioComercial(sb,sessao,filtro));
   if(b.action==='consultarOrdensInstalacao')return json(await consultarOrdensInstalacao(sb,sessao,b));

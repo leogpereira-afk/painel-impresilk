@@ -1,4 +1,8 @@
-## Trabalho atual · Diário de Bordo no Painel de Gestão · codex · 30/11/2026
+## Trabalho atual · Atalhos de NF na Central Comercial · codex · 02/12/2026
+
+Escopo: exibir juntos a planilha de emissão e a pasta de notas fiscais na Visão geral do Comercial, com destinos privados por sessão. Implementação e testes locais concluídos.
+
+## Trabalho anterior · Diário de Bordo no Painel de Gestão · codex · 30/11/2026
 
 Publicação autorizada pelo dono. Acesso pelo grupo Painel de Gestão, abaixo de Compromissos, com rotinas individuais, edição pela direção e download. Servidor conferido antes da interface. Publicado e conferido. O clique no menu em produção abriu a rotina semanal na sessão autenticada, com os comandos de edição e download disponíveis para a direção. Vez encerrada.
 

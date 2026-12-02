@@ -45,6 +45,63 @@ test('metas só podem ser cadastradas pela direção e consultas respeitam a ven
  t.session({sub:'diretor',nome:'Direção',master:true});assert.equal((await t.call({action:'salvarMeta',meta:{vendedorId:'1',mes:hoje.slice(0,7),valor:1000}})).status,200);
  assert.equal((await t.call({action:'salvarMeta',meta:{vendedorId:'inventada',mes:hoje.slice(0,7),valor:1000}})).status,400);
 });
+test('atalhos de NF do Comercial usam a referência privada, sem depender do relatório ou do módulo financeiro', async () => {
+ const t = setup();
+ t.cache.length = 0;
+ const pastaId = 'pasta-de-teste-comercial';
+ const docId = 'documento-de-teste-comercial';
+ const planilha = {colecao:'planilhas', id:'pl-emissao', registro:{docId, gid:'205', setor:'set-fin'}};
+ t.db.painel_registros.push(
+   {colecao:'comercial_atalhos', id:'nf', registro:{pastaId, planilhaRegistroId:planilha.id}},
+   {colecao:'planilhas', id:'outra', registro:{docId:'outra-planilha-privada-de-teste'}},
+   planilha
+ );
+ const consultar = () => t.call({action:'atalhosNf', id:'outra', planilhaRegistroId:'outra', pastaId:'outra-pasta-privada-de-teste'});
+ const base = 'https://docs.google.com/spreadsheets/d/' + docId + '/edit';
+ const pasta = 'https://drive.google.com/drive/folders/' + pastaId;
+ assert.deepEqual(await consultar(), {status:200, planilha:base + '#gid=205', pasta});
+ planilha.registro.gid = '0';
+ assert.equal((await consultar()).planilha, base + '#gid=0');
+ delete planilha.registro.gid;
+ assert.equal((await consultar()).planilha, base);
+ planilha.registro.docId = 'documento-substituto-de-teste';
+ assert.match((await consultar()).planilha, /\/documento-substituto-de-teste\/edit$/);
+ assert.equal(t.writes, 0);
+});
+
+test('atalhos de NF exigem sessão válida e acesso ao Comercial', async () => {
+ const t = setup();
+ const req = {action:'atalhosNf'};
+ assert.equal((await t.call(req, false)).status, 401);
+ t.session({sub:'financeiro', perms:['planilhas']});
+ assert.equal((await t.call(req)).status, 403);
+ t.session({sub:'direcao', master:true});
+ assert.equal((await t.call(req)).status, 200);
+ t.revoke();
+ assert.equal((await t.call(req)).status, 401);
+});
+
+test('atalhos de NF distinguem ausência, destino inválido e falha do banco', async () => {
+ const t = setup();
+ const consultar = () => t.call({action:'atalhosNf'});
+ assert.deepEqual(await consultar(), {status:200, planilha:null, pasta:null});
+ const config = {pastaId:'pasta-privada-de-teste', planilhaRegistroId:'pl-removida'};
+ t.db.painel_registros.push({colecao:'comercial_atalhos', id:'nf', registro:config});
+ const pasta = 'https://drive.google.com/drive/folders/' + config.pastaId;
+ assert.deepEqual(await consultar(), {status:200, planilha:null, pasta});
+ const planilha = {docId:'https://exemplo.test/externo', gid:'0'};
+ t.db.painel_registros.push({colecao:'planilhas', id:'pl-removida', registro:planilha});
+ assert.deepEqual(await consultar(), {status:200, planilha:null, pasta});
+ planilha.docId = 'documento-de-teste-comercial';
+ planilha.gid = '0#fragmento-invalido';
+ assert.equal((await consultar()).planilha, null);
+ planilha.gid = '';
+ config.pastaId = 'https://exemplo.test/externo';
+ assert.deepEqual(await consultar(), {status:200, planilha:'https://docs.google.com/spreadsheets/d/' + planilha.docId + '/edit', pasta:null});
+ t.fail();
+ assert.equal((await consultar()).status, 503);
+});
+
 test('cliente de compra em 2024 continua na carteira em 2026 sem enviar pedidos antigos à tela',async()=>{
  const t=setup();t.cache.find(c=>c.chave==='crm_clientes').valor.clientes.c3={id:'c3',nome:'Cliente antigo',responsavel:'Bia Costa'};
  t.ordens.push({id:'antiga',cliente:'Cliente antigo',data:'2024-03-10',valor:350,vendedor:'Ana Silva',itens:[{produto:'Produto antigo'}],comercial:{tipo:'Normal',dataAprovacao:'2024-03-10',clienteId:'c3'}});
