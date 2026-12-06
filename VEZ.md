@@ -1,6 +1,6 @@
 ## Solicitação de pagamento no Comercial · 06/12/2026
 
-Adicionar o atalho da planilha à Visão geral ao lado dos atalhos de NF.
+Publicação autorizada e concluída. Conferidos o vínculo privado da planilha, a função ativa e os três rótulos na versão servida pelo Pages. Vez encerrada.
 
 ## Trabalho atual · Atalhos de NF na Central Comercial · codex · 02/12/2026
 
