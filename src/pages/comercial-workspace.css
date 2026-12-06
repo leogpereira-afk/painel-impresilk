@@ -5,8 +5,9 @@
 .com-modern .com-eyebrow{font-size:10px;letter-spacing:1.2px}
 .com-modern .com-header .silk-portrait{max-width:48px;max-height:48px}
 .com-tools-drawer{margin:0 0 10px;color:var(--com-muted);font-size:12px}
-.com-atalhos-nf{display:grid;grid-template-columns:minmax(0,auto) minmax(0,auto);width:fit-content;max-width:100%;gap:8px;margin:0 0 10px}
+.com-atalhos-nf{display:grid;grid-template-columns:repeat(3,minmax(0,auto));width:fit-content;max-width:100%;gap:8px;margin:0 0 10px}
 .com-atalhos-nf>.btn-outline{min-height:44px;line-height:1.25}
+@media(max-width:640px){.com-atalhos-nf{grid-template-columns:repeat(2,minmax(0,auto))}.com-atalhos-nf>a:nth-child(3),.com-atalhos-nf>button:nth-child(3){grid-column:1/-1}}
 .com-atalhos-nf>.btn-outline svg{flex-shrink:0}
 .com-nf-aviso{grid-column:1/-1;font-size:13px}
 .com-tools-drawer>summary{display:flex;align-items:center;gap:6px;width:fit-content;cursor:pointer;list-style:none;min-height:36px;font-weight:600}

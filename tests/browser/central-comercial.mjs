@@ -144,13 +144,15 @@ try{
   await page.screenshot({path:`${saida}/dashboard-mobile.png`,fullPage:false});
   console.log('OK: navegação e conteúdo responsivos a 390px');
   await abrir('/comercial','comercial-ana');
-  const notas=page.getByRole('navigation',{name:'Notas fiscais',exact:true});
+  const notas=page.getByRole('navigation',{name:'Notas fiscais e pagamentos',exact:true});
   const planilha=notas.getByRole('link',{name:'Planilha de emissão de NF',exact:true});
   const pasta=notas.getByRole('link',{name:'Pasta de NF',exact:true});
   await planilha.waitFor(); await pasta.waitFor();
   assert.equal(await planilha.getAttribute('href'),'https://docs.google.com/spreadsheets/d/planilha-exemplo/edit#gid=0');
   assert.equal(await pasta.getAttribute('href'),'https://drive.google.com/drive/folders/pasta-exemplo');
-  for(const link of [planilha,pasta])assert.equal(await link.getAttribute('target'),'_blank');
+  const pagamento=notas.getByRole('link',{name:'Solicitação de pagamento',exact:true});
+  assert.equal(await pagamento.getAttribute('href'),'https://docs.google.com/spreadsheets/d/pagamento-exemplo/edit?gid=0#gid=0');
+  for(const link of [planilha,pasta,pagamento])assert.equal(await link.getAttribute('target'),'_blank');
   for(const width of [375,1280]){
     await page.setViewportSize({width,height:900});
     const [a,b]=await Promise.all([planilha.boundingBox(),pasta.boundingBox()]);
