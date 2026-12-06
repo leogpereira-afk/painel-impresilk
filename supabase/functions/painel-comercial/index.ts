@@ -32,17 +32,21 @@ async function consultarAtalhosNf() {
   const pasta = idGoogle(config?.pastaId)
     ? `https://drive.google.com/drive/folders/${config.pastaId}` : null;
 
+  const destinos = idGoogle(config?.pagamentoDocId)
+    ? {pasta, pagamento: `https://docs.google.com/spreadsheets/d/${config.pagamentoDocId}/edit?gid=0#gid=0`}
+    : {pasta};
+
   // A referência vem exclusivamente da configuração privada da direção.
   const id = config?.planilhaRegistroId;
-  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)) return {planilha: null, pasta};
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)) return {planilha: null, ...destinos};
   const planilha = await registro('planilhas', id);
-  if (!idGoogle(planilha?.docId)) return {planilha: null, pasta};
+  if (!idGoogle(planilha?.docId)) return {planilha: null, ...destinos};
   const gid = planilha.gid ?? '';
   const abaValida = (typeof gid === 'string' && /^\d*$/.test(gid))
     || (Number.isSafeInteger(gid) && gid >= 0);
-  if (!abaValida) return {planilha: null, pasta};
+  if (!abaValida) return {planilha: null, ...destinos};
   const url = `https://docs.google.com/spreadsheets/d/${planilha.docId}/edit`;
-  return {planilha: gid === '' ? url : `${url}#gid=${gid}`, pasta};
+  return {planilha: gid === '' ? url : `${url}#gid=${gid}`, ...destinos};
 }
 
 Deno.serve(async(req:Request)=>{

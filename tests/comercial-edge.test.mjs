@@ -85,6 +85,9 @@ test('atalhos de NF distinguem ausência, destino inválido e falha do banco', a
  const t = setup();
  const consultar = () => t.call({action:'atalhosNf'});
  assert.deepEqual(await consultar(), {status:200, planilha:null, pasta:null});
+ t.db.painel_registros.push({colecao:'comercial_atalhos', id:'nf', registro:{pagamentoDocId:'planilha-pagamento-ficticia'}});
+ assert.equal((await consultar()).pagamento,'https://docs.google.com/spreadsheets/d/planilha-pagamento-ficticia/edit?gid=0#gid=0');
+ t.db.painel_registros.pop();
  const config = {pastaId:'pasta-privada-de-teste', planilhaRegistroId:'pl-removida'};
  t.db.painel_registros.push({colecao:'comercial_atalhos', id:'nf', registro:config});
  const pasta = 'https://drive.google.com/drive/folders/' + config.pastaId;

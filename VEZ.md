@@ -1,3 +1,7 @@
+## Solicitação de pagamento no Comercial · 06/12/2026
+
+Adicionar o atalho da planilha à Visão geral ao lado dos atalhos de NF.
+
 ## Trabalho atual · Atalhos de NF na Central Comercial · codex · 02/12/2026
 
 Publicação autorizada pelo dono. A Visão geral do Comercial exibe lado a lado a planilha de emissão de NF e a pasta de NF. A função do servidor foi publicada e conferida antes da interface. Após a publicação no Pages, os dois cliques na sessão de Direção abriram em novas abas a planilha na guia configurada e a pasta correta do Drive. Vez encerrada.
