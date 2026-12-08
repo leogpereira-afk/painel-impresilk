@@ -1,6 +1,6 @@
 ## Diário de Bordo por setor · codex · 08/12/2026
 
-Publicação autorizada em duas etapas. Em andamento a conferência do servidor para rotinas privadas por setor e cargo ativo, antes da liberação da navegação e dos PDFs.
+Servidor publicado e conferido antes da interface. A rotina aprovada foi salva na área privada pelo controle de versão do ciclo. O acesso por cargo exige ficha ativa do RH e a permissão do módulo. A leitura posterior confirmou a integridade dos diários e do histórico. Busca por setor ou pessoa, salto entre etapas e downloads A4 conferidos em computador e celular. Em andamento a publicação da interface.
 
 ## Pastas dos materiais da Virada · codex · 08/12/2026
 

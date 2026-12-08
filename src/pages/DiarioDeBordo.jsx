@@ -1,9 +1,11 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {BookOpen,Download,Plus,Pencil,Users,FolderOpen,CalendarDays,RefreshCw,ChevronRight,ArrowLeft} from 'lucide-react';
+import {BookOpen,Download,Plus,FolderOpen,CalendarDays,RefreshCw,ChevronRight,ArrowLeft} from 'lucide-react';
 import {chamarVirada} from '../services/virada.js';
 import EditorDiario from './EditorDiario.jsx';
-import {baixarMaterial,baixarKit,baixarPainel,montarPainel} from './diario-arquivos.js';
+import RotinasDiario from './RotinasDiario.jsx';
+import {baixarMaterial,baixarKit,baixarPainel} from './diario-arquivos.js';
 import {listarPastaMateriais} from '../lib/diario-materiais.mjs';
+import logoImpresilk from '../assets/brand/logo-color.png';
 import './diario-de-bordo.css';
 
 export default function DiarioDeBordo(){
@@ -18,14 +20,13 @@ export default function DiarioDeBordo(){
     try{setDados(await chamarVirada('diarioListar'));}catch(e){avisar(e.message);}finally{trava.current=false;ocupar(false);}
   },[]);
   useEffect(()=>{carregar();},[carregar]);
-  const perfis=dados?.pessoas||[],pessoa=perfis.find(p=>p.id===id)||perfis[0];
-  const html=useMemo(()=>pessoa?montarPainel([pessoa]):'',[pessoa]);
+  const perfis=dados?.pessoas||[];
   const conteudoPasta=useMemo(()=>listarPastaMateriais(dados?.materiais||[],pasta),[dados,pasta]);
   useEffect(()=>{if(aba==='materiais')tituloPasta.current?.focus();},[pasta,aba]);
-  async function abrirEditor(novo){
+  async function abrirEditor(pessoa=null){
     if(trava.current)return;
     trava.current=true;ocupar(true);avisar('');
-    try{const r=await chamarVirada('pessoas');setCadastros(r.pessoas);editar({pessoa:novo?null:pessoa,versao:dados.versao});}
+    try{const r=await chamarVirada('pessoas');setCadastros(r.pessoas);editar({pessoa,versao:dados.versao});}
     catch(e){avisar(e.message);}finally{trava.current=false;ocupar(false);}
   }
   async function salvar(form){
@@ -43,23 +44,18 @@ export default function DiarioDeBordo(){
     try{await funcao();avisar('Download preparado.');}catch(e){avisar(e.message);}finally{trava.current=false;ocupar(false);}
   }
   return <section className="db-shell">
-    <header className="db-head"><div><div className="db-kicker">PAINEL DE GESTÃO</div><h1>Diário de Bordo</h1></div>
-      <div className="db-actions">{dados?.direcao&&!editor&&<button className="db-primary" disabled={busy} onClick={()=>abrirEditor(true)}><Plus size={17}/> Adicionar pessoa</button>}
+    <header className="db-head"><div className="db-identidade">
+      <div className="db-logo"><img src={logoImpresilk} width="760" height="381" alt="Impresilk Soluções Visuais"/></div>
+      <div><div className="db-kicker">Painel de gestão</div><h1>Diário de Bordo</h1></div></div>
+      <div className="db-actions">{dados?.direcao&&!editor&&<button className="db-primary" disabled={busy} onClick={()=>abrirEditor()}><Plus size={17}/> Adicionar pessoa</button>}
       {!editor&&<button aria-label="Atualizar diário" title="Atualizar diário" disabled={busy} onClick={carregar}><RefreshCw size={16}/></button>}</div>
     </header>
     {status&&<p role="status" className="db-status">{status}</p>}
     {!dados&&!status&&<p role="status">Carregando o diário…</p>}
     {editor?<EditorDiario key={editor.pessoa?.id||'nova'} pessoa={editor.pessoa} cadastros={cadastros} perfis={perfis} busy={busy} salvar={salvar} cancelar={()=>editar(null)}/>:dados&&<>
-      <nav aria-label="Seções do diário" className="db-tabs"><button aria-pressed={aba==='rotina'} onClick={()=>abrir('rotina')}><CalendarDays size={17}/> Rotina semanal</button>
+      <nav aria-label="Seções do diário" className="db-tabs"><button aria-pressed={aba==='rotina'} onClick={()=>abrir('rotina')}><CalendarDays size={17}/> Rotinas</button>
       <button aria-pressed={aba==='materiais'} onClick={()=>abrir('materiais')}><FolderOpen size={17}/> Materiais da Virada</button></nav>
-      {aba==='rotina'?<>
-        <div className="db-bar">{dados.direcao&&perfis.length>0&&<label><Users size={17}/><select aria-label="Pessoa" value={pessoa?.id||''} onChange={e=>selecionar(e.target.value)}>{perfis.map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>}
-          {pessoa&&dados.direcao&&<button disabled={busy} onClick={()=>abrirEditor(false)}><Pencil size={15}/> Editar rotina</button>}
-          {pessoa&&<button disabled={busy} onClick={()=>baixarItem(()=>baixarPainel([pessoa]),'o painel individual')}><Download size={16}/> Baixar painel individual</button>}
-        </div>
-        {dados.direcao&&pessoa&&!pessoa.rhId&&<p className="db-status">Rascunho exclusivo da direção. Vincule um cadastro do RH para dar acesso à pessoa.</p>}
-        {pessoa?<iframe className="db-frame" title={'Rotina semanal de '+pessoa.nome} sandbox="allow-scripts allow-modals" srcDoc={html}/>:<p className="db-empty">Sua rotina ainda não foi cadastrada.</p>}
-      </>:<section className="db-material">
+      {aba==='rotina'?<RotinasDiario dados={dados} id={id} selecionar={selecionar} busy={busy} editar={abrirEditor} baixarItem={baixarItem}/>:<section className="db-material">
         <nav className="db-breadcrumb" aria-label="Pastas dos materiais"><ol>
           <li><button disabled={busy} aria-current={!pasta.length?'page':undefined} onClick={()=>abrirPasta([])}>Todas as pastas</button></li>
           {pasta.map((nome,i)=><li key={JSON.stringify(pasta.slice(0,i+1))}><ChevronRight size={14} aria-hidden="true"/><button disabled={busy} aria-current={i===pasta.length-1?'page':undefined} onClick={()=>abrirPasta(pasta.slice(0,i+1))}>{nome}</button></li>)}

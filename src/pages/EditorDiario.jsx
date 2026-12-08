@@ -7,6 +7,7 @@ const parseTempo=faixa=>faixa.split('–').map(h=>h.replace('h',':'));
 const serializa=horas=>horas.map(h=>h.replace(':','h')).join('–');
 export default function EditorDiario({pessoa,cadastros,perfis,busy,salvar,cancelar}) {
   const [nome,setNome]=useState(pessoa?.nome||''), [rhId,setRh]=useState(pessoa?.rhId||'');
+  const [setor,setSetor]=useState(pessoa?.setorManual||'');
   const [rotina,setRotina]=useState(()=>structuredClone(pessoa?.rotina||vazio()));
   const [dia,setDia]=useState(0),[erro,setErro]=useState('');
   const mudar=(chave,valor)=>setRotina(r=>({...r,[chave]:valor}));
@@ -26,7 +27,7 @@ export default function EditorDiario({pessoa,cadastros,perfis,busy,salvar,cancel
     const rows=[...rotina.rows].sort((a,b)=>a[0].localeCompare(b[0]));
     let fim='00:00';
     for(const [faixa] of rows){const [a,b]=parseTempo(faixa);if(!a||!b||a<fim||a>=b){setErro('Revise os horários. As faixas precisam ter início, fim e não podem se sobrepor.');return;}fim=b;}
-    try{await salvar({id:pessoa?.id||null,rhId:rhId||null,nome:nome.trim(),rotina:{...rotina,rows}});}catch(e){setErro(e.message);}
+    try{await salvar({id:pessoa?.id||null,rhId:rhId||null,nome:nome.trim(),setor:setor.trim(),rotina:{...rotina,rows}});}catch(e){setErro(e.message);}
   }
   return <form className="db-editor" onSubmit={enviar}><fieldset disabled={busy}>
     <div className="db-section-head"><h2>{pessoa?'Editar rotina':'Adicionar pessoa'}</h2></div>
@@ -35,6 +36,8 @@ export default function EditorDiario({pessoa,cadastros,perfis,busy,salvar,cancel
       {pessoa?.rhId && !cadastros.some(x=>x.id===pessoa.rhId) && <option value={pessoa.rhId}>{pessoa.nome}</option>}
       {cadastros.filter(c=>!perfis.some(p=>p.rhId===c.id&&p.id!==pessoa?.id)).map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
     <label>Nome no painel<input required maxLength={130} value={nome} onChange={e=>setNome(e.target.value)}/></label>
+    <label>Setor no diário<input list="db-setores-disponiveis" maxLength={100} placeholder={pessoa?.setor||'Usar setor do RH ou da função'} value={setor} onChange={e=>setSetor(e.target.value)}/>
+      <datalist id="db-setores-disponiveis">{[...new Set(perfis.map(p=>p.setor).filter(s=>s&&s!=='Setor a definir'))].map(s=><option key={s} value={s}/>)}</datalist></label>
     <label>Área ou função<input required maxLength={180} value={rotina.role} onChange={e=>mudar('role',e.target.value)}/></label>
     <label>Cena do Silk<select value={rotina.pic} onChange={e=>mudar('pic',Number(e.target.value))}>{['Planejamento','Produção','Almoxarifado'].map((x,i)=><option key={x} value={i}>{x}</option>)}</select></label>
     <label>O que entra na agenda<textarea required maxLength={600} value={rotina.agenda} onChange={e=>mudar('agenda',e.target.value)}/></label>
