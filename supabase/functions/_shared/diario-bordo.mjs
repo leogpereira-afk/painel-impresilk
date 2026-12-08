@@ -27,10 +27,37 @@ function validarRotina(raw) {
 }
 
 
-export function verDiario(ciclo, ator) {
+export const chaveSetor = nome => String(nome || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g,' ').toLowerCase();
+
+function setorDoDiario(pessoa, setorRh, setorDoCargo) {
+  if (pessoa.setor) return pessoa.setor;
+  const area = chaveSetor(setorRh);
+  if (area && area !== 'gestao') return setorRh;
+  if (setorDoCargo) return setorDoCargo;
+  // Para áreas de gestão genéricas e rascunhos, use a atividade registrada no diário.
+  const funcao = chaveSetor(pessoa.rotina?.role);
+  const grupos = [[/\bcomercial\b/, 'Comercial'], [/\balmoxarifado\b/, 'Almoxarifado e compras'],
+    [/\bproducao\b/, 'Produção'], [/\bimpressao\b/, 'Impressão'], [/\bfinanceiro\b/, 'Financeiro'], [/\bdirecao\b/, 'Direção']];
+  return grupos.find(([padrao]) => padrao.test(funcao))?.[1] || setorRh || 'Setor a definir';
+}
+
+export function verDiario(ciclo, ator, setoresRh = new Map(), cargosRh = new Map()) {
   const todos = ciclo?.diarioBordo || [];
-  const pessoas = todos.filter(p => ator.direcao || (ator.rhId && p.rhId === ator.rhId));
-  return {ok:true, idCiclo:ciclo?.id ?? null, versao:ciclo?.versao ?? 0, direcao:ator.direcao, pessoas};
+  const rotinas = ciclo?.diarioSetores || [];
+  const cargoHabilitado = (rotina, rhId) => {
+    const cargo = cargosRh.get(rhId);
+    return Boolean(cargo && Array.isArray(rotina.cargosRh) && rotina.cargosRh.includes(cargo));
+  };
+  const pessoas = todos.filter(p => ator.direcao || (ator.rhId && p.rhId === ator.rhId)).map(p => {
+    const porCargo = rotinas.filter(r => cargoHabilitado(r,p.rhId));
+    const unico = porCargo.length === 1 ? porCargo[0].setor : '';
+    return {...p, setorManual:p.setor || '', setor:setorDoDiario(p, setoresRh.get(p.rhId), unico)};
+  });
+  // A descrição livre da função organiza o menu. Somente vínculos de RH ou da direção concedem acesso.
+  const permitidos = new Set([setoresRh.get(ator.rhId), ...pessoas.map(p=>p.setorManual)].filter(Boolean).map(chaveSetor));
+  const rotinasSetor = rotinas.filter(r => ator.direcao || permitidos.has(chaveSetor(r.setor)) || cargoHabilitado(r,ator.rhId))
+    .map(({cargosRh: _cargosPrivados,...rotina}) => rotina);
+  return {ok:true, idCiclo:ciclo?.id ?? null, versao:ciclo?.versao ?? 0, direcao:ator.direcao, pessoas, rotinasSetor};
 }
 
 export function alterarDiario(ciclo, ator, pedido, cadastros, uuid = () => crypto.randomUUID()) {
@@ -47,7 +74,9 @@ export function alterarDiario(ciclo, ator, pedido, cadastros, uuid = () => crypt
   if (rhId && rhId !== anterior?.rhId && !cadastros.some(p => p.id === rhId)) fail('Selecione um cadastro ativo do RH.');
   if (rhId && perfis.some(p => p.id !== anterior?.id && p.rhId === rhId)) fail('Essa pessoa já tem um painel.', 409);
   const nome = texto(pedido.nome, 130, true), rotina = validarRotina(pedido.rotina);
-  const novo = {id: anterior?.id || uuid(), nome, rhId, rotina};
+  const setor = Object.hasOwn(pedido,'setor') ? texto(pedido.setor,100) : anterior?.setor || '';
+  const novo = { ...anterior, id: anterior?.id || uuid(), nome, rhId, rotina, ...(setor ? {setor} : {}) };
+  if (!setor) delete novo.setor;
   const em = new Date().toISOString();
   return {...ciclo, versao:ciclo.versao+1, atualizadoEm:em,
     diarioBordo:anterior ? perfis.map(p => p.id === anterior.id ? novo : p) : [...perfis, novo],

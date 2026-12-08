@@ -20,7 +20,8 @@ function setup(){
  const sb={from(tabela){
   let colecao,filters=[];
   const result=()=>({data:(tabela==='acesso_conta'?accounts:aliases).filter(x=>filters.every(([k,v])=>String(x[k]).toLowerCase()===String(v).toLowerCase())),...(brokenIdentity?{error:{message:'indisponível'}}:{})});
-  const q={select(colunas){queries.push({tabela,colunas});return q;},eq(k,v){filters.push([k,v]);if(k==='colecao')colecao=v;return q;},ilike(k,v){filters.push([k,v.replace(/\\([\\%_])/g,'$1')]);return q;},limit(){return Promise.resolve(result());},order(){return q;},range(a,b){return Promise.resolve({data:structuredClone((rh[colecao]||[]).slice(a,b+1))});},maybeSingle(){return Promise.resolve(tabela==='virada_ciclos'?{data:ciclo?{id:ciclo.id,versao:ciclo.versao,registro:structuredClone(ciclo)}:null}:{data:result().data[0]||null});}};
+  const q={select(colunas){queries.push({tabela,colunas});return q;},eq(k,v){filters.push([k,v]);if(k==='colecao')colecao=v;return q;},ilike(k,v){filters.push([k,v.replace(/\\([\\%_])/g,'$1')]);return q;},limit(){return Promise.resolve(result());},order(){return tabela==='diario_materiais'?Promise.resolve({data:[]}):q;},
+   in(k,ids){return Promise.resolve({data:structuredClone((rh[colecao]||[]).filter(x=>ids.includes(x[k])))});},range(a,b){return Promise.resolve({data:structuredClone((rh[colecao]||[]).slice(a,b+1))});},maybeSingle(){return Promise.resolve(tabela==='virada_ciclos'?{data:ciclo?{id:ciclo.id,versao:ciclo.versao,registro:structuredClone(ciclo)}:null}:{data:result().data[0]||null});}};
   return q;
  },async rpc(name,p){
   rpcCalls.push({name,p:structuredClone(p)});
@@ -37,6 +38,52 @@ const mutate=(t,b)=>t.call({idCiclo:t.ciclo.id,versao:t.ciclo.versao,...b});
 async function mission(t,n=0){const r=await mutate(t,{action:'salvarMissao',item:{participanteId:t.ciclo.participantes[n].id,titulo:'Conferência fictícia',objetivo:'Melhorar processo',tipo:'melhoria',fase:30,prazo:'2026-01-20'}});assert.equal(r.status,200);return t.ciclo.missoes.at(-1);}
 async function evidence(t,m){const r=await mutate(t,{action:'evidencia',missaoId:m.id,texto:'Relato privado',resultado:'Resultado privado'});assert.equal(r.status,200);return t.ciclo.missoes.find(x=>x.id===m.id).evidencias.at(-1);}
 const upload=(t,m,e)=>mutate(t,{action:'anexar',missaoId:m.id,evidenciaId:e.id,nome:'foto.jpg',mime:'image/jpeg',base64:jpg});
+test('Diário carrega o setor do RH ativo e mantém o diário das outras pessoas privado',async()=>{
+ const t=setup();await create(t);
+ t.rh.areas=[{id:'area-a',nome:'Área A'},{id:'area-b',nome:'Área B'}];
+ for(const pessoa of t.rh.colaboradores)pessoa.areaId=pessoa.id==='rh-4'?'area-b':'area-a';
+ const rotina={pic:0,role:'Função',agenda:'Anotar retorno.',system:'Revisar registros.',rows:[['08h00–09h00',Array(5).fill('Atividade da manhã.')]]};
+ for(const rhId of ['rh-1','rh-2']){
+  const r=await mutate(t,{action:'diarioSalvar',nome:rhId,rhId,rotina});assert.equal(r.status,200);
+ }
+ t.ciclo.diarioSetores=[{setor:'Área A',blocos:[]},{setor:'Área B',blocos:[]}];
+ const ler=n=>{t.session(session(n));return t.call({action:'diarioListar'});};
+ const propria=await ler(1);
+ assert.deepEqual(propria.pessoas.map(p=>p.rhId),['rh-1']);assert.equal(propria.pessoas[0].setor,'Área A');
+ assert.deepEqual(propria.rotinasSetor.map(r=>r.setor),['Área A']);
+ const semFicha=await ler(3);
+ assert.deepEqual(semFicha.pessoas,[]);assert.deepEqual(semFicha.materiais,[]);
+ assert.deepEqual(semFicha.rotinasSetor.map(r=>r.setor),['Área A']);
+ t.rh.colaboradores[2].statusId='inativo';
+ assert.deepEqual((await ler(3)).rotinasSetor,[]);
+ t.rh.colaboradores[2].statusId='ativo';t.rh.colaboradores[2].saida='2026-01-03';
+ assert.deepEqual((await ler(3)).rotinasSetor,[]);
+ assert.deepEqual((await ler(4)).rotinasSetor.map(r=>r.setor),['Área B']);
+ t.session(master);const todos=await t.call({action:'diarioListar'});
+ assert.equal(todos.pessoas.length,2);assert.equal(todos.rotinasSetor.length,2);
+});
+test('rotina por cargo usa a ficha ativa, o cargo cadastrado e o módulo do Diário',async()=>{
+ const t=setup();await create(t);
+ t.rh.areas=[{id:'area-central',nome:'Gestão'}];
+ for(const p of t.rh.colaboradores)p.areaId='area-central';
+ t.rh.cargos.push({id:'cargo-alvo',nome:'Cargo de exemplo'});
+ const ficha=t.rh.colaboradores[0];
+ ficha.cargoId='cargo-alvo';
+ t.ciclo.diarioSetores=[{setor:'Área exemplo',cargosRh:['cargo-alvo'],blocos:[]}];
+ const ler=()=>t.call({action:'diarioListar'});
+ t.session(session(1));
+ const titular=await ler();
+ assert.equal(titular.status,200);assert.deepEqual(titular.pessoas,[]);
+ assert.deepEqual(titular.rotinasSetor,[{setor:'Área exemplo',blocos:[]}]);
+ t.session(session(2));
+ assert.deepEqual((await ler()).rotinasSetor,[]);
+ t.session({...session(1),perms:[]});assert.equal((await ler()).status,403);
+ t.session(session(1));
+ ficha.statusId='inativo';assert.deepEqual((await ler()).rotinasSetor,[]);
+ ficha.statusId='ativo';ficha.saida='2026-01-01';assert.deepEqual((await ler()).rotinasSetor,[]);
+ ficha.saida=null;ficha.cargoId='cargo';assert.deepEqual((await ler()).rotinasSetor,[]);
+ ficha.cargoId='cargo-alvo';t.rh.cargos.pop();assert.deepEqual((await ler()).rotinasSetor,[]);
+});
 test('Edge exige sessão, módulo e revogação estrita; sem ciclo retorna null',async()=>{
  const t=setup();assert.equal((await t.call({action:'listar'},{noAuth:true})).status,401);
  t.session({...session(1),perms:['agenda']});assert.equal((await t.call({action:'listar'})).status,403);

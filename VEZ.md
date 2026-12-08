@@ -1,3 +1,7 @@
+## Diário de Bordo por setor · codex · 08/12/2026
+
+Publicação autorizada em duas etapas. Em andamento a conferência do servidor para rotinas privadas por setor e cargo ativo, antes da liberação da navegação e dos PDFs.
+
 ## Pastas dos materiais da Virada · codex · 08/12/2026
 
 Publicação solicitada pelo dono e concluída. Materiais organizados em categorias e subpastas no Diário de Bordo, preservando downloads e autorização do servidor. Quinze arquivos conferidos por tamanho, sequência e SHA-256 e liberados antes da interface; registros anteriores preservados. Build, lint e verificações pertinentes aprovados; workflow do Pages concluído com sucesso. A página em produção serviu os mesmos recursos compilados da versão verificada. A inspeção visual após autenticação não foi realizada nesta sessão. Nenhum documento privado, dado pessoal ou alteração de permissão incluído no repositório. Vez encerrada.

@@ -47,16 +47,43 @@ async function paginas(colecao: string, colunas: string) {
   }
   throw new ErroVirada('A consulta do RH excedeu o limite. Confira os cadastros.', 503);
 }
+async function statusAtivosRH() {
+  const status = await paginas('status', 'id,ativo:registro->>contaComoAtivo');
+  return new Set(status.filter(s => s.ativo === 'true' || s.ativo === true || s.id === 'direcao').map(s => s.id));
+}
 async function pessoasRH() {
-  const [pessoas, status, cargos] = await Promise.all([
+  const [pessoas, ativo, cargos] = await Promise.all([
     paginas('colaboradores', 'id,nome:registro->>nome,cargoId:registro->>cargoId,statusId:registro->>statusId,saiu:registro->>dataDesligamento'),
-    paginas('status', 'id,ativo:registro->>contaComoAtivo'),
+    statusAtivosRH(),
     paginas('cargos', 'id,nome:registro->>nome'),
   ]);
-  const ativo = new Set(status.filter(s => s.ativo === 'true' || s.ativo === true || s.id === 'direcao').map(s => s.id));
   return pessoas.filter(p => p.id && p.nome && !p.saiu && ativo.has(p.statusId))
     .map(p => ({ id: p.id, nome: String(p.nome), funcao: String(cargos.find(c => c.id === p.cargoId)?.nome || '') }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+async function setoresVisiveis(ciclo: any, ator: any) {
+  const vinculos = ator.direcao ? (ciclo?.diarioBordo || []).map((p: any) => p.rhId) : [ator.rhId];
+  const ids = [...new Set<string>(vinculos.filter(Boolean))];
+  const setores = new Map<string,string>(), cargos = new Map<string,string>();
+  if (!ids.length) return {setores,cargos};
+  const usaCargo = (ciclo?.diarioSetores || []).some((r: any) => r.cargosRh?.length);
+  const [listaAreas, ativo, listaCargos] = await Promise.all([
+    paginas('areas','id,nome:registro->>nome'), statusAtivosRH(), usaCargo ? paginas('cargos','id') : [],
+  ]);
+  const areas = new Map(listaAreas.map(a => [a.id,a.nome]));
+  const cargosValidos = new Set(listaCargos.map(c => c.id));
+  for (let inicio=0; inicio<ids.length; inicio+=25) {
+    const {data,error}=await sb.from('registros').select('id,areaId:registro->>areaId,cargoId:registro->>cargoId,statusId:registro->>statusId,saida:registro->>dataDesligamento')
+      .eq('colecao','colaboradores').eq('apagado',false).in('id',ids.slice(inicio,inicio+25));
+    if (error) throw new ErroVirada('Não foi possível consultar os setores do RH. Atualize o diário.',503);
+    for (const pessoa of data || []) {
+      if (pessoa.saida || !ativo.has(pessoa.statusId)) continue;
+      const nome = areas.get(pessoa.areaId);
+      if (nome) setores.set(pessoa.id,String(nome));
+      if (cargosValidos.has(pessoa.cargoId)) cargos.set(pessoa.id,pessoa.cargoId);
+    }
+  }
+  return {setores,cargos};
 }
 async function gravar(ciclo: any, versao: number) {
   const { error } = await sb.rpc('virada_ciclo_gravar', { p_id: ciclo.id, p_versao: versao, p_registro: ciclo });
@@ -98,8 +125,8 @@ Deno.serve(async (req: Request) => {
       const atual = b.action === 'diarioSalvar'
         ? alterarDiario(antes, ator, b, ator.direcao && b.rhId ? await pessoasRH() : [])
         : antes;
-      if (b.action === 'diarioSalvar') await gravar(atual, antes.versao);
-      const painel = verDiario(atual, ator);
+      const vinculos = b.action === 'diarioBaixar' ? undefined : await setoresVisiveis(atual, ator);
+      const painel = verDiario(atual, ator, vinculos?.setores, vinculos?.cargos);
       if (!ator.direcao && !painel.pessoas.length) {
         if (b.action === 'diarioBaixar') throw new ErroVirada('Material indisponível.', 403);
         return json({...painel, materiais:[]});
@@ -118,6 +145,7 @@ Deno.serve(async (req: Request) => {
       }
       const {data:materiais,error} = await consulta.order('titulo');
       if (error) throw error;
+      if (b.action === 'diarioSalvar') await gravar(atual, antes.versao);
       return json({...painel, materiais});
     }
     if (b.action === 'listar') return json(resposta(antes));
