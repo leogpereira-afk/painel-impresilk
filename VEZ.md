@@ -1,6 +1,6 @@
 ## Diário de Bordo por setor · codex · 08/12/2026
 
-Servidor publicado e conferido antes da interface. A rotina aprovada foi salva na área privada pelo controle de versão do ciclo. O acesso por cargo exige ficha ativa do RH e a permissão do módulo. A leitura posterior confirmou a integridade dos diários e do histórico. Busca por setor ou pessoa, salto entre etapas e downloads A4 conferidos em computador e celular. Em andamento a publicação da interface.
+Publicação concluída. Servidor conferido antes da interface e rotina gravada na área privada pelo controle de versão do ciclo. A leitura posterior confirmou a integridade dos demais registros e do histórico. O acesso por cargo exige ficha ativa do RH e a permissão do módulo. Na sessão da direção, a busca abriu a rotina do setor, o atalho levou à etapa escolhida e os dois PDFs baixados coincidiram com os arquivos de referência. Interface também testada em tela de celular. Pages concluído, recursos publicados conferidos por SHA-256. Vez encerrada.
 
 ## Pastas dos materiais da Virada · codex · 08/12/2026
 
