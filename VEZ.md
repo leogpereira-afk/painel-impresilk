@@ -1,3 +1,7 @@
+## Trabalho atual · Pastas dos materiais da Virada · codex · 08/12/2026
+
+Organização solicitada pelo dono. Escopo: navegação em pastas nos materiais do Diário de Bordo, mantendo downloads e o filtro de acesso existente no servidor. Alteração local verificada com build, lint dos arquivos alterados, aceitação da hierarquia e regressões do Diário de Bordo/A Virada; publicação será conduzida pela sessão responsável. Nenhum documento privado, dado pessoal ou alteração de permissão incluído no repositório.
+
 ## Solicitação de pagamento no Comercial · 06/12/2026
 
 Publicação autorizada e concluída. Conferidos o vínculo privado da planilha, a função ativa e os três rótulos na versão servida pelo Pages. Vez encerrada.
