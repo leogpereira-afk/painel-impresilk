@@ -2,7 +2,8 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Bot, RefreshCw, Search, Download, Copy, ArrowUpRight, AlertTriangle, MapPin, CalendarClock, ChevronLeft, ChevronRight, ChevronDown, FileCheck2, FileSearch, Layers, Signpost, Sticker, Type, Flag, Printer, LayoutGrid, SlidersHorizontal, Building2, X, Check, Plus } from 'lucide-react';
 import DatasLicitacao from './DatasLicitacao.jsx';
 import DocumentosEdital from './DocumentosEdital.jsx';
-import { filtrarOportunidades, resumoCobertura, prazoOportunidade, relatorioAntigo, urlOficialSegura, urlBotSegura, exportarCSV, paginar, normalizarBusca, formatarData } from '../lib/licitacoes-pesquisa.mjs';
+import { aplicarRadarLista, filtrarOportunidades, resumoCobertura, prazoOportunidade, relatorioAntigo, urlOficialSegura, urlBotSegura, exportarCSV, paginar, normalizarBusca, formatarData } from '../lib/licitacoes-pesquisa.mjs';
+import { classificarPortalOportunidade } from '../lib/licitacoes-portais.mjs';
 import {categoriaDoServico,categoriasDosServicos,contarServicos,filtrarServicos,resumirProduto} from '../lib/licitacoes-servicos.mjs';
 import './licitacoes-pesquisa.css';
 
@@ -95,6 +96,19 @@ function ServicoIcone({categoria,tamanho=22}) {
   return <Icone size={tamanho} strokeWidth={1.65} aria-hidden="true" />;
 }
 
+function SeloPortal({ item }) {
+  const classe = classificarPortalOportunidade(item);
+  if (classe.paga) return <p className="lp-selo-portal"><span className="lp-chip lp-warn">Fora do radar padrão · {classe.plataforma.nome}</span></p>;
+  if (classe.pncp) return <p className="lp-selo-portal"><span className="lp-chip lp-ok">PNCP · fonte gratuita oficial</span></p>;
+  return null;
+}
+
+function manterSelecionado(lista, filtrada, selecionado) {
+  if (!selecionado || filtrada.some(item => item.id === selecionado)) return filtrada;
+  const item = lista.find(entrada => entrada.id === selecionado);
+  return item ? [item, ...filtrada] : filtrada;
+}
+
 function CabecalhoServico({item,pendente=false}) {
   const categoria=categoriaDoServico(item.produto);
   const tom=pendente?'lp-warn':item.classificacao==='GO'?'lp-ok':item.classificacao==='NO-GO'?'lp-bad':'lp-warn';
@@ -133,6 +147,7 @@ function Oportunidade({ item, aoCopiarPrompt, aoAgendar, aoSelecionarInteresse, 
   return <article ref={elemento} className={`lp-oportunidade lp-servico-card lp-edital-card${selecionado?' lp-item-selecionado':''}`} data-licitacao-id={item.id} tabIndex={selecionado?-1:undefined} aria-current={selecionado?'true':undefined} aria-label={selecionado?`Item selecionado: ${item.processo||item.id}`:undefined}>
     {selecionado&&<p className="lp-item-origem">Item indicado no link</p>}
     <CabecalhoServico item={item} />
+    <SeloPortal item={item} />
     <div className="lp-edital-destino"><MapPin size={14} aria-hidden="true" />{item.municipiosAbrangidos?.join(', ') || 'Destino a confirmar'}</div>
     <DatasLicitacao item={item} />
     <details className="lp-documentos-edital">
@@ -168,6 +183,7 @@ function CandidatoPendente({item,selecionado=false,aoAgendar}) {
   return <article ref={elemento} className={`lp-oportunidade lp-candidato lp-servico-card${selecionado?' lp-item-selecionado':''}`} data-licitacao-id={item.id} tabIndex={selecionado?-1:undefined} aria-current={selecionado?'true':undefined} aria-label={selecionado?`Item selecionado: ${item.processo||item.id}`:undefined}>
         {selecionado&&<p className="lp-item-origem">Item indicado no link</p>}
         <CabecalhoServico item={item} pendente />
+        <SeloPortal item={item} />
         <div className="lp-motivos"><strong><AlertTriangle size={14} aria-hidden="true" />Conferência pendente</strong><p>{resumirProduto(item.motivos?.[0]||'Evidências ainda insuficientes para apresentar como oportunidade analisada.',160)}</p>{item.motivos?.length>1&&<small>{item.motivos.length} motivos registrados · veja os detalhes</small>}</div>
         <details className="lp-detalhes-oportunidade" open={selecionado||undefined}><summary>Ver serviço e pendências</summary><div className="lp-detalhes-corpo">
           <div><h5>Descrição do serviço</h5><p className="lp-descricao-integral">{item.produto||'Serviço a conferir no edital.'}</p></div>
@@ -257,21 +273,24 @@ export default function PesquisaLicitacoes({ dados, carregando = false, erro = '
   const emEspera=Date.parse(execucao?.dados?.cooldownAte)>Date.now();
   const ocupada=execucao?.iniciando||emEspera||(['solicitada','em_andamento'].includes(execucao?.dados?.estado)&&execucao?.dados?.podeRepetir!==true);
   const [filtros, setFiltros] = useState(FILTROS_VAZIOS);
+  const [radar, setRadar] = useState('padrao');
   const [categoria,setCategoria]=useState('');
-  const [pagina, setPagina] = useState(()=>paginaDoItem(filtrarOportunidades(dados?.oportunidades,{}),itemSelecionado));
+  const [pagina, setPagina] = useState(()=>paginaDoItem(filtrarOportunidades(dados?.oportunidades,{radar:'padrao'}),itemSelecionado));
   const [feedback, setFeedback] = useState('');
   const [textoParaCopiar, setTextoParaCopiar] = useState('');
   const oportunidades = dados?.oportunidades || LISTA_VAZIA;
   const retidos=dados?.candidatosRetidos||LISTA_VAZIA;
-  useEffect(()=>{setFiltros(FILTROS_VAZIOS);setCategoria('');setPagina(paginaDoItem(filtrarOportunidades(oportunidades,{}),itemSelecionado));setFeedback('');setTextoParaCopiar('');},[dados?.id,itemSelecionado,oportunidades,retidos]);
+  useEffect(()=>{setFiltros(FILTROS_VAZIOS);setRadar('padrao');setCategoria('');setPagina(paginaDoItem(filtrarOportunidades(oportunidades,{radar:'padrao'}),itemSelecionado));setFeedback('');setTextoParaCopiar('');},[dados?.id,itemSelecionado,oportunidades,retidos]);
   const itemEncontrado=!!itemSelecionado&&(oportunidades.some(item=>item.id===itemSelecionado)||(dados?.candidatosRetidos||[]).some(item=>item.id===itemSelecionado));
   const municipios = dados?.municipios || LISTA_VAZIA;
   const instituicoes = dados?.instituicoes || LISTA_VAZIA;
-  const filtradas = useMemo(() => filtrarOportunidades(filtrarServicos(oportunidades,{busca:filtros.busca,categoria}),{...filtros,busca:''}), [oportunidades, filtros,categoria]);
+  const filtradas = useMemo(() => manterSelecionado(oportunidades, filtrarOportunidades(filtrarServicos(oportunidades,{busca:filtros.busca,categoria}),{...filtros,busca:'',radar}), itemSelecionado), [oportunidades, filtros, categoria, radar, itemSelecionado]);
+  const retidosNoRadar = useMemo(() => manterSelecionado(retidos, aplicarRadarLista(retidos, radar), itemSelecionado), [retidos, radar, itemSelecionado]);
+  const pagasOcultas = useMemo(() => [...oportunidades, ...retidos].filter(item => classificarPortalOportunidade(item).paga).length, [oportunidades, retidos]);
   const servicos=useMemo(()=>[...oportunidades,...retidos],[oportunidades,retidos]);
   const categorias=useMemo(()=>categoriasDosServicos(servicos),[servicos]);
   const totalServicos=useMemo(()=>contarServicos(servicos),[servicos]);
-  const encontrados=useMemo(()=>contarServicos([...filtradas,...filtrarServicos(retidos,{busca:filtros.busca,categoria})]),[filtradas,retidos,filtros.busca,categoria]);
+  const encontrados=useMemo(()=>contarServicos([...filtradas,...filtrarServicos(retidosNoRadar,{busca:filtros.busca,categoria})]),[filtradas,retidosNoRadar,filtros.busca,categoria]);
   const paginaResultados = paginar(filtradas, pagina, 6);
   const opcoes = useMemo(() => {
     const ordenar = valores => [...new Set(valores.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -312,7 +331,13 @@ export default function PesquisaLicitacoes({ dados, carregando = false, erro = '
       <p className="lp-resumo-cobertura">Cobertura comprovada: <strong>{cobertura.concluidos} de 89 municípios</strong> · {cobertura.parciais} parciais · {cobertura.naoConsultados} não consultados. Confira as fontes antes de participar.</p>
       <p className="lp-feedback" role="status">{feedback}</p>
       {textoParaCopiar && <label className="lp-copia-manual" htmlFor={`${id}-copiar`}>Texto para copiar manualmente<textarea id={`${id}-copiar`} readOnly rows={5} value={textoParaCopiar} onFocus={e => e.target.select()} /></label>}
-      <ExploradorServicos id={id} categorias={categorias} categoria={categoria} aoCategoria={valor=>{setCategoria(valor);setPagina(1);}} busca={filtros.busca} aoBusca={valor=>mudarFiltro('busca',valor)} total={totalServicos} retidos={retidos.length} encontrados={encontrados} />
+      <ExploradorServicos id={id} categorias={categorias} categoria={categoria} aoCategoria={valor=>{setCategoria(valor);setPagina(1);}} busca={filtros.busca} aoBusca={valor=>mudarFiltro('busca',valor)} total={totalServicos} retidos={retidosNoRadar.length} encontrados={encontrados} />
+      <div className="lp-radar" role="group" aria-label="Radar de portais">
+        <button type="button" aria-pressed={radar==='padrao'} onClick={()=>{setRadar('padrao');setPagina(1);}}>Radar padrão · gratuitos</button>
+        <button type="button" aria-pressed={radar==='pagas'} onClick={()=>{setRadar('pagas');setPagina(1);}}>Plataformas pagas{pagasOcultas?` · ${pagasOcultas}`:''}</button>
+        <button type="button" aria-pressed={radar==='todas'} onClick={()=>{setRadar('todas');setPagina(1);}}>Todas as fontes</button>
+      </div>
+      {radar==='padrao'&&pagasOcultas>0&&<div className="lp-aviso lp-warn" role="status"><AlertTriangle size={16} aria-hidden="true" /><span>{pagasOcultas===1?'1 oportunidade em plataforma paga fica':`${pagasOcultas} oportunidades em plataformas pagas ficam`} fora do radar padrão. Portal de Compras Públicas, BLL e Licitanet continuam consultáveis no filtro ao lado.</span><button type="button" className="lp-button" onClick={()=>{setRadar('pagas');setPagina(1);}}>Ver plataformas pagas</button></div>}
       {(categoria||Object.values(filtros).some(Boolean))&&<button type="button" className="lp-limpar" onClick={()=>{setFiltros(FILTROS_VAZIOS);setCategoria('');setPagina(1);}}><X size={14} aria-hidden="true" />Limpar todos os filtros</button>}
       <div className="lp-resultados-titulo"><div><h3>Oportunidades analisadas <span className="lp-count">{filtradas.length}<small> de {oportunidades.length}</small></span></h3><p>GO, NO-GO e REVISÃO HUMANA refletem a análise registrada. Prazos são conferidos também na leitura atual.</p></div><div className="lp-acoes"><button type="button" className="lp-button" onClick={copiarResumo}><Copy size={15} aria-hidden="true" />Copiar resumo</button><button type="button" className="lp-button" onClick={exportarResultados} disabled={!filtradas.length}><Download size={15} aria-hidden="true" />Exportar resultados</button></div></div>
       {oportunidades.length>0&&<details className="lp-filtros-avancados"><summary><SlidersHorizontal size={15} aria-hidden="true" />Refinar oportunidades analisadas{Object.entries(filtros).filter(([chave,valor])=>chave!=='busca'&&valor).length>0&&<span className="lp-count">{Object.entries(filtros).filter(([chave,valor])=>chave!=='busca'&&valor).length}</span>}</summary><p>Estes filtros aplicam-se às oportunidades analisadas. A busca e a categoria acima também incluem os candidatos pendentes.</p><div className="lp-filtros"><FiltroSelect id={`${id}-classificacao`} titulo="Classificação" valor={filtros.classificacao} opcoes={CLASSIFICACOES} aoMudar={valor => mudarFiltro('classificacao', valor)} /><FiltroSelect id={`${id}-municipio`} titulo="Município de execução" valor={filtros.municipio} opcoes={opcoes.municipio} aoMudar={valor => mudarFiltro('municipio', valor)} /><FiltroSelect id={`${id}-orgao`} titulo="Órgão" valor={filtros.orgao} opcoes={opcoes.orgao} aoMudar={valor => mudarFiltro('orgao', valor)} /><FiltroSelect id={`${id}-produto`} titulo="Produto" valor={filtros.produto} opcoes={opcoes.produto} aoMudar={valor => mudarFiltro('produto', valor)} /></div></details>}
@@ -329,7 +354,7 @@ export default function PesquisaLicitacoes({ dados, carregando = false, erro = '
           aoAgendar={aoAgendar ? item => aoAgendar(item, {pendente:false, relatorio:dados}) : undefined}
         />)}
       </div><div className="lp-paginacao"><span aria-live="polite">{filtradas.length} resultados · página {paginaResultados.pagina} de {paginaResultados.totalPaginas}</span><div><button type="button" className="lp-button" disabled={paginaResultados.pagina <= 1} onClick={() => setPagina(paginaResultados.pagina - 1)}><ChevronLeft size={16} aria-hidden="true" />Anterior</button><button type="button" className="lp-button" disabled={paginaResultados.pagina >= paginaResultados.totalPaginas} onClick={() => setPagina(paginaResultados.pagina + 1)}>Próxima<ChevronRight size={16} aria-hidden="true" /></button></div></div></>}
-      {dados.candidatosRetidos?.length>0&&<CandidatosPendentes key={dados.id} candidatos={dados.candidatosRetidos} busca={filtros.busca} categoria={categoria} itemSelecionado={itemSelecionado} aoAgendar={aoAgendar?item=>aoAgendar(item,{pendente:true,relatorio:dados}):undefined} />}
+      {retidosNoRadar.length>0&&<CandidatosPendentes key={`${dados.id}:${radar}`} candidatos={retidosNoRadar} busca={filtros.busca} categoria={categoria} itemSelecionado={itemSelecionado} aoAgendar={aoAgendar?item=>aoAgendar(item,{pendente:true,relatorio:dados}):undefined} />}
       <details className="lp-cobertura-painel"><summary><MapPin size={16} aria-hidden="true" /><span>Cobertura e fontes da pesquisa<small>{cobertura.concluidos} de 89 municípios concluídos · {cobertura.parciais} parciais</small></span></summary><div className="lp-cobertura-conteudo">
       <div className="lp-kpis"><div><span>Municípios concluídos</span><strong>{cobertura.concluidos} <small>de 89</small></strong></div><div><span>Pesquisa parcial</span><strong>{cobertura.parciais}</strong></div><div><span>Não consultados</span><strong>{cobertura.naoConsultados}</strong></div><div><span>Cobertura comprovada</span><strong>{cobertura.coberturaPercentual.toLocaleString('pt-BR')}%</strong></div></div>
       <div className="lp-cobertura-barra"><progress value={cobertura.concluidos} max={89} aria-label="Municípios com pesquisa concluída" /><span>100% exige pesquisa concluída e registrada para os 89 municípios.</span></div>

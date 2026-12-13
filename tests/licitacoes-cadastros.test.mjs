@@ -143,3 +143,12 @@ test('PostgreSQL local: RPC existente serializa cadastro determinístico e recus
 test('validação pura não modifica campos recebidos nem o registro anterior',()=>{
  const item=cadastro(),antes=structuredClone(item);prepararCadastro(item,null,new Map(titulares.map(r=>[r.id,r.registro])));assert.deepEqual(item,antes);
 });
+test('projeção do kit publica só identificador e responsável conhecidos',async()=>{
+ const a=ambiente({rows:[documento('doc-kit',{nome:'CND Federal',kitItemId:'cnd-federal',responsavelKit:'OLIS',segredoKit:'NAO-PUBLICAR'})]});
+ const doc=(await a.chamar({action:'listarCadastrosLicitacoes'})).body.documentos.find(item=>item.id==='doc-kit');
+ assert.equal(doc.kitItemId,'cnd-federal');assert.equal(doc.responsavelKit,'olis');assert.equal(doc.segredoKit,undefined);
+ const ruim=ambiente({rows:[documento('doc-ruim',{kitItemId:'segredo-kit',responsavelKit:'PESSOA-PRIVADA'})]});
+ const outro=(await ruim.chamar({action:'listarCadastrosLicitacoes'})).body.documentos.find(item=>item.id==='doc-ruim');
+ assert.equal(outro.kitItemId,undefined);assert.equal(outro.responsavelKit,undefined);
+ assert.doesNotMatch(JSON.stringify(outro),/segredo-kit|PESSOA-PRIVADA|NAO-PUBLICAR/);
+});

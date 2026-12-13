@@ -404,3 +404,21 @@ test('descrição longa tem título compacto e conteúdo integral acessível nos
   assert.match(html,/Descrição do serviço/);assert.match(html,/FINAL DA DESCRIÇÃO FICTÍCIA/);assert.match(html,/Conferência pendente/);assert.match(html,/Motivos da pendência/);
   assert.match(html,/<details class="lp-cobertura-painel">/);assert.doesNotMatch(html,/<details class="lp-cobertura-painel" open/);
 });
+
+test('radar padrão esconde plataforma paga e mantém o PNCP em destaque', () => {
+  const html = renderizar({ dados: relatorio({ oportunidades: [
+    { id: 'pncp-demo', processo: 'Processo PNCP fictício', orgao: 'Órgão fictício', produto: 'Placas', classificacao: 'GO', oficialUrl: 'https://pncp.gov.br/app/editais/00000000000000/2026/1', prazo: '2026-12-20T12:00:00-03:00', municipiosAbrangidos: ['Montes Claros'] },
+    { id: 'pago-demo', processo: 'Processo pago fictício', orgao: 'Órgão fictício', produto: 'Lona', classificacao: 'GO', oficialUrl: 'https://www.portaldecompraspublicas.com.br/processos/MG/exemplo/pregao-1', prazo: '2026-12-21T12:00:00-03:00', municipiosAbrangidos: ['Montes Claros'] },
+  ] }), aoAtualizar() {} });
+  assert.match(html, /Processo PNCP fictício/);
+  assert.match(html, /PNCP · fonte gratuita oficial/);
+  assert.doesNotMatch(html, /Processo pago fictício/);
+  assert.match(html, /fora do radar padrão/);
+  assert.match(html, /Ver plataformas pagas/);
+  assert.match(html, /Radar padrão · gratuitos/);
+  const pagas = filtrarOportunidades([
+    { id: 'bll', oficialUrl: 'https://bllcompras.com/processo/1' },
+    { id: 'livre', oficialUrl: 'https://pncp.gov.br/app/editais/1' },
+  ], { radar: 'pagas' }).map(item => item.id);
+  assert.deepEqual(pagas, ['bll']);
+});

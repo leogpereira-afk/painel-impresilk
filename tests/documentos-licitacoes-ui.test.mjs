@@ -37,7 +37,7 @@ function ambiente(nome = 'AcervoDocumentos', apiExtra = {}) {
     window: { setInterval: fn => { intervalos.push(fn); return 1; }, clearInterval() {}, addEventListener: (n, fn) => { eventos[n] = fn; }, removeEventListener: n => { delete eventos[n]; } },
     document: { visibilityState: 'visible', addEventListener: (n, fn) => { eventos[n] = fn; }, removeEventListener: n => { delete eventos[n]; } },
   };
-  for (const n of ['Download', 'Eye', 'Link', 'KitsEditalLicitacoes', 'FileText', 'FolderOpen', 'Link2', 'Plus', 'RefreshCw', 'Search', 'Users', 'JanelaFormulario', 'FormTitular', 'PessoaRH', 'PessoasRHProvider']) contexto[n] = component(n);
+    for (const n of ['Download', 'Eye', 'Link', 'KitsEditalLicitacoes', 'OperacaoLicitacoes', 'FileText', 'FolderOpen', 'Link2', 'Plus', 'RefreshCw', 'Search', 'Users', 'JanelaFormulario', 'FormTitular', 'PessoaRH', 'PessoasRHProvider']) contexto[n] = component(n);
   vm.runInNewContext(transformSync(codigo, { loader: 'jsx', format: 'cjs', jsx: 'automatic', target: 'es2022' }).code, contexto);
   return { pedidos, eventos, intervalos, setDia: valor => { data = valor; }, render(props = { sessaoVigente: () => true }, aplicarEfeitos = true) { cursor = 0; const arvore = contexto.module.exports[nome](props); if (aplicarEfeitos) for (const efeito of efeitos.splice(0)) efeito(); return arvore; }, desmontar() { hooks.forEach(h => h.limpar?.()); } };
 }
