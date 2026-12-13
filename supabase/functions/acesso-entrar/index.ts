@@ -31,7 +31,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { assinarJwt, hashSenha, conferirSenha, normalizarUsuario, crachaRevogado } from "../_shared/cripto.ts";
 import {
-  clientIdGoogle, verificarIdTokenGoogle, chavesParaConferir, fraseDoTokenGoogle,
+  clientIdEmUso, verificarIdTokenGoogle, chavesParaConferir, fraseDoTokenGoogle,
   contaPeloGoogle, sincronizarEmailGoogle,
 } from "../_shared/google-login.ts";
 
@@ -206,8 +206,8 @@ function acaoDeGoogle(action: unknown): "configGoogle" | "entrarGoogle" | "" {
 }
 
 async function responderGoogle(action: "configGoogle" | "entrarGoogle", corpo: any) {
-  if (action === "configGoogle") return json({ clientId: clientIdGoogle(Deno.env.get("GOOGLE_LOGIN_CLIENT_ID")) });
-  const clientId = clientIdGoogle(Deno.env.get("GOOGLE_LOGIN_CLIENT_ID"));
+  const clientId = clientIdEmUso(Deno.env.get("GOOGLE_LOGIN_CLIENT_ID"));
+  if (action === "configGoogle") return json({ clientId });
   if (!clientId) {
     return json({ erro: "O login com Google ainda não está configurado.", motivo: "sem_config" }, 503);
   }

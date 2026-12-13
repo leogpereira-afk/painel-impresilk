@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { LogIn, User, Eye, EyeOff, AlertTriangle } from "lucide-react";
 import { login, loginComGoogle, motivoSaida } from "../lib/sessao.js";
-import { clientIdDoGoogle } from "../lib/googleLogin.js";
+import { CLIENT_ID_GOOGLE_PADRAO, clientIdDoGoogle } from "../lib/googleLogin.js";
 import BotaoGoogle from "../components/BotaoGoogle.jsx";
 import logoColor from "../assets/brand/logo-color.png";
 import logoWhite from "../assets/brand/logo-white.png";
@@ -37,7 +37,8 @@ export default function Login({ aoEntrar }) {
   // ela nao pode ficar dentro do render.
   const [motivo] = useState(motivoSaida);
   const [enviando, setEnviando] = useState(false);
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(() =>
+    import.meta.env.MODE === "review" ? "" : CLIENT_ID_GOOGLE_PADRAO);
 
   useEffect(() => {
     if (import.meta.env.MODE === "review") return undefined;

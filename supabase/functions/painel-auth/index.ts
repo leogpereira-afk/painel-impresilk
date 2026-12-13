@@ -24,7 +24,7 @@ import { trocarSenhaConsistente, FalhaTroca, recusaCerta } from "../_shared/troc
 import { problemaDaSenha, falhaDeCredencial, motivoSeguro } from "../_shared/senha-regra.ts";
 import { lerLojas, linhasDoLog, FalhaLeitura, type ItemSistema, type Lojas } from "../_shared/senha-lojas.ts";
 import {
-  clientIdGoogle, verificarIdTokenGoogle, chavesParaConferir, fraseDoTokenGoogle,
+  clientIdEmUso, verificarIdTokenGoogle, chavesParaConferir, fraseDoTokenGoogle,
   contaPorLogin, gravarVinculo, limparVinculo,
 } from "../_shared/google-login.ts";
 
@@ -325,7 +325,7 @@ Deno.serve(async (req: Request) => {
           return json({ erro: "Sua sessão expirou. Entre de novo para vincular o Google.", semSessao: true }, 401);
         }
         const direcao = s.master === true;
-        const clientId = clientIdGoogle(Deno.env.get("GOOGLE_LOGIN_CLIENT_ID"));
+        const clientId = clientIdEmUso(Deno.env.get("GOOGLE_LOGIN_CLIENT_ID"));
         if (!clientId) return json({ erro: "O login com Google ainda não está configurado.", motivo: "sem_config" }, 503);
         const conta = await contaPorLogin(sb, s.sub);
         if (!conta || conta.ativo === false) {

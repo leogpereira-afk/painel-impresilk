@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, KeyRound } from "lucide-react";
 import { chamarAuth, ehDirecao, entrar, senhaTrocada } from "../../lib/sessao.js";
-import { clientIdDoGoogle } from "../../lib/googleLogin.js";
+import { CLIENT_ID_GOOGLE_PADRAO, clientIdDoGoogle } from "../../lib/googleLogin.js";
 import BotaoGoogle from "../BotaoGoogle.jsx";
 import { entradaUnica, meusSistemas } from "../../lib/entradaUnica.js";
 import { prepararTroca, classificarErroTroca } from "../../lib/regra-senha.mjs";
@@ -112,7 +112,7 @@ export default function MinhaConta({ sessao }) {
   // obrigatorio). Nunca vai para localStorage, endereco ou log.
   const novaGuardada = useRef("");
   const [emailGoogle, setEmailGoogle] = useState("");
-  const [clientIdGoogle, setClientIdGoogle] = useState("");
+  const [clientIdGoogle, setClientIdGoogle] = useState(() => (PREVIA ? "" : CLIENT_ID_GOOGLE_PADRAO));
   const [googleErro, setGoogleErro] = useState("");
   const [googleAviso, setGoogleAviso] = useState("");
   const [googleOcupado, setGoogleOcupado] = useState(false);

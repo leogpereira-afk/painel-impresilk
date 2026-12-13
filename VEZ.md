@@ -1,6 +1,6 @@
 ## Login com Google no Painel · 13/12/2026
 
-Trabalho em paralelo, pedido pelo dono, sem tomar a vez de Licitações nem a de Marketing. A tela de entrada do Painel passa a oferecer Google e senha. O vínculo é da própria pessoa, depois que ela entra com a senha. Sem merge e sem publicação.
+Trabalho em paralelo, pedido pelo dono, sem tomar a vez de Licitações nem a de Marketing. A tela de entrada do Painel passa a oferecer Google e senha. O vínculo é da própria pessoa, depois que ela entra com a senha. O client id público do projeto GCP painel-impresilk fica no repositório; o segredo GOOGLE_LOGIN_CLIENT_ID só substitui se estiver definido. Sem merge e sem publicação.
 
 ## Marketing · conexões das seis fontes · codex · 13/12/2026
 

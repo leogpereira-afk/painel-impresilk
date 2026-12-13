@@ -11,6 +11,7 @@ import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { bancoFalso, carregar, cracha } from "./apoio-senha.mjs";
+import { CLIENT_ID_GOOGLE_PADRAO } from "../supabase/functions/_shared/google-client-id.mjs";
 
 const CLIENT = "cliente-teste.apps.googleusercontent.com";
 const AGORA = Math.floor(Date.now() / 1000);
@@ -207,19 +208,31 @@ test("a senha continua na ação entrar, com a sessão do Auth, e ação desconh
   assert.deepEqual(ok.body.crachas.painel.permissoes, ["orcamentos"]);
 });
 
-test("sem client id o botão não tem o que mostrar, e o cliente do Marketing não é reaproveitado", async () => {
+test("o client id do repositório vale no aud, e o segredo só substitui se for válido", async () => {
   const sem = await carregar("acesso-entrar", bancoFalso());
   const a = await sem.chamar("", { action: "configGoogle" });
   assert.equal(a.status, 200);
-  assert.equal(a.body.clientId, "");
+  assert.equal(a.body.clientId, CLIENT_ID_GOOGLE_PADRAO);
   const mkt = await carregar("acesso-entrar", bancoFalso(), { GOOGLE_OAUTH_CLIENT_ID: "id-marketing.apps.googleusercontent.com" });
   const b = await mkt.chamar("", { action: "configGoogle" });
-  assert.equal(b.body.clientId, "");
+  assert.equal(b.body.clientId, CLIENT_ID_GOOGLE_PADRAO);
   const com = await carregar("acesso-entrar", bancoFalso(), { GOOGLE_LOGIN_CLIENT_ID: CLIENT });
   const c = await com.chamar("", { action: "configGoogle" });
   assert.equal(c.body.clientId, CLIENT);
   const ruim = await carregar("acesso-entrar", bancoFalso(), { GOOGLE_LOGIN_CLIENT_ID: "nao-e-um-client-id" });
-  assert.equal((await ruim.chamar("", { action: "configGoogle" })).body.clientId, "");
+  assert.equal((await ruim.chamar("", { action: "configGoogle" })).body.clientId, CLIENT_ID_GOOGLE_PADRAO);
+
+  const { banco, f } = await porta([KAREN], { ambiente: { GOOGLE_LOGIN_CLIENT_ID: "" } });
+  assert.equal(banco.tabelas.acesso_conta[0].usuario, "karen");
+  const certo = await f.chamar("", {
+    action: "entrarGoogle",
+    idToken: idToken(claims({ aud: CLIENT_ID_GOOGLE_PADRAO, azp: CLIENT_ID_GOOGLE_PADRAO })),
+  });
+  assert.equal(certo.status, 200, certo.body.erro);
+  assert.equal(certo.body.usuario, "karen");
+  const outro = await f.chamar("", { action: "entrarGoogle", idToken: idToken(claims()) });
+  assert.equal(outro.status, 401);
+  assert.equal(outro.body.motivo, "aud");
 });
 
 async function auth(contas) {
@@ -315,7 +328,10 @@ test("a tela mostra as duas portas e o vínculo em Minha conta", async () => {
   const login = await readFile(new URL("../src/pages/Login.jsx", import.meta.url), "utf8");
   assert.match(login, /Entrar com Google/);
   assert.match(login, /ou com usuário e senha/);
+  assert.match(login, /CLIENT_ID_GOOGLE_PADRAO/);
   assert.match(login, /\{clientId && \(/);
+  const id = await readFile(new URL("../supabase/functions/_shared/google-client-id.mjs", import.meta.url), "utf8");
+  assert.match(id, /692175882563-v6v2u8nv8ecvh1itbi9imugtdp5334ok\.apps\.googleusercontent\.com/);
   const minha = await readFile(new URL("../src/components/central/MinhaConta.jsx", import.meta.url), "utf8");
   assert.match(minha, /Vincular conta Google/);
   assert.match(minha, /Desvincular/);

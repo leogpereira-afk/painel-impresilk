@@ -8,6 +8,9 @@
 // escopos restritos e chave secreta.
 
 import { normalizarUsuario } from "./cripto.ts";
+import { CLIENT_ID_GOOGLE_PADRAO } from "./google-client-id.mjs";
+
+export { CLIENT_ID_GOOGLE_PADRAO };
 
 const URL_CERTS = "https://www.googleapis.com/oauth2/v3/certs";
 const EMISSORES = new Set(["accounts.google.com", "https://accounts.google.com"]);
@@ -30,6 +33,11 @@ export type TokenGoogle =
 export function clientIdGoogle(valor: unknown): string {
   const id = String(valor ?? "").trim();
   return /^[0-9A-Za-z_-]{8,}\.apps\.googleusercontent\.com$/.test(id) ? id : "";
+}
+
+/** O segredo vale quando é um client id válido. Senão, o ID público do repositório. */
+export function clientIdEmUso(ambiente: unknown): string {
+  return clientIdGoogle(ambiente) || clientIdGoogle(CLIENT_ID_GOOGLE_PADRAO);
 }
 
 const FRASES: Record<string, string> = {
