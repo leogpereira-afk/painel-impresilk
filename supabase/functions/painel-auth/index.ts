@@ -312,6 +312,7 @@ Deno.serve(async (req: Request) => {
           permissoes: s.perms || [], master: s.master === true, vendedorId: s.vend || "",
           trocarSenha,
           emailGoogle: typeof marca?.email_google === "string" ? marca.email_google : "",
+          googlePendente: !!marca?.email_google && !marca?.google_aprovado_em,
         });
       }
 
@@ -324,7 +325,6 @@ Deno.serve(async (req: Request) => {
         if (!s?.sub || (await crachaRevogado(sb, "painel", s, true))) {
           return json({ erro: "Sua sessão expirou. Entre de novo para vincular o Google.", semSessao: true }, 401);
         }
-        const direcao = s.master === true;
         const clientId = clientIdEmUso(Deno.env.get("GOOGLE_LOGIN_CLIENT_ID"));
         if (!clientId) return json({ erro: "O login com Google ainda não está configurado.", motivo: "sem_config" }, 503);
         const conta = await contaPorLogin(sb, s.sub);
@@ -343,15 +343,21 @@ Deno.serve(async (req: Request) => {
         }
         const token = await verificarIdTokenGoogle(body.idToken, { clientId, chaves });
         if (!token.ok) return json({ erro: fraseDoTokenGoogle(token.motivo), motivo: token.motivo }, 401);
-        const gravado = await gravarVinculo(sb, conta.id, token.sub, token.email);
+        /* A direção é a conta master: o crachá só sai com master=true quando
+           o usuário é PAINEL_AUTH_MASTER_USUARIO (padrão leonardo). O vínculo
+           dela já nasce aprovado. O das outras pessoas fica pendente. */
+        const dona = s.master === true && normalizarUsuario(conta.usuario) === MASTER_USUARIO;
+        const gravado = await gravarVinculo(sb, conta, token.sub, token.email, {
+          aprovar: dona, por: dona ? MASTER_USUARIO : "",
+        });
         if (!gravado.ok) {
           return json({ erro: "Esta conta Google já está vinculada a outra pessoa.", motivo: "duplicada" }, 409);
         }
         await sb.rpc("porta_registrar", {
           p_sistema: "painel", p_usuario: normalizarUsuario(conta.usuario), p_acao: "google-vinculou",
-          p_por: `painel:${chave}`, p_detalhe: direcao ? "direção" : "própria",
+          p_por: `painel:${chave}`, p_detalhe: dona ? "direção, já aprovado" : "própria, pendente",
         }).then(() => {}, () => {});
-        return json({ ok: true, emailGoogle: token.email });
+        return json({ ok: true, emailGoogle: token.email, pendente: gravado.pendente === true });
       }
 
       case "desvincularGoogle": {

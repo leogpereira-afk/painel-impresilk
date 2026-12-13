@@ -49,6 +49,8 @@ export const atualizarIdPelaFicha = (usuario) => chamar("atualizarIdPelaFicha", 
 
 // A direção apaga o vínculo. Quem grava o e-mail é a própria pessoa, em Minha conta.
 export const limparVinculoGoogle = (usuario) => chamar("limparVinculoGoogle", { usuario });
+export const aprovarVinculoGoogle = (usuario) => chamar("aprovarVinculoGoogle", { usuario });
+export const recusarVinculoGoogle = (usuario) => chamar("recusarVinculoGoogle", { usuario });
 
 // `criar` e PEDIDO EXPLICITO. Sem ele, gravar papel numa linha cujo login nao
 // existe no sistema devolve 409 em vez de inventar uma conta com aquele nome --

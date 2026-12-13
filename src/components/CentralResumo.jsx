@@ -25,6 +25,7 @@ import { Aviso, IconeDoSistema } from "./AreaSistemas.jsx";
 
 const ORDEM = new Map(SISTEMAS.map((s, i) => [s.id, i]));
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const pendentesGoogle = (contas) => (contas || []).filter((c) => c.email_google && !c.google_aprovado_em);
 const COR_DO_TOM = { ok: "text-ok-700", bad: "text-bad-700", warn: "text-warn-700", neutral: "text-slate-900" };
 
 function SeloComMais({ selo }) {
@@ -127,6 +128,15 @@ export default function CentralResumo() {
         aoEscolher={(id) => navegar(celulas.find((c) => c.id === id).para)}
       />
 
+      {pendentesGoogle(dados.contas).length > 0 && (
+        <Aviso tom="aviso" acao={(
+          <Link to="/acessos?visao=pessoas" className="btn-ghost h-10">Aprovar</Link>
+        )}>
+          {pendentesGoogle(dados.contas).length === 1
+            ? "1 pessoa pediu para entrar com o Google."
+            : `${pendentesGoogle(dados.contas).length} pessoas pediram para entrar com o Google.`}
+        </Aviso>
+      )}
       {pendencias.length > 0 && (
         <Aviso tom="aviso" acao={(
           <Link to="/acessos?visao=pessoas" className="btn-ghost h-10">Ver na aba Pessoas</Link>

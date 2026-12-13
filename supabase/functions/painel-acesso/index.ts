@@ -39,6 +39,7 @@ import {
   idPessoaDaFicha, MOTIVO_ID_NAO_COPIADO, idDaContaPelaFicha, MOTIVO_CONTA_NAO_ATUALIZA,
   SELECT_CADASTROS_DO_ID, cadastroDaLeitura,
 } from "../_shared/id-pessoa-acesso.mjs";
+import { aprovarVinculo, limparVinculo } from "../_shared/google-login.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -1562,13 +1563,40 @@ Deno.serve(async (req: Request) => {
         const { data: conta } = await sb.from("acesso_conta")
           .select("id, usuario, email_google").eq("usuario", usuario).maybeSingle();
         if (!conta) return resposta({ erro: "Conta não encontrada." }, 404);
-        const { error } = await sb.from("acesso_conta").update({
-          google_sub: null, email_google: null, atualizado_em: new Date().toISOString(),
-        }).eq("id", conta.id);
-        if (error) throw new Error(error.message);
+        await limparVinculo(sb, conta.id);
         await registrarSenha({
           p_sistema: "painel", p_usuario: usuario, p_acao: "google-desvinculado",
           p_por: `painel:${normalizar(sessao.sub)}`, p_detalhe: "direção removeu o vínculo",
+        });
+        return resposta({ ok: true });
+      }
+
+      case "aprovarVinculoGoogle": {
+        const usuario = texto(corpo.usuario, 60).toLowerCase();
+        if (!usuario) return resposta({ erro: "Informe o usuario." }, 400);
+        const { data: conta } = await sb.from("acesso_conta").select("*").eq("usuario", usuario).maybeSingle();
+        if (!conta) return resposta({ erro: "Conta não encontrada." }, 404);
+        if (!conta.google_sub || !conta.email_google) {
+          return resposta({ erro: "Não há vínculo do Google para aprovar." }, 409);
+        }
+        await aprovarVinculo(sb, conta.id, normalizar(sessao.sub));
+        await registrarSenha({
+          p_sistema: "painel", p_usuario: usuario, p_acao: "google-aprovado",
+          p_por: `painel:${normalizar(sessao.sub)}`, p_detalhe: "direção aprovou o vínculo",
+        });
+        return resposta({ ok: true });
+      }
+
+      case "recusarVinculoGoogle": {
+        const usuario = texto(corpo.usuario, 60).toLowerCase();
+        if (!usuario) return resposta({ erro: "Informe o usuario." }, 400);
+        const { data: conta } = await sb.from("acesso_conta").select("*").eq("usuario", usuario).maybeSingle();
+        if (!conta) return resposta({ erro: "Conta não encontrada." }, 404);
+        if (!conta.google_sub) return resposta({ erro: "Não há vínculo do Google para recusar." }, 409);
+        await limparVinculo(sb, conta.id);
+        await registrarSenha({
+          p_sistema: "painel", p_usuario: usuario, p_acao: "google-recusado",
+          p_por: `painel:${normalizar(sessao.sub)}`, p_detalhe: "direção recusou o vínculo",
         });
         return resposta({ ok: true });
       }

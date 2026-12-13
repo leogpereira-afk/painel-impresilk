@@ -1,3 +1,7 @@
+## Aprovação do Google pela direção · 13/12/2026
+
+Trabalho em paralelo, pedido pelo dono, sem tomar a vez de Licitações nem a de Marketing. O vínculo do Google fica pendente até a direção aprovar. A conta da direção (usuário leonardo, crachá master) aprova a si mesma. Sem merge e sem publicação.
+
 ## Login com Google no Painel · 13/12/2026
 
 Trabalho em paralelo, pedido pelo dono, sem tomar a vez de Licitações nem a de Marketing. A tela de entrada do Painel passa a oferecer Google e senha. O vínculo é da própria pessoa, depois que ela entra com a senha. O client id público do projeto GCP painel-impresilk fica no repositório; o segredo GOOGLE_LOGIN_CLIENT_ID só substitui se estiver definido. Sem merge e sem publicação.
