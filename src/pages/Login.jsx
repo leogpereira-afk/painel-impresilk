@@ -2,9 +2,10 @@
 // marca a esquerda, formulario a direita) para os dois sistemas da Impresilk
 // parecerem a mesma casa.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LogIn, User, Eye, EyeOff, AlertTriangle } from "lucide-react";
-import { login, motivoSaida } from "../lib/sessao.js";
+import { login, loginGoogle, motivoSaida } from "../lib/sessao.js";
+import { configuracaoGoogle } from "../lib/entradaUnica.js";
 import logoColor from "../assets/brand/logo-color.png";
 import logoWhite from "../assets/brand/logo-white.png";
 import Silk from "../components/Silk.jsx";
@@ -35,6 +36,15 @@ export default function Login({ aoEntrar }) {
   // ela nao pode ficar dentro do render.
   const [motivo] = useState(motivoSaida);
   const [enviando, setEnviando] = useState(false);
+  const [clientIdGoogle, setClientIdGoogle] = useState("");
+  const [googlePronto, setGooglePronto] = useState(false);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === "review") return undefined;
+    let vivo = true;
+    configuracaoGoogle().then((id) => { if (vivo && id) setClientIdGoogle(id); }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
 
   async function enviar(e) {
     e.preventDefault();
@@ -52,6 +62,20 @@ export default function Login({ aoEntrar }) {
     } catch (err) {
       setErro(err.message || "Nao consegui entrar.");
       setSenha("");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function entrarComGoogle(credential) {
+    if (enviando) return;
+    setErro("");
+    setEnviando(true);
+    try {
+      const s = await loginGoogle(credential);
+      aoEntrar?.(s);
+    } catch (err) {
+      setErro(err.message || "Não consegui entrar com o Google.");
     } finally {
       setEnviando(false);
     }
@@ -93,10 +117,28 @@ export default function Login({ aoEntrar }) {
             <div className="silk-login-mobile"><Silk portrait decorative/><h2 className="font-display text-xl font-semibold text-slate-900">
               Acessar o painel
             </h2></div>
-            <p className="mt-1 text-sm text-slate-500">Bem-vindo. Entre com seu usuário e sua senha.</p>
+            <p className="mt-1 text-sm text-slate-500">
+              {clientIdGoogle
+                ? "Bem-vindo. Entre com o Google ou com seu usuário e sua senha."
+                : "Bem-vindo. Entre com seu usuário e sua senha."}
+            </p>
             {import.meta.env.MODE === "review" && <div className="login-demo"><strong>Prévia local</strong><p>Conheça o percurso sem usar suas credenciais.</p><button className="btn-outline" type="button" onClick={()=>aoEntrar?.({demonstracao:true})}>Explorar demonstração</button></div>}
 
-            <form onSubmit={enviar} className="mt-6 space-y-4">
+            {clientIdGoogle && (
+              <>
+                <BotaoGoogle
+                  clientId={clientIdGoogle}
+                  ocupado={enviando}
+                  pronto={googlePronto}
+                  aoPronto={() => setGooglePronto(true)}
+                  aoEntrar={entrarComGoogle}
+                  aoErro={setErro}
+                />
+                <p className="login-divisor">ou</p>
+              </>
+            )}
+
+            <form onSubmit={enviar} className={clientIdGoogle ? "space-y-4" : "mt-6 space-y-4"}>
               <div>
                 <label className="label" htmlFor="usuario">
                   Usuário
@@ -184,6 +226,88 @@ export default function Login({ aoEntrar }) {
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+const SCRIPT_GOOGLE = "https://accounts.google.com/gsi/client?hl=pt-BR";
+let scriptGoogle = null;
+function carregarScriptGoogle() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  if (scriptGoogle) return scriptGoogle;
+  scriptGoogle = new Promise((ok, erro) => {
+    const sc = document.createElement("script");
+    sc.src = SCRIPT_GOOGLE;
+    sc.async = true;
+    const limite = setTimeout(() => { sc.remove(); erro(new Error("demorou")); }, 15000);
+    sc.onload = () => { clearTimeout(limite); ok(); };
+    sc.onerror = () => { clearTimeout(limite); sc.remove(); erro(new Error("rede")); };
+    document.head.appendChild(sc);
+  }).catch((e) => { scriptGoogle = null; throw e; });
+  return scriptGoogle;
+}
+
+/* O texto visível é o nosso ("Entrar com Google"). O clique, quando o script
+   carregou, cai no botão oficial do Google por cima — é ele que entrega o
+   ID token. Antes disso, o nosso botão avisa que ainda está carregando. */
+function BotaoGoogle({ clientId, ocupado, pronto, aoPronto, aoEntrar, aoErro }) {
+  const caixa = useRef(null);
+  const aoEntrarRef = useRef(aoEntrar);
+  const aoErroRef = useRef(aoErro);
+  const aoProntoRef = useRef(aoPronto);
+  aoEntrarRef.current = aoEntrar;
+  aoErroRef.current = aoErro;
+  aoProntoRef.current = aoPronto;
+
+  useEffect(() => {
+    const el = caixa.current;
+    if (!clientId || !el) return undefined;
+    let vivo = true;
+    carregarScriptGoogle().then(() => {
+      if (!vivo || !window.google?.accounts?.id) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: (resp) => {
+          if (resp?.credential) aoEntrarRef.current(resp.credential);
+          else aoErroRef.current("Não consegui confirmar o login do Google. Tente de novo.");
+        },
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        context: "signin",
+        ux_mode: "popup",
+      });
+      el.replaceChildren();
+      const largura = Math.max(280, Math.min(400, el.parentElement?.clientWidth || 320));
+      window.google.accounts.id.renderButton(el, {
+        type: "standard",
+        theme: "outline",
+        size: "large",
+        text: "signin_with",
+        shape: "rectangular",
+        logo_alignment: "left",
+        width: largura,
+        locale: "pt-BR",
+      });
+      aoProntoRef.current();
+    }).catch(() => {
+      if (vivo) aoErroRef.current("Não consegui carregar o login do Google. Entre com usuário e senha.");
+    });
+    return () => { vivo = false; };
+  }, [clientId]);
+
+  return (
+    <div className={`login-google${ocupado ? " login-google-ocupado" : ""}`} aria-busy={ocupado || undefined}>
+      <button
+        type="button"
+        className="login-google-rotulo"
+        disabled={ocupado}
+        onClick={() => {
+          if (!pronto) aoErro("O login do Google ainda está carregando. Tente de novo em instantes.");
+        }}
+      >
+        Entrar com Google
+      </button>
+      <div ref={caixa} className={pronto ? "login-google-oficial" : "login-google-oficial login-google-oficial-off"} />
     </div>
   );
 }

@@ -62,6 +62,28 @@ const resposta = (b: unknown, s = 200) =>
     headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
+/* O e-mail do Google é opcional. Vazio limpa o vínculo. Formato inválido
+   recusa — não corta calado, senão a pessoa acharia que vinculou e o login
+   não a acharia. O formato é o mesmo do check acesso_conta_email_google_formato. */
+function emailGoogleDoPedido(valor: unknown): { ok: true; email: string | null } | { ok: false; erro: string } {
+  const email = String(valor ?? "").trim().toLowerCase();
+  if (!email) return { ok: true, email: null };
+  if (email.length > 254 || !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) {
+    return { ok: false, erro: "O e-mail do Google precisa ser um endereço válido, como nome@gmail.com." };
+  }
+  return { ok: true, email };
+}
+function erroEmailGoogle(error: { code?: string; message?: string } | null) {
+  const msg = String(error?.message || "");
+  if (error?.code === "23505" && /email_google/i.test(msg)) {
+    return resposta({ erro: "Esse e-mail do Google já está vinculado a outra conta." }, 409);
+  }
+  if (error?.code === "23514" && /email_google/i.test(msg)) {
+    return resposta({ erro: "O e-mail do Google não está no formato aceito." }, 400);
+  }
+  return null;
+}
+
 // `texto`, `normalizar`, `alvoNoSistema` e `SO_LEITURA` moram em
 // _shared/senha-lojas.ts desde 26/09/2026: a troca de senha precisa achar a
 // pessoa no MESMO login que esta tela mostra, e duas copias da regra
@@ -823,8 +845,16 @@ Deno.serve(async (req: Request) => {
           ativo: c.ativo === undefined ? (antes?.ativo ?? true) : c.ativo !== false,
           atualizado_em: new Date().toISOString(),
         };
+        // Campo ausente preserva o e-mail já gravado. Mandar "" limpa.
+        if (c.emailGoogle !== undefined || c.email_google !== undefined) {
+          const lido = emailGoogleDoPedido(c.emailGoogle !== undefined ? c.emailGoogle : c.email_google);
+          if (!lido.ok) return resposta({ erro: lido.erro }, 400);
+          linha.email_google = lido.email;
+        }
         const { data, error } = await sb.from("acesso_conta")
           .upsert(linha, { onConflict: "usuario" }).select().single();
+        const recusa = erroEmailGoogle(error);
+        if (recusa) return recusa;
         if (error) throw new Error(error.message);
         return resposta({ ok: true, conta: data });
       }
@@ -885,6 +915,12 @@ Deno.serve(async (req: Request) => {
         if (!/^[a-z0-9._-]+$/.test(usuario)) {
           return resposta({ erro: "O usuario aceita so letras sem acento, numeros, ponto, hifen e sublinhado." }, 400);
         }
+        let emailNovo: string | null = null;
+        if (c.emailGoogle !== undefined || c.email_google !== undefined) {
+          const lido = emailGoogleDoPedido(c.emailGoogle !== undefined ? c.emailGoogle : c.email_google);
+          if (!lido.ok) return resposta({ erro: lido.erro }, 400);
+          emailNovo = lido.email;
+        }
         // A mesma regra da troca de senha: nada aparado nem cortado calado.
         // Conferida ANTES da retentativa abaixo, que apaga o cadastro pela
         // metade: senha recusada nao pode custar a linha que ja existia.
@@ -916,7 +952,7 @@ Deno.serve(async (req: Request) => {
           await sb.from("acesso_conta").delete().eq("id", existe.id);
         }
 
-        const linha = {
+        const linha: any = {
           usuario,
           nome: texto(c.nome, 120) || usuario,
           /* TRES TIPOS, e nao dois. Ate 18/08/2026 esta linha forcava
@@ -944,8 +980,11 @@ Deno.serve(async (req: Request) => {
           ...(await amarrarNaFicha(texto(c.colaborador, 160))),
           ativo: true,
           atualizado_em: new Date().toISOString(),
+          ...(emailNovo ? { email_google: emailNovo } : {}),
         };
         const { data: nova, error } = await sb.from("acesso_conta").insert(linha).select().single();
+        const recusaEmail = erroEmailGoogle(error);
+        if (recusaEmail) return recusaEmail;
         if (error) throw new Error(error.message);
 
         const pedidos = Array.isArray(corpo.papeis) ? corpo.papeis : [];

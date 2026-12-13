@@ -14,6 +14,15 @@ function montar(arquivo,extras={}){
 function nos(n){return Array.isArray(n)?n.flatMap(nos):n&&typeof n==='object'?[n,...nos(n.props?.children)]:[];}
 function texto(n){return Array.isArray(n)?n.map(texto).join(''):n&&typeof n==='object'?texto(n.props?.children):typeof n==='string'?n:'';}
 
+test('Login sem Google configurado mostra só usuário e senha',()=>{
+ const a=montar('pages/Login.jsx',{login:async()=>({})});
+ const t=texto(a.render({}));
+ assert.match(t,/Entre com seu usuário e sua senha/);
+ assert.equal(t.includes('Entrar com Google'),false);
+ assert.match(t,/Entrar/);
+ assert.match(readFileSync(new URL('../src/pages/Login.jsx',import.meta.url),'utf8'),/Entrar com Google/);
+});
+
 test('Login mostra erro de armazenamento e reabilita Entrar sem chamar a abertura do painel',async()=>{
  let abriu=0;const a=montar('pages/Login.jsx',{login:async()=>{throw Error('Não consegui guardar sua sessão neste navegador.')}});
  const props={aoEntrar:()=>abriu++};const formulario=nos(a.render(props)).find(n=>n.type==='form');

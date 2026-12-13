@@ -71,7 +71,7 @@ const SEM_PAPEL = {
     "é a ENTRADA ÚNICA -- a porta por onde se entra nos sete sistemas. Quem " +
     "bate aqui ainda não tem crachá; é esta function que emite o dele. O que " +
     "ela grava é sobre a própria tentativa (porta_travada/porta_registrar) e " +
-    "sobre a identidade de quem acabou de provar a senha (o auth_user_id em " +
+    "sobre a identidade de quem acabou de provar a senha ou o token do Google (o auth_user_id em " +
     "acesso_conta, e o convite marcado como usado). Papel é o que ela DEVOLVE, " +
     "não o que ela pode exigir na entrada",
   "painel-auth:login":

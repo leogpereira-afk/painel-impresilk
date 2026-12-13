@@ -1,3 +1,7 @@
+## Entrada única · login com Google · cursor · 13/12/2026
+
+Trabalho em paralelo, em ramo próprio, sem publicação. Escopo: opção "Entrar com Google" na entrada única (`acesso-entrar`), ao lado da senha, que continua igual. O crachá sai no mesmo formato. Sem mudança de dado de produção: a migração só acrescenta a coluna opcional `email_google`. Aguarda revisão do dono antes de merge. A vez de Licitações e a de Marketing seguem como estavam.
+
 ## Marketing · conexões das seis fontes · codex · 13/12/2026
 
 Trabalho em paralelo autorizado pelo dono, preservando a vez de Licitações. Escopo limitado à interface, aos retornos de autorização e à verificação das leituras em Marketing. Sem mudança de servidor, de dados de produção ou de permissões.
