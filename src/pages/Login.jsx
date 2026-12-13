@@ -2,9 +2,11 @@
 // marca a esquerda, formulario a direita) para os dois sistemas da Impresilk
 // parecerem a mesma casa.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LogIn, User, Eye, EyeOff, AlertTriangle } from "lucide-react";
-import { login, motivoSaida } from "../lib/sessao.js";
+import { login, loginComGoogle, motivoSaida } from "../lib/sessao.js";
+import { CLIENT_ID_GOOGLE_PADRAO, clientIdDoGoogle } from "../lib/googleLogin.js";
+import BotaoGoogle from "../components/BotaoGoogle.jsx";
 import logoColor from "../assets/brand/logo-color.png";
 import logoWhite from "../assets/brand/logo-white.png";
 import Silk from "../components/Silk.jsx";
@@ -35,6 +37,30 @@ export default function Login({ aoEntrar }) {
   // ela nao pode ficar dentro do render.
   const [motivo] = useState(motivoSaida);
   const [enviando, setEnviando] = useState(false);
+  const [clientId, setClientId] = useState(() =>
+    import.meta.env.MODE === "review" ? "" : CLIENT_ID_GOOGLE_PADRAO);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === "review") return undefined;
+    let vivo = true;
+    clientIdDoGoogle().then((id) => { if (vivo) setClientId(id); });
+    return () => { vivo = false; };
+  }, []);
+
+  async function comGoogle(idToken) {
+    if (import.meta.env.MODE === "review") { aoEntrar?.({ demonstracao: true }); return; }
+    if (enviando) return;
+    setErro("");
+    setEnviando(true);
+    try {
+      const s = await loginComGoogle(idToken);
+      aoEntrar?.(s);
+    } catch (err) {
+      setErro(err.message || "Não consegui entrar com o Google.");
+    } finally {
+      setEnviando(false);
+    }
+  }
 
   async function enviar(e) {
     e.preventDefault();
@@ -93,10 +119,22 @@ export default function Login({ aoEntrar }) {
             <div className="silk-login-mobile"><Silk portrait decorative/><h2 className="font-display text-xl font-semibold text-slate-900">
               Acessar o painel
             </h2></div>
-            <p className="mt-1 text-sm text-slate-500">Bem-vindo. Entre com seu usuário e sua senha.</p>
+            <p className="mt-1 text-sm text-slate-500">
+              {clientId
+                ? "Bem-vindo. Entre com Google ou com seu usuário e sua senha."
+                : "Bem-vindo. Entre com seu usuário e sua senha."}
+            </p>
             {import.meta.env.MODE === "review" && <div className="login-demo"><strong>Prévia local</strong><p>Conheça o percurso sem usar suas credenciais.</p><button className="btn-outline" type="button" onClick={()=>aoEntrar?.({demonstracao:true})}>Explorar demonstração</button></div>}
 
-            <form onSubmit={enviar} className="mt-6 space-y-4">
+            {clientId && (
+              <div className="login-google">
+                <p className="text-sm font-semibold text-slate-900">Entrar com Google</p>
+                <BotaoGoogle clientId={clientId} rotulo="Entrar com Google" texto="signin_with" onCredential={comGoogle} disabled={enviando} />
+                <p className="login-ou text-slate-500">ou com usuário e senha</p>
+              </div>
+            )}
+
+            <form onSubmit={enviar} className={clientId ? "space-y-4" : "mt-6 space-y-4"}>
               <div>
                 <label className="label" htmlFor="usuario">
                   Usuário

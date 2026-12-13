@@ -47,6 +47,9 @@ export const salvarConta = (conta) => chamar("salvarConta", { conta }).then((r) 
 // ela da hoje. O servidor confere de novo e recusa ID que e de outra pessoa.
 export const atualizarIdPelaFicha = (usuario) => chamar("atualizarIdPelaFicha", { usuario });
 
+// A direção apaga o vínculo. Quem grava o e-mail é a própria pessoa, em Minha conta.
+export const limparVinculoGoogle = (usuario) => chamar("limparVinculoGoogle", { usuario });
+
 // `criar` e PEDIDO EXPLICITO. Sem ele, gravar papel numa linha cujo login nao
 // existe no sistema devolve 409 em vez de inventar uma conta com aquele nome --
 // que era como nascia a sosia (`leonardo` no PCP ao lado do `leo` de verdade).

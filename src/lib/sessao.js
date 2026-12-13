@@ -10,7 +10,7 @@
 // painel-*).
 
 import { API } from "./api.js";
-import { entradaUnica, limparCrachas } from "./entradaUnica.js";
+import { entradaUnica, entradaGoogle, limparCrachas } from "./entradaUnica.js";
 
 const K_TOKEN = "painel_auth_token";
 const K_SESSAO = "painel_auth_sessao";
@@ -280,6 +280,19 @@ export async function login(usuario, senha) {
   if (!resp.ok) throw new Error(corpo?.erro || "Nao consegui entrar. Tente de novo.");
   entrar(corpo);
   return corpo;
+}
+
+/** Entrar com o ID token do Google. Não tenta a senha se o Google recusar. */
+export async function loginComGoogle(idToken) {
+  let doPainel;
+  try {
+    doPainel = await entradaGoogle(idToken);
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error(SEM_REDE);
+    throw e;
+  }
+  entrar(doPainel);
+  return doPainel;
 }
 
 export async function chamarAuth(action, dados = {}) {
