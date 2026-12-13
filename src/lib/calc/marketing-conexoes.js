@@ -27,8 +27,6 @@
  * servidor ou desta tela); o nonce nunca aparece, só volta ao servidor.
  */
 import { MOTIVOS, PROVEDORES } from '../../../supabase/functions/_shared/mkt-oauth.mjs';
-import { dataCurta, dataLonga } from '../format.js';
-import { paraDia } from './marketing-canais.js';
 import { TRAVA_COLETA_MS } from '../../../supabase/functions/_shared/mkt-fontes/info.mjs';
 import {
   FONTES,
@@ -244,7 +242,7 @@ export function avisoDaVolta(volta, motivos) {
   if (volta.tipo !== 'confirmar') return null;
   switch (volta.etapa) {
     case 'ok':
-      return { tom: 'ok', texto: `${nome} conectado. Os números chegam na próxima coleta (todo dia de manhã) ou em Atualizar agora.` };
+      return { tom: 'neutro', texto: `Autorização do ${nome} salva. Confira a conta e teste a leitura.` };
     case 'recusada':
       return { tom: 'erro', texto: `${naoFeita} ${textoDoMotivo(volta.motivo, motivos) ?? texto(volta.mensagem) ?? generico}` };
     case 'falhou':
@@ -255,14 +253,6 @@ export function avisoDaVolta(volta, motivos) {
 }
 
 /* --------------------------------------------------------------- a linha -- */
-
-// Dia (sem hora) para gente: "01/10", com o ano quando não é o de `hoje`.
-function fmtDia(iso, hoje) {
-  const dia = paraDia(iso);
-  if (!dia) return null;
-  const h = paraDia(hoje);
-  return h && h.slice(0, 4) === dia.slice(0, 4) ? dataCurta(dia) : dataLonga(dia);
-}
 
 // A fonte está parada inteira por um motivo de AGORA (sem os secrets, ou
 // por OAuth e sem a conexão, sabido)? Aí o estado guardado de cada parte é
@@ -303,13 +293,16 @@ export function motivoDaParte(p) {
 export function partesDaLinha(f) {
   const vazio = { lista: [], funcionando: 0, total: 0, resumidas: false };
   if (!objeto(f) || !objeto(f.partes) || paradaInteira(f) || retratoDeAntes(f)) return vazio;
+  // Uma falha de acesso pode manter partes verdes da conta anterior.
+  const s = situacaoDaFonte(f);
+  if (s.chave === 'perfil_admin') return vazio;
   const ordem = Object.keys(ROTULO_PARTE[f.fonte] || {});
   const pos = (k) => (ordem.includes(k) ? ordem.indexOf(k) : ordem.length);
   const todas = Object.entries(f.partes)
-    .filter(([, p]) => objeto(p))
+    .filter(([, p]) => objeto(p) && (['ok', 'parcial'].includes(s.chave) || p.estado !== 'ok'))
     .sort(([a], [b]) => pos(a) - pos(b) || a.localeCompare(b))
     .map(([chave, p]) => {
-      const info = infoEstado(p.estado);
+      const info = infoEstado(p.estado === 'falta_conectar' && f.configurado ? 'sem_permissao' : p.estado);
       return { chave, rotulo: rotuloParte(f.fonte, chave), info, motivo: info.chave === 'ok' ? null : motivoDaParte(p) };
     });
   const funcionando = todas.filter((p) => p.info.chave === 'ok').length;
@@ -327,7 +320,7 @@ export function partesDaLinha(f) {
  *  dados que ficaram, se ficaram: a tentativa de cada manhã ali é a porta
  *  fechada, e não informação. */
 export function textoDaColeta(f, hoje) {
-  if (!objeto(f)) return null;
+  if (!objeto(f) || retratoDeAntes(f)) return null;
   const quando = (iso) => fmtDataHora(iso, hoje, { vazio: null });
   const coletado = quando(f.coletadoEm);
   const boa = quando(f.ultimaBoaEm);
@@ -355,7 +348,24 @@ export function detalheDaLinha(f, papel) {
   // que a conexão não foi conferida (em vez de "falta conectar").
   if (conexaoDesconhecida(f)) return 'Não deu para conferir a conexão agora; o estado é o da última coleta.';
   const s = situacaoDaFonte(f);
+  if (f.fonte === 'linkedin' && ['ok', 'parcial'].includes(s.chave)
+    && Array.isArray(f.avisos) && f.avisos.some((a) => /administra [0-9]+ Páginas/i.test(a))) {
+    return 'Este perfil administra várias páginas. Confira se a página selecionada automaticamente é a da Impresilk.';
+  }
   switch (s.chave) {
+    case 'perfil_admin':
+      return gestao ? s.texto : 'A gestão precisa usar um perfil que administre a página da Impresilk.';
+    case 'sem_permissao':
+      if (f.oauth && f.estado === 'reconectar') return gestao
+        ? 'A conta foi autorizada sem a permissão necessária. Revise as permissões no provedor ao reconectar.'
+        : 'Peça à gestão que revise as permissões no provedor.';
+      return s.texto;
+    case 'parcial':
+      return 'Leitura parcial. Confira os dados indisponíveis antes de trocar o acesso.';
+    case 'aguardando_aprovacao':
+      return 'Acompanhe a aprovação do acesso no provedor. A próxima coleta verificará a liberação.';
+    case 'falta_configurar':
+      return 'Confira a configuração desta fonte em Como ligar.';
     case 'falta_conectar':
       return gestao ? 'Configurado. Falta clicar em Conectar e aceitar na tela do provedor.' : 'Configurado. Falta a gestão do Marketing conectar.';
     case 'reconectar':
@@ -369,6 +379,8 @@ export function detalheDaLinha(f, papel) {
       // gente (revisão de 12/10). A gestão o tem na dica (detalheTecnico).
       return 'A última coleta falhou. O que já estava na tela continua, e a próxima coleta tenta de novo.';
     case 'aguardando_coleta':
+      if (papel !== 'gestao' && papel !== 'marketing') return 'Leitura pendente. Aguarde a coleta da manhã ou peça à equipe de Marketing para testar.';
+      return f.oauth ? 'Teste a leitura para conferir a conta ou aguarde a coleta da manhã.' : s.texto;
     case 'sem_coleta':
     case 'desconhecido':
       return s.texto;
@@ -409,7 +421,13 @@ export function detalheTecnicoDaLinha(f, papel) {
 export function linhaDaConexao(f, papel, hoje) {
   if (!objeto(f) || typeof f.fonte !== 'string' || !f.fonte) return null;
   const situacao = situacaoDaFonte(f);
-  const dia = f.oauth === true && objeto(f.conexao) ? fmtDia(f.conexao.conectadoEm, hoje) : null;
+  const autorizado = f.oauth === true && objeto(f.conexao);
+  const quando = autorizado ? fmtDataHora(f.conexao.conectadoEm, hoje, { vazio: null }) : null;
+  // A coleta anterior pode trazer o nome da conta antiga até o primeiro
+  // teste da autorização nova. Em falhas, só a conexão atual identifica a conta.
+  const conta = autorizado ? texto(f.conexao.conta) : null;
+  const contaColetada = !retratoDeAntes(f) && !paradaInteira(f) && ['ok', 'parcial'].includes(f.estado)
+    ? texto(f.conta) : null;
   const partes = partesDaLinha(f);
   // O aviso que repete a frase de uma parte que a linha já mostra não vira
   // "1 aviso" (revisão de 12/10: o Google Ads dizia o mesmo motivo duas
@@ -421,15 +439,17 @@ export function linhaDaConexao(f, papel, hoje) {
     nome: texto(f.nome) || rotuloDaFonte(f),
     oauth: f.oauth === true,
     situacao,
-    conta: texto(f.conta) ?? (objeto(f.conexao) ? texto(f.conexao.conta) : null),
-    conectado: dia ? `conectado em ${dia}` : conexaoDesconhecida(f) ? 'conexão não conferida agora' : null,
+    // A coletora pode guardar a conta antiga no histórico ao receber
+    // uma resposta sem nome. No OAuth, só a conexão identifica o perfil.
+    conta: f.oauth ? conta : contaColetada,
+    conectado: autorizado ? `Autorização salva${quando ? ` em ${quando}` : ''}` : conexaoDesconhecida(f) ? 'conexão não conferida agora' : null,
     coleta: textoDaColeta(f, hoje),
     partes,
     detalhe: detalheDaLinha(f, papel),
     detalheTecnico: detalheTecnicoDaLinha(f, papel),
     // Avisos de antes da conexão falam da situação anterior: não vão como
     // atuais (situacaoDaFonte, avisosVelhos).
-    avisos: situacao.avisosVelhos || !Array.isArray(f.avisos) ? [] : f.avisos.map(texto).filter((a) => a && !ditas.has(a)),
+    avisos: retratoDeAntes(f) || !Array.isArray(f.avisos) ? [] : f.avisos.map(texto).filter((a) => a && !ditas.has(a)),
     acoes: acoesDaFonte(f, papel),
     opcionais: opcionaisDaFonte(f),
   };
@@ -443,12 +463,17 @@ export function linhaDaConexao(f, papel, hoje) {
  *  quando pedido), ou null. */
 export function botoesDaLinha(acoes, chaveSituacao) {
   const a = objeto(acoes) ? acoes : {};
-  const pede = chaveSituacao === 'reconectar' || chaveSituacao === 'falta_conectar';
-  const ordem = pede ? ['conectar', 'reconectar', 'atualizar'] : ['atualizar', 'conectar', 'reconectar'];
-  const ligados = ordem.filter((k) => a[k] === true);
-  const visiveis = ligados.slice(0, 2);
-  const primario = visiveis.find((k) => k === 'conectar' || (k === 'reconectar' && pede)) ?? null;
-  return { visiveis, menu: [...ligados.slice(2), ...(a.desconectar === true ? ['desconectar'] : [])], primario };
+  const pede = ['reconectar', 'perfil_admin', 'sem_permissao', 'falta_conectar'].includes(chaveSituacao);
+  const visiveis = (pede ? ['conectar', 'reconectar', 'atualizar'] : ['atualizar', 'conectar']).filter((k) => a[k] === true).slice(0, 2);
+  const menu = ['reconectar', 'desconectar'].filter((k) => a[k] === true && !visiveis.includes(k));
+  const primario = visiveis.find((k) => k !== 'atualizar' || chaveSituacao === 'aguardando_coleta') ?? null;
+  return { visiveis, menu, primario };
+}
+
+export function perguntaDeReconectar(linha) {
+  const conta = linha.conta ? ` (${linha.conta})` : '';
+  const efeito = linha.fonte === 'google' ? ' Isso afeta Analytics, Search Console e Perfil da Empresa.' : '';
+  return `Substituir a autorização atual de ${linha.rotulo}${conta} na Impresilk?${efeito} Ao confirmar no provedor, o painel passará a usar a conta escolhida. Para conferir a conexão atual, cancele e teste a leitura.`;
 }
 
 /* ------------------------------------------------- a faixa da Visão geral -- */
@@ -495,13 +520,27 @@ export const LIMITE_DA_RELEITURA_MS = 170_000;
 /** A coleta acompanhada terminou? A fonte não está mais andando e a data da
  *  coleta mudou desde o pedido (`desde` é a coletadoEm de antes, ou null). */
 export function coletaTerminou(f, desde) {
-  return objeto(f) && f.andando !== true && !!texto(f.coletadoEm) && f.coletadoEm !== desde;
+  const fim = instante(f?.coletadoEm);
+  return objeto(f) && f.andando !== true && Number.isFinite(fim) && (desde == null || fim > instante(desde));
+}
+
+// Um pedido aceito pelo servidor também pode terminar com erro, retornar
+// somente parte dos dados ou repetir o retrato anterior.
+export function avisoDeLeitura(fonte, nova, desde = null) {
+  const nome = rotuloDaFonte({ fonte });
+  if (nova?.fonte !== fonte || !coletaTerminou(nova, desde) || conexaoDesconhecida(nova)) {
+    return { tom: 'aviso', texto: `Não foi possível confirmar uma nova leitura de ${nome}. Confira o estado da fonte em instantes.` };
+  }
+  const s = situacaoDaFonte(nova);
+  if (s.chave === 'ok') return { tom: 'ok', texto: `${nome} · Leitura confirmada.` };
+  return { tom: s.tom === 'bad' ? 'erro' : 'aviso', texto: `${nome} · ${s.rotulo}. ${s.texto}` };
 }
 
 /** A pergunta do Desconectar. No Google, os três caem juntos: a revogação
  *  vale para o projeto inteiro (AVISO_DESCONECTAR_GOOGLE, no servidor). */
 export function perguntaDeDesconectar(fonte) {
   const nome = PROVEDORES[fonte]?.nome || ROTULO_FONTE[fonte] || String(fonte);
+  if (fonte === 'linkedin') return 'Desconectar o LinkedIn da Impresilk? A coleta para e o painel remove os dados armazenados do LinkedIn.';
   const juntos = fonte === 'google' ? ' Isso desliga juntos o Analytics, o Search Console e o Perfil da Empresa: os três usam a mesma conexão.' : '';
   return `Desconectar o ${nome}?${juntos} A coleta para até alguém conectar de novo; os números já coletados ficam.`;
 }
@@ -598,7 +637,10 @@ export const rotuloDaTrava = (segundos) => `Atualizar em ${segundos} s`;
  *  - nome(fonte): o rótulo para gente. */
 export function resumoDaAtualizacao(resultados, { travadas = [], nome = (f) => ROTULO_FONTE[f] ?? String(f) } = {}) {
   const lista = Array.isArray(resultados) ? resultados.filter(objeto) : [];
-  const prontas = lista.filter((r) => r.ok && !r.andando).map((r) => nome(r.fonte));
+  const concluidas = lista.filter((r) => r.ok && !r.andando)
+    .map((r) => ({ fonte: r.fonte, ...avisoDeLeitura(r.fonte, r.nova, r.desde) }));
+  const prontas = concluidas.filter((r) => r.tom === 'ok').map((r) => nome(r.fonte));
+  const pendentes = concluidas.filter((r) => r.tom !== 'ok');
   const andando = lista.filter((r) => r.ok && r.andando).map((r) => nome(r.fonte));
   const esperam = [
     ...(Array.isArray(travadas) ? travadas : []).filter(objeto).map((t) => ({ fonte: t.fonte, segundos: t.segundos })),
@@ -607,11 +649,13 @@ export function resumoDaAtualizacao(resultados, { travadas = [], nome = (f) => R
   const falhas = lista.filter((r) => !r.ok && r.status !== 429);
   const frases = [];
   if (prontas.length) frases.push(`Dados atualizados: ${listaHumana(prontas)}.`);
+  for (const r of pendentes) frases.push(r.texto);
   if (andando.length) frases.push(`A coleta de ${listaHumana(andando)} continua no servidor; os números entram aqui sozinhos em instantes.`);
   // "Nome: ..." (e não "o Site foi..."): nenhuma frase precisa de artigo.
   for (const e of esperam) frases.push(`${nome(e.fonte)}: uma coleta por fonte a cada 2 minutos${e.segundos ? `; dá para pedir de novo em ${e.segundos} s` : ''}.`);
   for (const f of falhas) frases.push(`${nome(f.fonte)}: ${texto(f.erro)?.replace(/[.\s]+$/, '') ?? 'não foi possível atualizar'}.`);
   const algumBom = prontas.length + andando.length > 0;
-  const tom = falhas.length && !algumBom && !esperam.length ? 'erro' : falhas.length || esperam.length ? 'aviso' : 'ok';
+  const soFalhas = !algumBom && !esperam.length && (falhas.length || pendentes.length) && pendentes.every((r) => r.tom === 'erro');
+  const tom = soFalhas ? 'erro' : falhas.length || esperam.length || pendentes.length ? 'aviso' : 'ok';
   return { tom, texto: frases.join(' ') };
 }

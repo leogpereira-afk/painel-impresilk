@@ -70,6 +70,7 @@ import {
   PARAMETROS_DA_VOLTA,
   apagarNonceGuardado,
   avisoDaVolta,
+  avisoDeLeitura,
   avisoDoDesconectar,
   botoesDaLinha,
   coletaTerminou,
@@ -81,34 +82,32 @@ import {
   linhaDaConexao,
   ocupadoDepoisDeVoltar,
   perguntaDeDesconectar,
+  perguntaDeReconectar,
   rotuloDaFonte,
   rotuloDaTrava,
   semParametros,
   textoDaColetaAndando,
   textoDaColetaDemorada,
-  textoDaColetaPronta,
   voltaDestaAba,
 } from '../../lib/calc/marketing-conexoes.js';
 import './conexoes.css';
 
-/* UMA CONFIRMAÇÃO POR NONCE, por carga da página. O StrictMode monta o
-   componente duas vezes em desenvolvimento, e a volta do OAuth não pode virar
-   dois pedidos (o segundo daria "pedido vencido" e apagaria o "conectado"):
-   a promessa fica aqui, e as duas montagens esperam a mesma. "Tentar de
-   novo" (rede caiu) apaga a promessa e pede outra vez, com o mesmo nonce. */
+// O StrictMode pode montar duas vezes. Compartilhe apenas pedidos em curso,
+// nunca um sucesso antigo ou a confirmação de outro provedor.
 const CONFIRMACOES = new Map();
-function confirmarUmaVez(fonte, nonce, deNovo = false) {
-  if (deNovo) CONFIRMACOES.delete(nonce);
-  if (!CONFIRMACOES.has(nonce)) {
+const chaveDoPedido = (fonte, nonce) => `${fonte}:${nonce}`;
+function confirmarUmaVez(fonte, nonce) {
+  const chave = chaveDoPedido(fonte, nonce);
+  if (!CONFIRMACOES.has(chave)) {
     CONFIRMACOES.set(
-      nonce,
+      chave,
       confirmarConexaoMarketing(fonte, nonce).then(
         (f) => ({ ok: true, fonte: f }),
         (erro) => ({ ok: false, erro })
-      )
+      ).finally(() => CONFIRMACOES.delete(chave))
     );
   }
-  return CONFIRMACOES.get(nonce);
+  return CONFIRMACOES.get(chave);
 }
 
 // O fundo e o texto de cada tom de aviso (todos com par no tema escuro).
@@ -167,7 +166,7 @@ function Partes({ partes }) {
       {resumidas && (
         <p className="text-slate-600">
           {funcionando} de {total} partes funcionando
-          {lista.length ? '; pedem atenção:' : '.'}
+          {lista.length ? '. Revise os itens a seguir.' : '.'}
         </p>
       )}
       {lista.length > 0 && (
@@ -212,41 +211,41 @@ function BotaoComoLigar({ aberto, idLigar, rotulo, onAlternar, className }) {
   );
 }
 
-function LinhaConexao({ linha, ocupado, coletando, restante, aviso, aberto, onBotao, onAlternar, onFecharAviso }) {
+function LinhaConexao({ linha, semLeitura, ocupado, coletando, restante, aviso, aberto, onBotao, onAlternar, onFecharAviso }) {
   const { fonte, rotulo, situacao, conta, conectado, coleta, partes, detalhe, detalheTecnico, avisos, acoes, opcionais } = linha;
   const botoes = botoesDaLinha(acoes, situacao.chave);
   const idLigar = `como-ligar-${fonte}`;
   const idAvisos = `avisos-${fonte}`;
+  const pendente = situacao.chave === 'aguardando_coleta';
   const meta = [conta, conectado, coleta].filter(Boolean);
+  const status = semLeitura ? 'Acesso não verificado' : situacao.chave === 'ok' ? 'Leitura confirmada' : pendente ? 'Leitura pendente' : situacao.rotulo;
   const andando = coletando || situacao.andando;
+  const ocupadoAgora = !!ocupado || andando;
 
   const rotuloDoBotao = (k) => {
     if (ocupado === k) return k === 'atualizar' ? 'Atualizando...' : 'Abrindo...';
     if (k === 'atualizar' && restante > 0) return rotuloDaTrava(restante);
+    if (k === 'atualizar' && !['ok', 'parcial'].includes(situacao.chave)) return 'Testar leitura';
+    if (k === 'reconectar' && situacao.chave === 'perfil_admin') return 'Trocar perfil';
     return ROTULO_BOTAO[k];
   };
   const textoAvisos = avisos.length === 1 ? '1 aviso' : `${avisos.length} avisos`;
 
   return (
-    <li id={`conexao-${fonte}`} tabIndex={-1} className="mkt-conexao" aria-busy={andando || undefined}>
+    <li id={`conexao-${fonte}`} tabIndex={-1} className="mkt-conexao" aria-busy={ocupadoAgora || undefined}>
       <div className="mkt-conexao-cabeca">
         <h4 className="font-display text-sm font-semibold text-slate-900">{rotulo}</h4>
-        <Selo tom={situacao.tom} title={situacao.texto}>
-          {situacao.rotulo}
+        <Selo tom={ocupadoAgora ? 'neutral' : semLeitura ? 'warn' : situacao.tom} title={ocupadoAgora || semLeitura ? undefined : situacao.texto}>
+          {andando || ocupado === 'atualizar' ? 'Testando leitura…' : ocupado === 'desconectar' ? 'Desconectando…' : ocupado ? 'Autorizando…' : status}
         </Selo>
-        {andando && (
-          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-            <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-            coletando agora
-          </span>
-        )}
+        {ocupadoAgora && <Loader2 size={14} className="animate-spin text-slate-500" aria-hidden="true" />}
       </div>
       <BotaoComoLigar aberto={aberto.ligar} idLigar={idLigar} rotulo={rotulo} onAlternar={() => onAlternar('ligar')} className="mkt-conexao-ligar-celular" />
 
       {(meta.length > 0 || avisos.length > 0) && (
         <p className="mkt-conexao-meta text-xs text-slate-500">
           {meta.map((m, i) => (
-            <span key={m}>
+            <span key={i} className={m === conta ? 'font-semibold text-slate-800' : undefined}>
               {i > 0 && ' · '}
               {m}
             </span>
@@ -270,13 +269,14 @@ function LinhaConexao({ linha, ocupado, coletando, restante, aviso, aberto, onBo
         </p>
       )}
 
-      <Partes partes={partes} />
       {/* O detalhe técnico do último erro vai só para a gestão, na dica. */}
-      {detalhe && (
+      {!ocupadoAgora && detalhe && (
         <p className="mkt-conexao-detalhe text-xs text-slate-600" title={detalheTecnico || undefined}>
           {detalhe}
         </p>
       )}
+
+      {!ocupadoAgora && <Partes partes={partes} />}
 
       {(botoes.visiveis.length > 0 || botoes.menu.length > 0) && (
         <div className="mkt-conexao-botoes">
@@ -287,7 +287,7 @@ function LinhaConexao({ linha, ocupado, coletando, restante, aviso, aberto, onBo
                 key={k}
                 type="button"
                 className={clsx(k === botoes.primario ? 'btn-primary' : 'btn-outline', 'alvo-40 min-h-8 px-2.5 py-1 text-[13px]')}
-                disabled={!!ocupado || (k === 'atualizar' && restante > 0)}
+                disabled={ocupadoAgora || (k === 'atualizar' && restante > 0)}
                 title={k === 'atualizar' ? 'Uma coleta por fonte a cada 2 minutos.' : undefined}
                 // O nome da fonte vai junto (seis "Atualizar agora" iguais não
                 // dizem de qual linha são), depois do texto que se vê.
@@ -304,9 +304,9 @@ function LinhaConexao({ linha, ocupado, coletando, restante, aviso, aberto, onBo
               rotulo={`Mais ações: ${rotulo}`}
               itens={botoes.menu.map((k) => ({
                 id: k,
-                rotulo: k === 'desconectar' ? 'Desconectar' : ROTULO_BOTAO[k],
+                rotulo: k === 'desconectar' ? 'Desconectar' : 'Trocar autorização',
                 perigo: k === 'desconectar',
-                desabilitado: !!ocupado,
+                desabilitado: ocupadoAgora,
                 onClick: () => onBotao(k),
               }))}
             />
@@ -340,6 +340,7 @@ export default function ConexoesMarketing() {
   const [volta, setVolta] = useState(null);
   const [avisos, setAvisos] = useState({});
   const [ocupado, setOcupado] = useState({});
+  const emAcao = useRef(new Map());
   const [coletando, setColetando] = useState({});
   // A trava de 2 minutos de cada fonte, da memória única: a mesma do botão
   // da sub-aba Dados, e ainda contando ao voltar a esta tela.
@@ -383,7 +384,7 @@ export default function ConexoesMarketing() {
       return undefined;
     }
     const ver = () => {
-      if (grupo.open) setAberto(true);
+      setAberto(grupo.open);
     };
     ver();
     grupo.addEventListener('toggle', ver);
@@ -410,23 +411,29 @@ export default function ConexoesMarketing() {
     ultimo.current = retrato;
   }, [retrato]);
 
-  // VOLTAR DO PROVEDOR PELO BOTÃO DO NAVEGADOR: a página volta do cache
-  // (bfcache) do jeito que saiu, com o Conectar em "Abrindo...", e nada a
-  // soltava (o botão só soltava se a navegação falhasse).
+  const avisar = useCallback((fonte, tom, texto) => setAvisos((a) => ({ ...a, [fonte]: texto ? { tom, texto } : null })), []);
+  const ler = useCallback(() => lerFontes({ leve: true, forcar: true }), []);
+  const informarLeitura = useCallback((fonte, nova, desde) => {
+    const a = avisoDeLeitura(fonte, nova, desde);
+    avisar(fonte, a.tom, a.texto);
+  }, [avisar]);
+
+  // Ao voltar pelo navegador, desfaz o bloqueio do botão e relê a conta.
   useEffect(() => {
     const voltou = (e) => {
-      if (e.persisted) setOcupado((o) => ocupadoDepoisDeVoltar(o));
+      if (!e.persisted) return;
+      for (const [fonte, acao] of emAcao.current) {
+        if (acao === 'conectar' || acao === 'reconectar') emAcao.current.delete(fonte);
+      }
+      setOcupado((o) => ocupadoDepoisDeVoltar(o));
+      if (aberto) {
+        setAvisos({});
+        ler();
+      }
     };
     window.addEventListener('pageshow', voltou);
     return () => window.removeEventListener('pageshow', voltou);
-  }, []);
-
-  const avisar = useCallback((fonte, tom, texto) => setAvisos((a) => ({ ...a, [fonte]: texto ? { tom, texto } : null })), []);
-
-  /* A LEITURA: leve, pela memória única, e sempre de novo (forçada). Nunca
-     lança: devolve o retrato, ou null; a falha vira o `erro` da memória, e o
-     retrato que estava na tela fica (o aviso diz que não atualizou). */
-  const ler = useCallback(() => lerFontes({ leve: true, forcar: true }), []);
+  }, [aberto, ler]);
 
   /* AS COLETAS QUE CONTINUAM NO SERVIDOR. Quem relê é a memória (enquanto a
      fonte estiver "andando", nas esperas de ESPERAS_DA_RELEITURA_S); aqui,
@@ -441,7 +448,7 @@ export default function ConexoesMarketing() {
         const f = r?.porFonte?.[fonte];
         if (f && coletaTerminou(f, s.desde)) {
           fim.push(fonte);
-          if (s.minha) avisar(fonte, 'ok', textoDaColetaPronta(f));
+          if (s.minha) informarLeitura(fonte, f, s.desde);
         } else if (Date.now() - s.inicio > LIMITE_DA_RELEITURA_MS) {
           fim.push(fonte);
           if (s.minha) avisar(fonte, 'neutro', textoDaColetaDemorada(rotuloDaFonte(f || { fonte })));
@@ -450,7 +457,7 @@ export default function ConexoesMarketing() {
       for (const fonte of fim) seguidas.current.delete(fonte);
       if (fim.length) setColetando((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !fim.includes(k))));
     },
-    [avisar]
+    [avisar, informarLeitura]
   );
   // Todo retrato novo (a leitura daqui, a da faixa, as releituras da
   // memória e as trocas do "Atualizar agora") confere as seguidas.
@@ -477,18 +484,20 @@ export default function ConexoesMarketing() {
   /* A CONFIRMAÇÃO da volta do OAuth: guarda a etapa na `volta` (o aviso do
      topo sai dela) e põe na memória a fonte que o servidor devolveu (a faixa
      da Visão geral vê também). */
-  const confirmar = useCallback(async (v, deNovo = false) => {
+  const confirmar = useCallback(async (v) => {
     setVolta({ ...v, etapa: 'confirmando' });
-    const r = await confirmarUmaVez(v.fonte, v.nonce, deNovo);
+    const r = await confirmarUmaVez(v.fonte, v.nonce);
     if (!vivo.current) return;
     if (r.ok) {
       if (r.fonte) guardarFonte(r.fonte);
-      setVolta({ ...v, etapa: 'ok' });
+      setVolta(null);
+      setFoco(v.fonte);
+      if (!r.fonte?.conexao?.conectadoEm) avisar(v.fonte, 'aviso', 'O provedor respondeu. Confira se a autorização foi salva.');
       return;
     }
     const e = r.erro;
     setVolta({ ...v, etapa: confirmacaoTransitoria(e) ? 'falhou' : 'recusada', motivo: e?.motivo ?? null, mensagem: e?.message ?? '' });
-  }, []);
+  }, [avisar]);
 
   /* A URL: a volta do Conectar e o foco pedido pela faixa da Visão geral.
      Lidos uma vez por consulta (a mesma consulta, de novo, não confirma de
@@ -503,7 +512,7 @@ export default function ConexoesMarketing() {
     if (v?.tipo === 'confirmar') {
       // Só o nonce que o Conectar desta aba guardou (ou um que esta página
       // já está confirmando). Usado, ele sai da aba.
-      if (CONFIRMACOES.has(v.nonce) || voltaDestaAba(v, lerNonceGuardado(v.fonte))) {
+      if (CONFIRMACOES.has(chaveDoPedido(v.fonte, v.nonce)) || voltaDestaAba(v, lerNonceGuardado(v.fonte))) {
         apagarNonceGuardado(v.fonte);
         confirmando.current = confirmar(v);
       } else {
@@ -611,7 +620,11 @@ export default function ConexoesMarketing() {
     gestosDaVolta.current = estado;
   }, [chaveDaVolta, etapaDaVolta, aberto]);
 
-  const marcar = (fonte, o) => setOcupado((x) => ({ ...x, [fonte]: o }));
+  const marcar = (fonte, o) => {
+    if (o) emAcao.current.set(fonte, o);
+    else emAcao.current.delete(fonte);
+    setOcupado((x) => ({ ...x, [fonte]: o }));
+  };
 
   async function atualizar(f) {
     marcar(f.fonte, 'atualizar');
@@ -632,26 +645,27 @@ export default function ConexoesMarketing() {
         seguir(f.fonte, f.coletadoEm, true);
         avisar(f.fonte, 'neutro', textoDaColetaAndando(rotuloDaFonte(f)));
       } else if (r.nova) {
-        avisar(f.fonte, 'ok', textoDaColetaPronta(r.nova));
+        informarLeitura(f.fonte, r.nova, f.coletadoEm);
       } else {
         const lido = await ler();
-        if (vivo.current) avisar(f.fonte, 'ok', textoDaColetaPronta(lido?.porFonte?.[f.fonte] || f));
+        if (vivo.current) informarLeitura(f.fonte, lido?.porFonte?.[f.fonte], f.coletadoEm);
       }
     } finally {
       if (vivo.current) marcar(f.fonte, null);
     }
   }
 
-  async function conectar(f) {
-    marcar(f.fonte, 'conectar');
+  async function conectar(f, acao) {
+    marcar(f.fonte, acao);
     avisar(f.fonte, null, null);
     try {
       const { url, nonce } = await conectarInicioMarketing(f.fonte);
       // O nonce fica guardado NESTA aba antes de sair: a volta só é
       // confirmada se trouxer o mesmo. Sem conseguir guardar (armazenamento
       // da aba bloqueado), o provedor não abre: a volta não teria como ser
-      // confirmada, e o Léo aceitaria a permissão à toa. A função antiga não
-      // manda nonce (nem pede confirmação): aí só navega.
+      // confirmada. A prévia local pode devolver uma negativa sem nonce.
+      if (!vivo.current) return;
+      if (!nonce && (import.meta.env.MODE !== 'review' || !url.startsWith('/'))) throw new Error('Pedido de autorização incompleto. Nenhum acesso foi alterado.');
       if (nonce && !guardarNonce(f.fonte, nonce)) {
         avisar(
           f.fonte,
@@ -688,9 +702,12 @@ export default function ConexoesMarketing() {
     }
   }
 
-  function botao(f, k) {
+  function botao(f, linha, k) {
+    if (!linha.acoes[k] || emAcao.current.has(f.fonte) || f.andando || seguidas.current.has(f.fonte) || volta?.etapa === 'confirmando') return;
+    if (k === 'reconectar' && !window.confirm(perguntaDeReconectar(linha))) return;
+    if (volta?.fonte === f.fonte) setVolta(null);
     if (k === 'atualizar') atualizar(f);
-    else if (k === 'conectar' || k === 'reconectar') conectar(f);
+    else if (k === 'conectar' || k === 'reconectar') conectar(f, k);
     else if (k === 'desconectar') desconectar(f);
   }
   const alternar = (fonte, qual) => setAbertos((a) => ({ ...a, [fonte]: { ...a[fonte], [qual]: !a[fonte]?.[qual] } }));
@@ -705,7 +722,7 @@ export default function ConexoesMarketing() {
           {avisoVolta.tentarDeNovo && (
             <>
               {' '}
-              <button type="button" className="btn-outline alvo-40 ml-1 min-h-7 px-2 py-0.5 text-xs" onClick={() => confirmar(volta, true).then(() => ler())}>
+              <button type="button" className="btn-outline alvo-40 ml-1 min-h-7 px-2 py-0.5 text-xs" onClick={() => confirmar(volta).then(() => ler())}>
                 Tentar de novo
               </button>
             </>
@@ -713,7 +730,13 @@ export default function ConexoesMarketing() {
         </Aviso>
       )}
       {retrato?.avisos?.length > 0 && <Aviso aviso={{ tom: 'aviso', texto: retrato.avisos.join(' ') }} className="mb-2" />}
-      {erro && retrato && <Aviso aviso={{ tom: 'aviso', texto: `As fontes não atualizaram: ${erro} O que está abaixo é a última leitura.` }} className="mb-2" />}
+      {erro && retrato && (
+        <Aviso aviso={{ tom: 'aviso', texto: 'Não foi possível atualizar as conexões. Os dados são da última leitura.' }} className="mb-2">
+          <button type="button" className="btn-outline alvo-40 ml-1 min-h-7 px-2 py-0.5 text-xs" onClick={() => ler()}>
+            Conferir novamente
+          </button>
+        </Aviso>
+      )}
 
       {!retrato && erro && (
         <div role="alert" className="mkt-conexao-aviso bg-bad-50 text-bad-700">
@@ -740,12 +763,13 @@ export default function ConexoesMarketing() {
               <LinhaConexao
                 key={f.fonte}
                 linha={linha}
-                ocupado={ocupado[f.fonte] || null}
+                semLeitura={!!erro || f.conexaoDesconhecida || (f.estado === 'ok' && !f.coletadoEm)}
+                ocupado={volta?.etapa === 'confirmando' && volta.fonte === f.fonte ? 'confirmar' : ocupado[f.fonte] || null}
                 coletando={!!coletando[f.fonte]}
                 restante={restante(f.fonte)}
                 aviso={avisos[f.fonte] || null}
                 aberto={abertos[f.fonte] || {}}
-                onBotao={(k) => botao(f, k)}
+                onBotao={(k) => botao(f, linha, k)}
                 onAlternar={(qual) => alternar(f.fonte, qual)}
                 onFecharAviso={() => avisar(f.fonte, null, null)}
               />

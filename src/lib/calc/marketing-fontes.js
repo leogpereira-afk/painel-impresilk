@@ -110,6 +110,7 @@ export const ESTADOS_FONTE = Object.freeze({
 export const ROTULO_CURTO = Object.freeze({
   ok: 'Funcionando', parcial: 'Parcial', falta_configurar: 'Configurar', falta_conectar: 'Conectar', reconectar: 'Reconectar',
   aguardando_aprovacao: 'Em aprovação', erro: 'Erro', aguardando_coleta: 'Aguardando', sem_coleta: 'Sem coleta', desconhecido: 'Desconhecido',
+  perfil_admin: 'Perfil admin', sem_permissao: 'Sem acesso',
 });
 
 // Os estados que não vêm do servidor e a tela precisa dizer.
@@ -120,10 +121,16 @@ const SEM_COLETA = Object.freeze({ chave: 'sem_coleta', rotulo: 'Sem coleta aind
 // parte que ficou para a próxima coleta.
 const AGUARDANDO_COLETA = Object.freeze({
   chave: 'aguardando_coleta', rotulo: 'Aguardando a coleta', tom: 'neutral',
-  texto: 'Os números chegam na próxima coleta (todo dia de manhã) ou em Atualizar agora.',
+  texto: 'Leitura ainda não confirmada. Teste agora ou aguarde a coleta da manhã.',
 });
-const CONECTADO_AGORA = `Conectado. ${AGUARDANDO_COLETA.texto}`;
+const CONECTADO_AGORA = `Autorização salva. ${AGUARDANDO_COLETA.texto}`;
 const CONFIGURADO_AGORA = `Configurado. ${AGUARDANDO_COLETA.texto}`;
+// O LinkedIn pode aceitar o login sem que o perfil administre a página.
+// Nesse caso o conector devolve "reconectar", sem código e sem partes.
+const PERFIL_ADMIN = Object.freeze({ chave: 'perfil_admin', rotulo: 'Requer administrador', tom: 'warn',
+  texto: 'O perfil autorizado não administra a página. Use um perfil administrador da Impresilk ou solicite acesso e teste novamente.' });
+const SEM_PERMISSAO = Object.freeze({ chave: 'sem_permissao', rotulo: 'Sem acesso', tom: 'warn',
+  texto: 'Confira a permissão de leitura da conta e o acesso ao recurso da Impresilk. Depois teste novamente.' });
 const DESCONHECIDO = Object.freeze({ chave: 'desconhecido', rotulo: 'Estado desconhecido', tom: 'neutral', texto: 'O servidor mandou um estado que esta tela não conhece.' });
 
 /** O estado de uma fonte ou parte para gente: {chave, rotulo, tom, texto}.
@@ -134,6 +141,8 @@ const DESCONHECIDO = Object.freeze({ chave: 'desconhecido', rotulo: 'Estado desc
 export function infoEstado(estado) {
   if (estado == null || estado === SEM_COLETA.chave) return { ...SEM_COLETA };
   if (estado === AGUARDANDO_COLETA.chave) return { ...AGUARDANDO_COLETA };
+  if (estado === PERFIL_ADMIN.chave) return { ...PERFIL_ADMIN };
+  if (estado === SEM_PERMISSAO.chave) return { ...SEM_PERMISSAO };
   if (typeof estado === 'string' && Object.hasOwn(ESTADOS_FONTE, estado)) return { chave: estado, ...ESTADOS_FONTE[estado] };
   return { ...DESCONHECIDO };
 }
@@ -190,6 +199,16 @@ export const conexaoDesconhecida = (f) => objeto(f) && f.oauth === true && !obje
 /** A fonte por OAuth está sem conexão, sabido (o cofre foi lido)? */
 export const semConexao = (f) => objeto(f) && f.oauth === true && !objeto(f.conexao) && f.conexaoDesconhecida !== true;
 
+function estadoDeAcesso(f) {
+  // "falta_conectar" com credencial presente também ocorre na conta de
+  // serviço do Google Ads, que não tem botão de autorização.
+  if (f.estado === 'falta_conectar' && f.configurado && (f.oauth === false || objeto(f.conexao))) return SEM_PERMISSAO.chave;
+  if (f.estado !== 'reconectar' || !Array.isArray(f.avisos)) return null;
+  if (f.fonte === 'linkedin' && f.avisos.some((a) => /não é administradora de nenhuma Página/i.test(a))) return PERFIL_ADMIN.chave;
+  if (f.avisos.some((a) => /veio sem a permissão/i.test(a))) return SEM_PERMISSAO.chave;
+  return null;
+}
+
 /** A situação da fonte, para o selo da linha e da faixa:
  *  {chave, rotulo, tom, texto, andando, avisosVelhos}.
  *  - estado de antes da conexão: "Aguardando a coleta" (e avisosVelhos true:
@@ -206,7 +225,7 @@ export function situacaoDaFonte(f) {
   const andando = f.andando === true;
   if (estadoDeAntesDaConexao(f)) return { ...AGUARDANDO_COLETA, texto: CONECTADO_AGORA, andando, avisosVelhos: true };
   if (f.estado === AGUARDANDO_COLETA.chave) return { ...AGUARDANDO_COLETA, texto: CONFIGURADO_AGORA, andando, avisosVelhos: false };
-  return { ...infoEstado(f.estado ?? null), andando, avisosVelhos: false };
+  return { ...infoEstado(estadoDeAcesso(f) ?? f.estado ?? null), andando, avisosVelhos: false };
 }
 
 /* --------------------------------------------------- que fonte alimenta -- */
@@ -305,7 +324,8 @@ export function fontesDoCanal(codigo, fontes) {
     // coleta (a trava de agora, ou uma conexão mais nova que ela). Aí o
     // motivo guardado da parte também é velho e não vai para a tela.
     const porCima = travadaInteira(f) ?? (retratoDeAntes(f) ? 'aguardando_coleta' : null);
-    const estado = porCima ?? (p ? p.estado : (f.estado ?? null));
+    const estadoParte = p?.estado === 'falta_conectar' ? 'sem_permissao' : p?.estado;
+    const estado = porCima ?? estadoParte ?? estadoDeAcesso(f) ?? f.estado ?? null;
     const info = infoEstado(estado);
     return {
       fonte, parte, rotulo, estado, info, dados,
@@ -331,7 +351,7 @@ export function estadoDoCanal(codigo, fontes) {
   let estado;
   if (estados.every((e) => e === 'ok')) estado = 'ok';
   else if (estados.some((e) => e === 'ok' || e === 'parcial')) estado = 'parcial';
-  else estado = ['reconectar', 'erro', 'falta_conectar', 'falta_configurar', 'aguardando_aprovacao', 'aguardando_coleta'].find((e) => estados.includes(e)) ?? null;
+  else estado = ['perfil_admin', 'sem_permissao', 'reconectar', 'erro', 'falta_conectar', 'falta_configurar', 'aguardando_aprovacao', 'aguardando_coleta'].find((e) => estados.includes(e)) ?? null;
   return infoEstado(estado);
 }
 

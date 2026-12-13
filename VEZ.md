@@ -1,3 +1,7 @@
+## Marketing · conexões das seis fontes · codex · 13/12/2026
+
+Trabalho em paralelo autorizado pelo dono, preservando a vez de Licitações. Escopo limitado à interface, aos retornos de autorização e à verificação das leituras em Marketing. Sem mudança de servidor, de dados de produção ou de permissões.
+
 ## Licitações · portais gratuitos e kit de habilitação · 13/12/2026
 
 Trabalho de interface em revisão, sem publicação. A aba Licitações passa a recomendar somente portais 100% gratuitos, com o PNCP em destaque, e deixa plataformas pagas fora do radar padrão da pesquisa. O painel de dados cadastrais e o kit de habilitação por responsável (OLIS, SST Engenharia e Comercial) leem o acervo já existente e aguardam vínculo quando o campo ainda não veio do banco. Nenhum dado de produção foi alterado. Aguarda revisão do dono antes de merge e publicação. Vez em aberto nesta entrega.

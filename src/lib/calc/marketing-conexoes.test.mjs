@@ -15,6 +15,8 @@ import {
   apagarNonceGuardado,
   avisarSemIdentidade,
   avisoDaVolta,
+  avisoDeLeitura,
+  perguntaDeReconectar,
   avisoDoDesconectar,
   botoesDaLinha,
   coletaTerminou,
@@ -183,7 +185,7 @@ test('a volta: confirmar, erro com motivo, ok sem confirmação; também lida de
 test('os avisos da volta, etapa por etapa', () => {
   const v = { fonte: 'google', nome: 'Google', tipo: 'confirmar', nonce: NONCE };
   assert.deepEqual(avisoDaVolta({ ...v, etapa: 'confirmando' }), { tom: 'neutro', texto: 'Confirmando a conexão do Google...' });
-  assert.deepEqual(avisoDaVolta({ ...v, etapa: 'ok' }), { tom: 'ok', texto: 'Google conectado. Os números chegam na próxima coleta (todo dia de manhã) ou em Atualizar agora.' });
+  assert.deepEqual(avisoDaVolta({ ...v, etapa: 'ok' }), { tom: 'neutro', texto: 'Autorização do Google salva. Confira a conta e teste a leitura.' });
   // Recusada: o texto do código; sem código, a frase do servidor; sem nada, a genérica.
   assert.equal(avisoDaVolta({ ...v, etapa: 'recusada', motivo: 'outra_pessoa', mensagem: 'x' }, { outra_pessoa: 'De outra pessoa (servidor).' }).texto, 'A conexão do Google não foi feita. De outra pessoa (servidor).');
   assert.equal(avisoDaVolta({ ...v, etapa: 'recusada', motivo: null, mensagem: 'Só a gestão do Marketing mexe nisso.' }).texto, 'A conexão do Google não foi feita. Só a gestão do Marketing mexe nisso.');
@@ -256,8 +258,8 @@ test('o caso ruim: estado e avisos de ANTES da conexão não aparecem como atuai
   assert.equal(l.situacao.chave, 'aguardando_coleta');
   assert.deepEqual(l.partes.lista, []);
   assert.deepEqual(l.avisos, []);
-  assert.equal(l.detalhe, situacaoDaFonte(pin).texto);
-  assert.equal(l.conectado, 'conectado em 11/10');
+  assert.match(l.detalhe, /Teste a leitura/);
+  assert.match(l.conectado, /^Autorização salva em 11\/10 às \d\d:\d\d$/);
 });
 
 test('a linha do Google: as três partes na ordem do conector, cada uma com o estado e o motivo em TEXTO', () => {
@@ -265,7 +267,7 @@ test('a linha do Google: as três partes na ordem do conector, cada uma com o es
   assert.equal(g.rotulo, 'Google');
   assert.equal(g.situacao.chave, 'parcial');
   assert.equal(g.conta, 'marketing@exemplo.com.br');
-  assert.equal(g.conectado, 'conectado em 01/10');
+  assert.match(g.conectado, /^Autorização salva em 01\/10 às \d\d:\d\d$/);
   assert.match(g.coleta, /^coletado em 14\/10 às \d{2}:\d{2}$/);
   assert.deepEqual(g.partes.lista.map((x) => [x.chave, x.rotulo, x.info.rotulo]), [
     ['ga4', 'Google Analytics', 'Funcionando'],
@@ -276,7 +278,7 @@ test('a linha do Google: as três partes na ordem do conector, cada uma com o es
   assert.equal(g.partes.lista[0].motivo, null);
   assert.deepEqual([g.partes.funcionando, g.partes.total, g.partes.resumidas], [2, 3, false]);
   assert.deepEqual(g.avisos, VARIEDADE.fontes.google.avisos);
-  assert.equal(g.detalhe, null, 'parcial se explica pelas partes');
+  assert.match(g.detalhe, /Leitura parcial/);
   assert.deepEqual(g.acoes, { atualizar: true, conectar: false, reconectar: true, desconectar: true });
 });
 
@@ -415,14 +417,14 @@ test('a última coleta, em cada caso', () => {
   assert.equal(textoDaColeta(null, HOJE), null);
 });
 
-test('os botões: dois à vista, Desconectar no menu; o que resolve o estado vem primeiro e cheio', () => {
+test('a troca de autorização fica no menu, exceto quando necessária', () => {
   const tabela = (papel) => Object.fromEntries(VARIEDADE.ordem.map((x) => {
     const l = linhaDaConexao(VARIEDADE.fontes[x], papel, HOJE);
     return [x, botoesDaLinha(l.acoes, l.situacao.chave)];
   }));
   assert.deepEqual(tabela('gestao'), {
     site: { visiveis: ['atualizar'], menu: [], primario: null },
-    google: { visiveis: ['atualizar', 'reconectar'], menu: ['desconectar'], primario: null },
+    google: { visiveis: ['atualizar'], menu: ['reconectar', 'desconectar'], primario: null },
     meta: { visiveis: ['atualizar'], menu: [], primario: null },
     google_ads: { visiveis: ['atualizar'], menu: [], primario: null },
     linkedin: { visiveis: [], menu: [], primario: null },
@@ -571,7 +573,7 @@ test('O CASO RUIM (revisão de 12/10): cofre ilegível (conexaoDesconhecida) nã
   const g = { ...copia(VARIEDADE.fontes.google), conexao: null, conexaoDesconhecida: true };
   const l = linhaDaConexao(g, 'gestao', HOJE);
   assert.equal(l.situacao.chave, 'parcial', 'o selo é o da última coleta');
-  assert.deepEqual(botoesDaLinha(l.acoes, l.situacao.chave), { visiveis: ['atualizar', 'reconectar'], menu: [], primario: null });
+  assert.deepEqual(botoesDaLinha(l.acoes, l.situacao.chave), { visiveis: ['atualizar'], menu: ['reconectar'], primario: null });
   assert.equal(l.partes.total, 3, 'as partes da última coleta continuam');
   assert.equal(l.conectado, 'conexão não conferida agora');
   assert.match(l.detalhe, /Não deu para conferir a conexão/);
@@ -604,7 +606,7 @@ test('O CASO RUIM (revisão de 12/10): Reconectar com uma coleta andando: a rég
   assert.equal(inicioDaColeta(comCarimbo), comeco);
   const l = linhaDaConexao(comCarimbo, 'gestao', HOJE);
   assert.equal(l.situacao.chave, 'aguardando_coleta');
-  assert.match(l.situacao.texto, /^Conectado\./);
+  assert.match(l.situacao.texto, /^Autorização salva\./);
   assert.deepEqual([l.partes.lista, l.avisos], [[], []], 'a parte e o aviso do token velho não aparecem');
   // Sem o carimbo (retrato de antes): a execução do diário que gravou o retrato.
   const peloDiario = { ...base, ultimas: [{ inicio: '2026-10-11T13:05:00.000Z', fim: null, estado: 'andando' }, { inicio: comeco, fim: '2026-10-11T13:02:11.000Z', estado: 'parcial' }] };
@@ -622,7 +624,7 @@ test('O CASO RUIM (revisão de 12/10): o secret cadastrado depois da coleta (est
   const meta = { ...copia(VARIEDADE.fontes.meta), estado: 'aguardando_coleta', avisos: [], partes: { pagina: { estado: 'aguardando_coleta', motivo: null } } };
   const l = linhaDaConexao(meta, 'gestao', HOJE);
   assert.equal(l.situacao.rotulo, 'Aguardando a coleta');
-  assert.match(l.situacao.texto, /^Configurado\. Os números chegam/);
+  assert.match(l.situacao.texto, /^Configurado\. Leitura ainda não confirmada/);
   assert.equal(l.detalhe, l.situacao.texto);
   assert.deepEqual(l.partes.lista, []);
   assert.deepEqual(botoesDaLinha(l.acoes, l.situacao.chave).visiveis, ['atualizar']);
@@ -676,15 +678,86 @@ test('O CASO RUIM (revisão de 12/10): a trava de 2 minutos vale pela resposta d
   assert.equal(segundosDaTrava(travas, 'site', agora + 119_001), 1);
   assert.equal(rotuloDaTrava(95), 'Atualizar em 95 s');
   // O caso misto: uma atualizou, outra 429. Nada de vermelho.
-  const misto = resumoDaAtualizacao([{ fonte: 'site', ok: true, andando: false }, { fonte: 'google', ok: false, status: 429, aguardarSegundos: 95, erro: 'Esta fonte foi atualizada há pouco.' }]);
+  const misto = resumoDaAtualizacao([{ fonte: 'site', ok: true, andando: false, nova: CHEIAS.fontes.site }, { fonte: 'google', ok: false, status: 429, aguardarSegundos: 95, erro: 'Esta fonte foi atualizada há pouco.' }]);
   assert.equal(misto.tom, 'aviso');
   assert.equal(misto.texto, 'Dados atualizados: Site. Google: uma coleta por fonte a cada 2 minutos; dá para pedir de novo em 95 s.');
   // A travada pulada pela tela entra do mesmo jeito.
   assert.equal(resumoDaAtualizacao([{ fonte: 'site', ok: true, andando: true }], { travadas: [{ fonte: 'google_ads', segundos: 40 }] }).texto,
     'A coleta de Site continua no servidor; os números entram aqui sozinhos em instantes. Google Ads: uma coleta por fonte a cada 2 minutos; dá para pedir de novo em 40 s.');
-  assert.deepEqual(resumoDaAtualizacao([{ fonte: 'meta', ok: true }]), { tom: 'ok', texto: 'Dados atualizados: Meta.' });
+  assert.deepEqual(resumoDaAtualizacao([{ fonte: 'meta', ok: true, nova: CHEIAS.fontes.meta }]), { tom: 'ok', texto: 'Dados atualizados: Meta.' });
   // Só falha é erro; falha com outra que deu certo é atenção.
   assert.equal(resumoDaAtualizacao([{ fonte: 'meta', ok: false, status: 502, erro: 'A coleta não respondeu.' }]).tom, 'erro');
-  assert.equal(resumoDaAtualizacao([{ fonte: 'site', ok: true }, { fonte: 'meta', ok: false, status: 502, erro: 'A coleta não respondeu.' }]).tom, 'aviso');
+  assert.equal(resumoDaAtualizacao([{ fonte: 'site', ok: true, nova: CHEIAS.fontes.site }, { fonte: 'meta', ok: false, status: 502, erro: 'A coleta não respondeu.' }]).tom, 'aviso');
   for (const r of [misto]) assert.equal(TRAVESSAO.test(r.texto), false);
+});
+
+test('nas três voltas OAuth a conta e os erros anteriores não validam a autorização atual, mesmo ao reabrir', () => {
+  for (const fonte of ['google', 'pinterest', 'linkedin']) {
+    const anterior = CHEIAS.fontes[fonte];
+    const troca = { ...anterior, estado: 'reconectar', conta: 'Conta antiga', conexao: { conectadoEm: '2026-10-15T13:10:00Z' },
+      avisos: ['A conta conectada não é administradora de nenhuma Página no LinkedIn.'] };
+    for (const f of [troca, copia(troca)]) {
+      const l = linhaDaConexao(f, 'gestao', HOJE);
+      assert.equal(l.conta, null, fonte);
+      assert.match(l.conectado, /15\/10 às \d\d:\d\d/);
+      assert.equal(l.coleta, null);
+      assert.equal(l.situacao.chave, 'aguardando_coleta');
+      assert.deepEqual(l.avisos, []);
+      assert.deepEqual(botoesDaLinha(l.acoes, l.situacao.chave), { visiveis: ['atualizar'], menu: ['reconectar', 'desconectar'], primario: 'atualizar' });
+    }
+  }
+});
+
+test('LinkedIn sem perfil administrador não aparece como sessão vencida, mesmo na faixa e na aba de dados', () => {
+  const f = { ...CHEIAS.fontes.linkedin, estado: 'reconectar', partes: {}, avisos: ['A conta conectada não é administradora de nenhuma Página no LinkedIn. Quem conecta precisa ser administrador da Página da Impresilk.'] };
+  const l = linhaDaConexao(f, 'gestao', HOJE);
+  assert.equal(l.situacao.chave, 'perfil_admin');
+  assert.equal(linhaDaConexao({ ...f, partes: CHEIAS.fontes.linkedin.partes }, 'gestao', HOJE).partes.total, 0);
+  assert.equal(avisoDeLeitura('linkedin', f).tom, 'aviso');
+  assert.match(l.detalhe, /administra/);
+  assert.doesNotMatch(l.detalhe, /parou de valer/);
+  assert.equal(faixaDasFontes({ lista: [f] })[0].info.chave, 'perfil_admin');
+  assert.equal(estadoDoCanal('linkedin', { linkedin: f }).chave, 'perfil_admin');
+  assert.equal(situacaoDaFonte({ ...f, avisos: ['O LinkedIn recusou a conexão guardada.'] }).chave, 'reconectar');
+  assert.equal(situacaoDaFonte({ ...f, avisos: ['A conexão com o LinkedIn veio sem a permissão de administrador da Página.'] }).chave, 'sem_permissao');
+});
+
+test('a coleta de uma fonte pode responder sem trazer dados novos, com dados parciais ou sem a permissão necessária', () => {
+  const li = CHEIAS.fontes.linkedin;
+  for (const [estado, tom] of [['ok', 'ok'], ['parcial', 'aviso'], ['aguardando_aprovacao', 'aviso'], ['erro', 'erro'], ['reconectar', 'erro']]) {
+    const r = resumoDaAtualizacao([{ fonte: 'linkedin', ok: true, andando: false, nova: { ...li, estado } }]);
+    assert.equal(r.tom, tom, estado);
+    if (estado !== 'ok') assert.doesNotMatch(r.texto, /Dados atualizados/);
+  }
+  assert.equal(resumoDaAtualizacao([{ fonte: 'linkedin', ok: true, andando: false, nova: null }]).tom, 'aviso');
+  assert.equal(coletaTerminou({coletadoEm: '2026-10-10T15:00Z'}, '2026-10-11T15:00Z'), false);
+  assert.equal(coletaTerminou({coletadoEm: 'inválido'}, null), false);
+});
+
+test('configuração de servidor sem acesso não instrui clicar num botão que a fonte não tem', () => {
+  for (const fonte of ['meta', 'google_ads']) {
+    const f = { ...CHEIAS.fontes[fonte], estado: 'falta_conectar', partes: {}, avisos: [] };
+    const l = linhaDaConexao(f, 'gestao', HOJE);
+    assert.doesNotMatch(l.detalhe, /clique|clicar|Conectar/);
+    assert.equal(l.situacao.chave, 'sem_permissao');
+    assert.equal(l.acoes.conectar, false);
+  }
+});
+
+
+test('as seis fontes só confirmam uma leitura nova e da fonte certa', () => {
+  for (const f of Object.values(CHEIAS.fontes)) {
+    assert.equal(avisoDeLeitura(f.fonte, f, f.coletadoEm).tom, 'aviso');
+    assert.equal(avisoDeLeitura(f.fonte, f, null).tom, 'ok', f.fonte);
+    assert.equal(linhaDaConexao(f, 'gestao', HOJE).conta, f.conta);
+    assert.equal(avisoDeLeitura('outra', f, null).tom, 'aviso');
+    assert.equal(avisoDeLeitura(f.fonte, { ...f, andando: true }).tom, 'aviso');
+    assert.equal(avisoDeLeitura(f.fonte, { ...f, estado: 'erro' }).tom, 'erro');
+    if (!f.oauth) continue;
+    const l = linhaDaConexao(f, 'gestao', HOJE);
+    assert.ok(botoesDaLinha(l.acoes, l.situacao.chave).menu.includes('reconectar'));
+    assert.match(perguntaDeReconectar(l), /Substituir a autorização atual/);
+    if (l.conta) assert.ok(perguntaDeReconectar(l).includes(l.conta));
+    if (f.fonte === 'google') assert.match(perguntaDeReconectar(l), /Analytics, Search Console e Perfil da Empresa/);
+  }
 });

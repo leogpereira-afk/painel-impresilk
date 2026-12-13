@@ -44,7 +44,7 @@
  */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { coletarAgoraMarketing, lerFontesMarketing } from '../../../services/marketing.js';
-import { ESPERAS_DA_RELEITURA_S, segundosDaTrava, travasDepois } from '../../../lib/calc/marketing-conexoes.js';
+import { ESPERAS_DA_RELEITURA_S, coletaTerminou, segundosDaTrava, travasDepois } from '../../../lib/calc/marketing-conexoes.js';
 import {
   andandoEntre,
   cheiasParaLer,
@@ -79,6 +79,7 @@ let geracao = 0;
 // As leituras em andamento: {leve, fontes (null: todas), quando (a hora em
 // que saiu), promessa}.
 let emCurso = [];
+const coletasEmCurso = new Map();
 let relogio = null;
 let releituras = 0;
 const ouvintes = new Set();
@@ -102,6 +103,7 @@ function publicar(parcial) {
 
 function limpar() {
   geracao += 1;
+  coletasEmCurso.clear();
   emCurso = [];
   clearTimeout(relogio);
   relogio = null;
@@ -296,21 +298,36 @@ export async function atualizarFontes(fontes) {
   const minha = geracao;
   const resultados = await Promise.all(
     listaDeFontes(fontes).map(async (fonte) => {
+      // Um clique em Dados e outro em Conexões dividem o mesmo pedido
+      // enquanto a resposta não chega. A trava do servidor continua valendo.
+      if (coletasEmCurso.has(fonte)) return coletasEmCurso.get(fonte);
+      const desde = estado.memoria.estados[fonte]?.coletadoEm ?? null;
+      const pedido = coletarUma();
+      coletasEmCurso.set(fonte, pedido);
       try {
-        const r = await coletarAgoraMarketing(fonte);
-        if (minha === geracao) {
-          const velha = Object.hasOwn(estado.memoria.estados, fonte) ? estado.memoria.estados[fonte] : null;
-          if (r.fonte) aplicar(juntarFonte(estado.memoria, r.fonte, carimbo()), token);
-          else if (r.andando === true && velha) aplicar(juntarFonte(estado.memoria, { ...velha, andando: true }, carimbo()), token);
+        return await pedido;
+      } finally {
+        if (coletasEmCurso.get(fonte) === pedido) coletasEmCurso.delete(fonte);
+      }
+
+      async function coletarUma() {
+        try {
+          const r = await coletarAgoraMarketing(fonte);
+          const nova = r.fonte?.fonte === fonte && coletaTerminou(r.fonte, desde) ? r.fonte : null;
+          if (minha === geracao) {
+            const velha = Object.hasOwn(estado.memoria.estados, fonte) ? estado.memoria.estados[fonte] : null;
+            if (nova && coletaTerminou(nova, velha?.coletadoEm)) aplicar(juntarFonte(estado.memoria, nova, carimbo()), token);
+            else if (r.andando === true && velha) aplicar(juntarFonte(estado.memoria, { ...velha, andando: true }, carimbo()), token);
+          }
+          return { fonte, ok: true, andando: r.andando === true, desde, nova, erro: null, status: null, aguardarSegundos: null };
+        } catch (e) {
+          return {
+            fonte, ok: false, andando: false, nova: null,
+            erro: e?.message || 'Não foi possível atualizar.',
+            status: Number.isInteger(e?.status) ? e.status : null,
+            aguardarSegundos: e?.aguardarSegundos ?? null,
+          };
         }
-        return { fonte, ok: true, andando: r.andando === true, nova: r.fonte ?? null, erro: null, status: null, aguardarSegundos: null };
-      } catch (e) {
-        return {
-          fonte, ok: false, andando: false, nova: null,
-          erro: e?.message || 'Não foi possível atualizar.',
-          status: Number.isInteger(e?.status) ? e.status : null,
-          aguardarSegundos: e?.aguardarSegundos ?? null,
-        };
       }
     })
   );

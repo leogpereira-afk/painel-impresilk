@@ -45,7 +45,6 @@
   grid-column: 2;
   grid-row: 1;
   align-self: center;
-  margin-right: -8px;
 }
 .mkt-conexao:first-child {
   border-top: 0;
@@ -78,6 +77,17 @@
   align-items: center;
   gap: 8px 6px;
   margin-top: 6px;
+}
+/* No celular o menu abre para a esquerda. Ancorá-lo na ponta direita
+   evita cortar a confirmação de troca em telas estreitas. */
+@media (max-width: 639.98px) {
+  .mkt-conexao-botoes > .relative {
+    margin-left: auto;
+    margin-right: 4px;
+  }
+}
+.mkt-conexao-aviso, .mkt-conexao-avisos {
+  overflow-wrap: anywhere;
 }
 /* Um "Como ligar" por largura (o escondido sai do Tab e do leitor). */
 .mkt-conexao > .mkt-conexao-ligar-largo {
