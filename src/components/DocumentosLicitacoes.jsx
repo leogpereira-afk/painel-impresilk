@@ -3,7 +3,8 @@ import { Download, Eye, FileText, FolderOpen, Link2, Plus, RefreshCw, Search, Us
 import { podeAbrir } from '../lib/sessao.js';
 import { dataLonga } from '../lib/format.js';
 import { CATEGORIAS_DOCUMENTOS, FINALIDADES_DOCUMENTOS_EMPRESA, ESTADOS_CONTROLE, controleEditavel, dataValida, validarControle } from '../lib/calc/documentos.js';
-import { aplicarEscolhaConflito, mesclarDocumentoEmConflito, rotuloCampoConflito, textoValorConflito, correspondeBuscaDocumento, documentoEmpresa, hojeBrasilia, resumirDocumentosLicitacoes } from '../lib/calc/documentos-licitacoes.js';
+import { aplicarEscolhaConflito, mesclarDocumentoEmConflito, rotuloCampoConflito, textoValorConflito, correspondeBuscaDocumento, documentoEmpresa, documentoLicitacoes, hojeBrasilia, resumirDocumentosLicitacoes } from '../lib/calc/documentos-licitacoes.js';
+import OperacaoLicitacoes from './OperacaoLicitacoes.jsx';
 import * as api from '../services/documentos.js';
 import KitsEditalLicitacoes from './KitsEditalLicitacoes.jsx';
 import { Link } from 'react-router-dom';
@@ -144,6 +145,7 @@ function AcervoDocumentos({ sessaoVigente, licitacoes = [], licitacaoSelecionada
     finally { operacao.current = false; if (vigente()) setOcupado(false); }
   }
   return <section className="documentos lic-docs">
+    <OperacaoLicitacoes documentos={(dados?.itens || []).filter(item => documentoEmpresa(item) && (documentoLicitacoes(item) || item.kitItemId || item.responsavelKit))} hoje={hoje} />
     {dados && <KitsEditalLicitacoes documentos={dados.itens} titulares={dados.titulares} licitacoes={licitacoes} licitacaoSelecionada={licitacaoSelecionada} aoLimparSelecao={aoLimparSelecao} vigente={vigente}/>}
     <header className="lic-docs-header"><div><h2><FolderOpen size={21}/>Documentos da empresa</h2><p>Validade do arquivo; confira as exigências de cada edital.</p></div><div className="doc-actions">
       <button type="button" className="btn-ghost" onClick={carregar} disabled={carregando || ocupado} aria-label="Atualizar documentos da empresa"><RefreshCw size={16}/></button>

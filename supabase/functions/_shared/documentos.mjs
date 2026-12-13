@@ -1,6 +1,7 @@
 // Controles documentais usam o registro compartilhado sem copiar os bens físicos.
 import {temPermissao,FAMILIAS_EQUIPAMENTO} from './patrimonio-acesso.mjs';
 import {validarVinculoPessoa} from './patrimonio-pessoas.mjs';
+import {vinculoKitPublico} from './licitacoes-kit-habilitacao.mjs';
 export const TIPOS_DOCUMENTO=['documento','seguro','garantia'];
 export const ESTADOS_DOCUMENTO=['ativo','renovacao','cancelado','encerrado'];
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,6 +35,7 @@ export function documentoPublico(id,r,titulares){
  out.versoes=(Array.isArray(r.versoes)?r.versoes:[]).map(v=>({id:v.id,emissao:v.emissao||'',validade:v.validade||'',arquivo:v.arquivo?{nome:v.arquivo.nome,mime:v.arquivo.mime}:null,anexos:(Array.isArray(v.anexos)?v.anexos:[]).map(anexoPublico),criadoEm:v.criadoEm,criadoPor:v.criadoPor}));
  out.anexos=(Array.isArray(r.anexos)?r.anexos:[]).map(anexoPublico);
  const vigente=out.versoes.at(-1);out.temArquivo=!!(vigente?.arquivo||avcb&&r.arquivoIncendio||r.temArquivo);out.arquivoNome=(avcb?r.arquivoIncendio?.nome:vigente?.arquivo?.nome)||r.arquivoNome||'';
+ Object.assign(out,vinculoKitPublico(r));
  return out;
 }
 export function bemDocumento(id,r,sessao){

@@ -1,4 +1,6 @@
 // Contrato de apresentação da pesquisa pública, sem consultas ou gravações.
+import { oportunidadeForaDoRadar } from './licitacoes-portais.mjs';
+
 export function normalizarBusca(valor) {
   return String(valor ?? '').normalize('NFD').replace(/\p{M}/gu, '')
     .toLocaleLowerCase('pt-BR').replace(/[’'`´]/g, '')
@@ -13,6 +15,15 @@ function instanteISO(valor) {
   return Date.parse(valor);
 }
 
+// O radar não reordena. A lista original volta intacta quando ninguém sai,
+// para o link profundo e a paginação continuarem no mesmo item.
+export function aplicarRadarLista(lista, radar) {
+  const dados = Array.isArray(lista) ? lista : [];
+  if (radar !== 'padrao' && radar !== 'pagas') return dados;
+  const fica = item => oportunidadeForaDoRadar(item) === (radar === 'pagas');
+  return dados.every(fica) ? dados : dados.filter(fica);
+}
+
 export function filtrarOportunidades(oportunidades, filtros = {}, agora = new Date().toISOString()) {
   const termos = normalizarBusca(filtros.busca).split(' ').filter(Boolean);
   const referencia = instanteISO(agora);
@@ -20,10 +31,13 @@ export function filtrarOportunidades(oportunidades, filtros = {}, agora = new Da
   return (Array.isArray(oportunidades) ? oportunidades : []).filter(item => {
     const destinos = Array.isArray(item.municipiosAbrangidos) ? item.municipiosAbrangidos : [];
     const texto = normalizarBusca([item.processo, item.orgao, item.produto, item.item, item.lote, ...destinos].join(' '));
+    const paga = oportunidadeForaDoRadar(item);
+    const radar = filtros.radar;
     return termos.every(termo => texto.includes(termo))
       && igual(item.classificacao, filtros.classificacao)
       && igual(item.orgao, filtros.orgao) && igual(item.produto, filtros.produto)
-      && (!filtros.municipio || destinos.some(destino => igual(destino, filtros.municipio)));
+      && (!filtros.municipio || destinos.some(destino => igual(destino, filtros.municipio)))
+      && (radar === 'padrao' ? !paga : radar === 'pagas' ? paga : true);
   }).sort((a, b) => {
     const dataA = instanteISO(a.prazo), dataB = instanteISO(b.prazo);
     const grupo = data => !Number.isFinite(data) ? 2 : data < referencia ? 1 : 0;

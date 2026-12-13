@@ -1,3 +1,7 @@
+## Licitações · portais gratuitos e kit de habilitação · 13/12/2026
+
+Trabalho de interface em revisão, sem publicação. A aba Licitações passa a recomendar somente portais 100% gratuitos, com o PNCP em destaque, e deixa plataformas pagas fora do radar padrão da pesquisa. O painel de dados cadastrais e o kit de habilitação por responsável (OLIS, SST Engenharia e Comercial) leem o acervo já existente e aguardam vínculo quando o campo ainda não veio do banco. Nenhum dado de produção foi alterado. Aguarda revisão do dono antes de merge e publicação. Vez em aberto nesta entrega.
+
 ## Diário de Bordo por setor · codex · 08/12/2026
 
 Publicação concluída. Servidor conferido antes da interface e rotina gravada na área privada pelo controle de versão do ciclo. A leitura posterior confirmou a integridade dos demais registros e do histórico. O acesso por cargo exige ficha ativa do RH e a permissão do módulo. Na sessão da direção, a busca abriu a rotina do setor, o atalho levou à etapa escolhida e os dois PDFs baixados coincidiram com os arquivos de referência. Interface também testada em tela de celular. Pages concluído, recursos publicados conferidos por SHA-256. Vez encerrada.

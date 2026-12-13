@@ -220,4 +220,12 @@
   .lp-interesse { width: 100%; }
 }
 
-@media print { .lp-interesse { display: none; } }
+@media print { .lp-interesse, .lp-radar { display: none; } }
+
+.lp-radar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.lp-radar button{min-height:40px;padding:8px 12px;border:1px solid var(--hairline,#e6e6ee);border-radius:999px;background:var(--surface,#fff);color:var(--lp-ink,#182132);font-size:12px;font-weight:700}
+.lp-radar button[aria-pressed=true]{background:#3037c9;border-color:#3037c9;color:#fff}
+.dark .lp-radar button[aria-pressed=true]{background:#4547ca}
+.lp-selo-portal{margin:10px 0 0}
+.lp-aviso .lp-button{margin-left:auto;flex:0 0 auto}
+@media(max-width:640px){.lp-aviso .lp-button{margin-left:0;width:100%}}
