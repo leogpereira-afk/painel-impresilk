@@ -1554,6 +1554,25 @@ Deno.serve(async (req: Request) => {
         return resposta({ ok: true, senha, login });
       }
 
+      // A direção vê o vínculo (a listagem já devolve a linha) e pode apagá-lo.
+      // Não grava o e-mail de outra pessoa: quem vincula é ela, em Minha conta.
+      case "limparVinculoGoogle": {
+        const usuario = texto(corpo.usuario, 60).toLowerCase();
+        if (!usuario) return resposta({ erro: "Informe o usuario." }, 400);
+        const { data: conta } = await sb.from("acesso_conta")
+          .select("id, usuario, email_google").eq("usuario", usuario).maybeSingle();
+        if (!conta) return resposta({ erro: "Conta não encontrada." }, 404);
+        const { error } = await sb.from("acesso_conta").update({
+          google_sub: null, email_google: null, atualizado_em: new Date().toISOString(),
+        }).eq("id", conta.id);
+        if (error) throw new Error(error.message);
+        await registrarSenha({
+          p_sistema: "painel", p_usuario: usuario, p_acao: "google-desvinculado",
+          p_por: `painel:${normalizar(sessao.sub)}`, p_detalhe: "direção removeu o vínculo",
+        });
+        return resposta({ ok: true });
+      }
+
       // Nao existe "remover conta" de proposito. Enquanto equipe_contas e
       // painel_contas mandam nos logins, apagar aqui daria a ilusao de ter
       // tirado o acesso de alguem que continua entrando. Para tirar de

@@ -32,6 +32,7 @@ import {
 import {
   lerAcessos, salvarConta, salvarPapel, removerPapel,
   criarPessoa, definirSenha, desativar, apontarLogin, senhaDoSistema, atualizarIdPelaFicha,
+  limparVinculoGoogle,
 } from "../services/acesso.js";
 import {
   estadoDoPapel, temPendencia, temSenhaProvisoria, temIdDiferenteDaFicha, contarAcessos, situacaoEntrada,
@@ -820,6 +821,18 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
   const nome = c.nome || c.usuario;
   const ehFuncao = c.tipo === "funcao";
   const [atualizandoId, setAtualizandoId] = useState(false);
+  const [limpandoGoogle, setLimpandoGoogle] = useState(false);
+
+  const limparGoogle = async () => {
+    if (!confirm(`Remover o vínculo do Google de ${nome}?\n\nEla deixa de entrar com essa conta Google. A senha continua valendo.`)) return;
+    setLimpandoGoogle(true);
+    try {
+      await limparVinculoGoogle(c.usuario);
+      aoAvisar({ tom: "ok", texto: `Vínculo do Google de ${nome} removido. A senha continua valendo.` });
+      await aoMudar();
+    } catch (err) { aoAvisar({ tom: "erro", texto: err.message }); }
+    finally { setLimpandoGoogle(false); }
+  };
 
   /* "ATUALIZAR PELA FICHA" (auditoria de 12/10/2026, P1): a conta volta a ter
      o ID que a ficha do RH ligada a ela da hoje. Quem confere e grava e o
@@ -1033,6 +1046,16 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
             {" · "}{c.colaborador ? `Ficha no RH: ${c.colaborador}` : "sem ficha no RH"}
             {ehFuncao ? " · Porta compartilhada" : ""}
           </p>
+          <p className="text-sm text-slate-600">
+            {c.email_google
+              ? <>Google vinculado: <span className="font-mono">{c.email_google}</span></>
+              : "Google não vinculado. A pessoa vincula em Minha conta, depois de entrar com a senha."}
+          </p>
+          {c.email_google && (
+            <button type="button" className="btn-outline" disabled={limpandoGoogle} onClick={limparGoogle}>
+              Remover vínculo do Google
+            </button>
+          )}
           {/* O ID NAO APARECE, so a diferenca: quem conserta e o servidor. */}
           {idDiferente && (
             <Aviso tom="aviso" acao={c.idFicha.podeAtualizar ? (
@@ -1847,7 +1870,7 @@ export default function AcessoUnico({
     if (!dados) return [];
     const q = busca.trim().toLowerCase();
     return dados.contas.filter((c) => {
-      if (q && !`${c.usuario} ${c.nome} ${c.colaborador} ${c.papeis.map((p) => p.login).join(" ")}`
+      if (q && !`${c.usuario} ${c.nome} ${c.colaborador} ${c.email_google || ""} ${c.papeis.map((p) => p.login).join(" ")}`
         .toLowerCase().includes(q)) return false;
       /* "Com pendencia" tem de trazer TAMBEM a conta que existe e nao abre
          nada: a celula vermelha manda para este recorte, e uma pessoa acusada

@@ -56,22 +56,11 @@ export function meusSistemas() {
 export const enderecoDe = (sis) => ENDERECO[sis] || "";
 
 /**
- * A entrada unica. Devolve o pedaco do painel (para entrar()) ou null quando
- * esta pessoa ainda nao existe na tabela nova -- e ai quem responde e o login
- * antigo, que continua de pe. As DUAS portas ficam abertas de proposito: virar
- * tudo de uma vez deixaria alguem do lado de fora sem ter a quem recorrer.
+ * Guarda os crachás da resposta da entrada única. Null se não houver Painel.
+ * A entrada por senha e a do Google usam a mesma função: o que se planta não
+ * muda conforme a porta.
  */
-export async function entradaUnica(usuario, senha) {
-  const resp = await fetch(`${API}/acesso-entrar`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "entrar", usuario, senha }),
-  });
-  // 401 aqui NAO e "senha errada" com certeza: pode ser conta que ainda nao foi
-  // consolidada. Por isso devolve null e deixa o login antigo tentar -- quem
-  // decide que a senha esta errada e a ultima porta, nao a primeira.
-  if (!resp.ok) return null;
-  const corpo = await resp.json().catch(() => null);
+export function aplicarEntrada(corpo) {
   if (!corpo?.ok) return null;
 
   /* PLANTAR SO DEPOIS DE SABER QUE ELA ENTRA NO PAINEL.
@@ -110,6 +99,47 @@ export async function entradaUnica(usuario, senha) {
   } catch {}
 
   return corpo.crachas?.painel || null;
+}
+
+export async function entradaUnica(usuario, senha) {
+  const resp = await fetch(`${API}/acesso-entrar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "entrar", usuario, senha }),
+  });
+  // 401 aqui NAO e "senha errada" com certeza: pode ser conta que ainda nao foi
+  // consolidada. Por isso devolve null e deixa o login antigo tentar -- quem
+  // decide que a senha esta errada e a ultima porta, nao a primeira.
+  if (!resp.ok) return null;
+  const corpo = await resp.json().catch(() => null);
+  return aplicarEntrada(corpo);
+}
+
+/** Entrada pelo Google. Não cai na porta da senha: sem token válido, a frase do servidor sobe. */
+export async function entradaGoogle(idToken) {
+  let resp;
+  try {
+    resp = await fetch(`${API}/acesso-entrar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "entrarGoogle", idToken }),
+    });
+  } catch (e) {
+    if (e instanceof TypeError) throw e;
+    throw e;
+  }
+  const corpo = await resp.json().catch(() => null);
+  if (!resp.ok || !corpo?.ok) {
+    const erro = new Error(corpo?.erro || "Não consegui entrar com o Google.");
+    erro.motivo = corpo?.motivo || "";
+    erro.status = resp.status;
+    throw erro;
+  }
+  const painel = aplicarEntrada(corpo);
+  if (!painel?.token) {
+    throw new Error("Sua conta Google está vinculada, mas o Painel ainda não está liberado. Fale com a direção.");
+  }
+  return painel;
 }
 
 /** Sair do painel tira TAMBEM os crachas plantados. */

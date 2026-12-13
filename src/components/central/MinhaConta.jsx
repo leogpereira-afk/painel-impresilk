@@ -11,10 +11,12 @@
 // (no Auth para conta migrada), com freio contra tentativa e reserva contra
 // troca dupla.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, KeyRound } from "lucide-react";
 import { chamarAuth, ehDirecao, entrar, senhaTrocada } from "../../lib/sessao.js";
+import { clientIdDoGoogle } from "../../lib/googleLogin.js";
+import BotaoGoogle from "../BotaoGoogle.jsx";
 import { entradaUnica, meusSistemas } from "../../lib/entradaUnica.js";
 import { prepararTroca, classificarErroTroca } from "../../lib/regra-senha.mjs";
 import { mancheteDaSenha, resultadoDaSenha } from "../../lib/senha-previsao.mjs";
@@ -109,6 +111,49 @@ export default function MinhaConta({ sessao }) {
   // A senha nova so fica na memoria da tela ate plantar os crachas (modo
   // obrigatorio). Nunca vai para localStorage, endereco ou log.
   const novaGuardada = useRef("");
+  const [emailGoogle, setEmailGoogle] = useState("");
+  const [clientIdGoogle, setClientIdGoogle] = useState("");
+  const [googleErro, setGoogleErro] = useState("");
+  const [googleAviso, setGoogleAviso] = useState("");
+  const [googleOcupado, setGoogleOcupado] = useState(false);
+
+  useEffect(() => {
+    if (PREVIA || obrigatoria) return undefined;
+    let vivo = true;
+    clientIdDoGoogle().then((id) => { if (vivo) setClientIdGoogle(id); });
+    chamarAuth("eu").then((r) => { if (vivo) setEmailGoogle(r?.emailGoogle || ""); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [obrigatoria]);
+
+  async function vincularGoogle(idToken) {
+    setGoogleOcupado(true);
+    setGoogleErro("");
+    setGoogleAviso("");
+    try {
+      const r = await chamarAuth("vincularGoogle", { idToken });
+      setEmailGoogle(r?.emailGoogle || "");
+      setGoogleAviso("Conta Google vinculada. Na próxima vez você pode entrar com o Google.");
+    } catch (e) {
+      setGoogleErro(e.message || "Não consegui vincular o Google.");
+    } finally {
+      setGoogleOcupado(false);
+    }
+  }
+
+  async function desvincularGoogle() {
+    setGoogleOcupado(true);
+    setGoogleErro("");
+    setGoogleAviso("");
+    try {
+      await chamarAuth("desvincularGoogle");
+      setEmailGoogle("");
+      setGoogleAviso("Conta Google desvinculada. Sua senha continua valendo.");
+    } catch (e) {
+      setGoogleErro(e.message || "Não consegui desvincular o Google.");
+    } finally {
+      setGoogleOcupado(false);
+    }
+  }
 
   const pedido = prepararTroca({ atual, nova, repetida });
   // No modo "Crie a sua senha" o campo de cima se chama "Senha provisoria":
@@ -291,6 +336,28 @@ export default function MinhaConta({ sessao }) {
           </Card>
         )}
       </div>
+      {(clientIdGoogle || emailGoogle) && (
+        <Card>
+          <SectionTitle titulo="Conta Google" sub="Vincule a sua conta para entrar com o Google neste painel. A senha continua valendo." />
+          {emailGoogle ? (
+            <div className="space-y-3">
+              <p className="text-sm text-slate-700">
+                Vinculada a <span className="font-mono">{emailGoogle}</span>.
+              </p>
+              <button type="button" className="btn-outline" onClick={desvincularGoogle} disabled={googleOcupado}>
+                Desvincular
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm font-medium text-slate-800">Vincular conta Google</p>
+              <BotaoGoogle clientId={clientIdGoogle} rotulo="Vincular conta Google" texto="continue_with" onCredential={vincularGoogle} disabled={googleOcupado} />
+            </div>
+          )}
+          {googleAviso && <Aviso tom="ok" className="mt-3">{googleAviso}</Aviso>}
+          {googleErro && <Aviso tom="erro" className="mt-3">{googleErro}</Aviso>}
+        </Card>
+      )}
     </div>
   );
 }

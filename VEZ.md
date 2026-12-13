@@ -1,3 +1,7 @@
+## Login com Google no Painel · 13/12/2026
+
+Trabalho em paralelo, pedido pelo dono, sem tomar a vez de Licitações nem a de Marketing. A tela de entrada do Painel passa a oferecer Google e senha. O vínculo é da própria pessoa, depois que ela entra com a senha. Sem merge e sem publicação.
+
 ## Marketing · conexões das seis fontes · codex · 13/12/2026
 
 Trabalho em paralelo autorizado pelo dono, preservando a vez de Licitações. Escopo limitado à interface, aos retornos de autorização e à verificação das leituras em Marketing. Sem mudança de servidor, de dados de produção ou de permissões.

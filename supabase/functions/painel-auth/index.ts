@@ -23,6 +23,10 @@ import {
 import { trocarSenhaConsistente, FalhaTroca, recusaCerta } from "../_shared/troca-senha.ts";
 import { problemaDaSenha, falhaDeCredencial, motivoSeguro } from "../_shared/senha-regra.ts";
 import { lerLojas, linhasDoLog, FalhaLeitura, type ItemSistema, type Lojas } from "../_shared/senha-lojas.ts";
+import {
+  clientIdGoogle, verificarIdTokenGoogle, chavesParaConferir, fraseDoTokenGoogle,
+  contaPorLogin, gravarVinculo, limparVinculo,
+} from "../_shared/google-login.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -307,7 +311,63 @@ Deno.serve(async (req: Request) => {
           usuario: s.sub, nome: s.nome || s.sub,
           permissoes: s.perms || [], master: s.master === true, vendedorId: s.vend || "",
           trocarSenha,
+          emailGoogle: typeof marca?.email_google === "string" ? marca.email_google : "",
         });
+      }
+
+      /* Vincular a própria conta Google. Só com crachá vivo: o alvo é o dono
+         do crachá, nunca um `usuario` do corpo. O ID token é conferido aqui
+         (assinatura, aud, iss, exp, e-mail verificado). Uma conta Google por
+         pessoa; se já é de outra, recusa. */
+      case "vincularGoogle": {
+        const s = await sessaoDoPedido(req, JWT_SECRET);
+        if (!s?.sub || (await crachaRevogado(sb, "painel", s, true))) {
+          return json({ erro: "Sua sessão expirou. Entre de novo para vincular o Google.", semSessao: true }, 401);
+        }
+        const direcao = s.master === true;
+        const clientId = clientIdGoogle(Deno.env.get("GOOGLE_LOGIN_CLIENT_ID"));
+        if (!clientId) return json({ erro: "O login com Google ainda não está configurado.", motivo: "sem_config" }, 503);
+        const conta = await contaPorLogin(sb, s.sub);
+        if (!conta || conta.ativo === false) {
+          return json({ erro: "Não encontrei a sua conta para vincular. Fale com a direção.", motivo: "sem_conta" }, 404);
+        }
+        const chave = normalizarUsuario(s.sub);
+        const { data: travou, error: erroFreio } = await sb.rpc("porta_travada", { p_sistema: "google-vinculo", p_usuario: chave });
+        if (erroFreio) return json({ erro: "Não consegui vincular agora. Tente de novo.", motivo: "freio" }, 503);
+        if (travou === true) return json({ erro: "Muitas tentativas seguidas. Espere 15 minutos.", motivo: "travada" }, 429);
+        let chaves;
+        try {
+          chaves = await chavesParaConferir(String(body.idToken ?? ""));
+        } catch {
+          return json({ erro: fraseDoTokenGoogle("assinatura"), motivo: "certs" }, 503);
+        }
+        const token = await verificarIdTokenGoogle(body.idToken, { clientId, chaves });
+        if (!token.ok) return json({ erro: fraseDoTokenGoogle(token.motivo), motivo: token.motivo }, 401);
+        const gravado = await gravarVinculo(sb, conta.id, token.sub, token.email);
+        if (!gravado.ok) {
+          return json({ erro: "Esta conta Google já está vinculada a outra pessoa.", motivo: "duplicada" }, 409);
+        }
+        await sb.rpc("porta_registrar", {
+          p_sistema: "painel", p_usuario: normalizarUsuario(conta.usuario), p_acao: "google-vinculou",
+          p_por: `painel:${chave}`, p_detalhe: direcao ? "direção" : "própria",
+        }).then(() => {}, () => {});
+        return json({ ok: true, emailGoogle: token.email });
+      }
+
+      case "desvincularGoogle": {
+        const s = await sessaoDoPedido(req, JWT_SECRET);
+        if (!s?.sub || (await crachaRevogado(sb, "painel", s, true))) {
+          return json({ erro: "Sua sessão expirou. Entre de novo para desvincular o Google.", semSessao: true }, 401);
+        }
+        const direcao = s.master === true;
+        const conta = await contaPorLogin(sb, s.sub);
+        if (!conta) return json({ erro: "Não encontrei a sua conta.", motivo: "sem_conta" }, 404);
+        await limparVinculo(sb, conta.id);
+        await sb.rpc("porta_registrar", {
+          p_sistema: "painel", p_usuario: normalizarUsuario(conta.usuario), p_acao: "google-desvinculou",
+          p_por: `painel:${normalizarUsuario(s.sub)}`, p_detalhe: direcao ? "direção" : "própria",
+        }).then(() => {}, () => {});
+        return json({ ok: true, emailGoogle: "" });
       }
 
       /* ================================================================
