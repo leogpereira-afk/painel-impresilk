@@ -30,6 +30,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { assinarJwt, hashSenha, conferirSenha, normalizarUsuario } from "../_shared/cripto.ts";
+import { idClienteGoogle, verificarIdTokenGoogle } from "../_shared/google-id-token.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -102,10 +103,10 @@ const FANTASMA = { hash: "0".repeat(64), salt: "00112233445566778899aabbccddeeff
    Escreve uma linha por sistema de cracha emitido (e assim o historico de cada
    sistema mostra quem entrou nele), com `por` marcando a via. Embrulhado em
    try: log e TESTEMUNHA, nao dono -- falha de log nao pode derrubar login. */
-async function registrar(sistema: string, usuario: string, acao: string, detalhe = "") {
+async function registrar(sistema: string, usuario: string, acao: string, detalhe = "", por = "entrada-unica") {
   try {
     await sb.from("equipe_acessos_log")
-      .insert({ sistema, usuario, acao, por: "entrada-unica", detalhe });
+      .insert({ sistema, usuario, acao, por, detalhe });
   } catch (e) {
     console.warn("[acesso-entrar] log falhou:", (e as Error)?.message);
   }
@@ -132,6 +133,234 @@ async function crachaEquipe(sistema: string, usuario: string, nome: string, pape
   return `${meio}.${b64url(sig)}`;
 }
 
+/* O CRACHÁ SAI DAQUI, para a senha e para o Google. Os campos do JWT não mudam:
+   a equipe confere `sis/sub/nome/papel` e o Painel confere `sub/nome/master/perms/vend`.
+   Acrescentar um campo novo quebraria quem compara o conjunto; tirar um campo
+   quebraria quem lê. `aceitar`, quando vem, só pode RECUSAR um sistema que a
+   casa já considera revogado — nunca inventar um sistema que a senha não daria. */
+async function concluirEntrada(
+  conta: any,
+  usuario: string,
+  sessao: { access_token?: string; refresh_token?: string; expires_at?: number } | null,
+  por = "entrada-unica",
+  aceitar: ((sistema: string, papel: string) => Promise<boolean>) | null = null,
+  recusarVazio = false,
+) {
+  const { data: papeis } = await sb.from("acesso_papel")
+    .select("*").eq("conta_id", conta.id).eq("ativo", true);
+
+  const crachas: Record<string, unknown> = {};
+  for (const p of papeis ?? []) {
+    if (aceitar && !(await aceitar(p.sistema, p.papel || ""))) continue;
+    if (p.sistema === "painel") {
+      /* DUAS COISAS QUE ESTAVAM ERRADAS AQUI, e as duas do mesmo jeito: esta
+         porta emitia o cracha do Painel a partir da tabela de INTENCAO
+         (acesso_papel), sem perguntar ao Painel.
+
+         1) `master: perms.includes("*")`. Marcar "Acesso total" para alguem
+            fazia dessa pessoa a DIRECAO na entrada unica -- e master abre a
+            tela de Acessos e a porta painel-acesso, ou seja, cadastrar e
+            tirar acesso nos oito sistemas. O dono decidiu (16/08/2026) que
+            administrar acesso e so dele; deduzir master de uma caixa de
+            permissao desfazia isso em um clique. `master` agora e o que
+            sempre foi na painel-auth: o nome da conta da direcao.
+
+         2) `perms` saia de acesso_papel. A Jessica tinha ali fluxo-caixa e
+            produtos, que painel_contas nao tem -- a mesma tabela dizendo o
+            que o sistema nao confirma. Agora a lista vem de painel_contas,
+            que e onde a painel-auth le. Duas portas, uma verdade.
+
+         Sem linha em painel_contas a pessoa NAO tem conta no Painel: nao se
+         emite cracha nenhum. Antes ela recebia um cracha de permissao vazia,
+         entrava e nao via tela alguma. */
+      const ehMaster = usuario === MASTER_PAINEL;
+      const { data: doPainel } = await sb.from("painel_contas")
+        .select("nome, permissoes, vendedor_id").eq("usuario", usuario).maybeSingle();
+      if (!doPainel && !ehMaster) continue;
+      const perms: string[] = ehMaster
+        ? ["*"]
+        : (Array.isArray(doPainel?.permissoes) ? doPainel!.permissoes : []);
+      const vend = doPainel?.vendedor_id || p.vendedor_id || "";
+      const nome = conta.nome || doPainel?.nome || usuario;
+      crachas.painel = {
+        token: await assinarJwt(
+          { sub: usuario, nome, master: ehMaster, perms, vend },
+          PAINEL_SECRET, HORAS_PAINEL * 3600),
+        usuario, nome, permissoes: perms, master: ehMaster, vendedorId: vend,
+      };
+    } else if (p.sistema !== "rh") {
+      // RH fica de fora: la o cracha JA e o do Supabase Auth, que vai inteiro
+      // na resposta da senha. Emitir um cracha nosso para ele seria inventar um
+      // terceiro mecanismo justamente onde ja existe o certo. No Google a
+      // sessao do Auth nao nasce (nao ha senha para o GoTrue), e o RH continua
+      // de fora do cracha nosso do mesmo jeito.
+      crachas[p.sistema] = {
+        token: await crachaEquipe(p.sistema, usuario, conta.nome || usuario, p.papel || ""),
+        papel: p.papel || "",
+      };
+    }
+  }
+
+  const temRh = (papeis ?? []).some((p: any) => p.sistema === "rh")
+    && (!aceitar || await aceitar("rh", ""));
+  const sistemas = Object.keys(crachas).concat(temRh ? ["rh"] : []);
+
+  if (recusarVazio && !Object.keys(crachas).length && !temRh) {
+    await registrar("*", usuario, "login-falhou", "sem acesso", por);
+    return json({
+      erro: "Esta conta está sem acesso no momento. Fale com a direção.",
+      motivo: "sem-acesso",
+    }, 403);
+  }
+
+  for (const s of Object.keys(crachas)) await registrar(s, usuario, "entrou", "", por);
+  if (temRh) await registrar("rh", usuario, "entrou", "", por);
+
+  return json({
+    ok: true,
+    usuario, nome: conta.nome || usuario, tipo: conta.tipo,
+    /* A SENHA PROVISORIA PASSA A OBRIGAR POR AQUI. Esta e a porta que a
+       equipe usa, e ela nunca dizia se a senha era temporaria: quem recebia
+       uma senha da direcao e entrava pelo Painel nunca era obrigado a
+       trocar, em sistema nenhum. A marca mora na pessoa (acesso_conta,
+       posta pelo gatilho da guarda de senha). Os crachas continuam saindo
+       como antes: e a TELA que, vendo isto, so abre "Minha conta" e so
+       planta os crachas dos outros sistemas depois da troca.
+       No Google a marca viaja igual: a senha provisoria nao fica valendo nos
+       outros sistemas so porque a pessoa entrou com a conta Google. */
+    trocarSenha: conta.trocar_senha === true,
+    // A sessao do Supabase Auth: e ela que o RH usa. So a senha a produz.
+    // O Google devolve null aqui de proposito.
+    sessao: sessao
+      ? { access_token: sessao.access_token, refresh_token: sessao.refresh_token, expires_at: sessao.expires_at }
+      : null,
+    crachas,
+    sistemas,
+  });
+}
+
+const FREIO = "Muitas tentativas seguidas. Espere 15 minutos ou peca uma senha nova a direcao.";
+
+function clientIdEntrada() {
+  return idClienteGoogle(Deno.env.get("ENTRADA_GOOGLE_CLIENT_ID"));
+}
+
+const ERRO_TOKEN: Record<string, string> = {
+  aud: "O login do Google não confere com este sistema.",
+  exp: "O login do Google expirou. Tente de novo.",
+  email: "A conta Google não tem o e-mail confirmado.",
+  iss: "Não consegui confirmar o login do Google. Tente de novo.",
+  assinatura: "Não consegui confirmar o login do Google. Tente de novo.",
+  formato: "Não consegui confirmar o login do Google. Tente de novo.",
+  chaves: "Não consegui confirmar o login do Google agora. Tente de novo ou use a senha.",
+};
+
+/* CONTRATO PARA OS OUTROS SISTEMAS (a Central inclusive).
+   POST { action: "google-config" }
+     -> { ok: true, clientId: "<id>.apps.googleusercontent.com" | "" }
+   POST { action: "entrar-google", credential: "<ID token do GIS>" }
+     -> o MESMO corpo do action "entrar" (ok, usuario, nome, crachas, sistemas,
+        trocarSenha). `crachas.central.token` continua o JWT com sis=central.
+        `sessao` vem null: o Google não abre sessão de senha no Supabase Auth
+        (é ela que o RH usa). E-mail desconhecido não cria conta. */
+function ehConfigGoogle(corpo: any) {
+  return corpo?.action === "google-config";
+}
+function ehEntradaGoogle(corpo: any) {
+  return corpo?.action === "entrar-google";
+}
+
+async function sistemaLiberado(sistema: string, usuario: string, papel: string) {
+  try {
+    const { data, error } = await sb.rpc("acesso_revogado", {
+      p_sistema: sistema, p_sub: usuario, p_papel: papel,
+    });
+    if (error) return true;
+    return data !== true;
+  } catch {
+    return true;
+  }
+}
+
+async function entrarComGoogle(corpo: any) {
+  const clientId = clientIdEntrada();
+  if (!clientId) {
+    return json({
+      erro: "A entrada com Google ainda não está configurada.",
+      motivo: "config",
+    }, 503);
+  }
+  const credential = corpo?.credential;
+  if (typeof credential !== "string" || !credential.trim()) {
+    return json({ erro: "Faltou o login do Google.", motivo: "formato" }, 400);
+  }
+
+  const veredito = await verificarIdTokenGoogle(credential, { clientId });
+  if (!veredito.ok) {
+    const status = veredito.motivo === "chaves" ? 503 : 401;
+    await registrar("*", "google", "login-falhou", veredito.motivo, "entrada-google");
+    return json({ erro: ERRO_TOKEN[veredito.motivo] || ERRO_TOKEN.assinatura, motivo: veredito.motivo }, status);
+  }
+
+  const email = veredito.email;
+  const { data: achadas, error: erroBusca } = await sb.from("acesso_conta")
+    .select("*").eq("email_google", email);
+  if (erroBusca) {
+    const msg = String(erroBusca.message || "");
+    if (/email_google/.test(msg)) {
+      return json({
+        erro: "A entrada com Google ainda não está pronta no banco.",
+        motivo: "config",
+      }, 503);
+    }
+    console.error("[acesso-entrar] google:", msg);
+    return json({ erro: "Falha interna na entrada." }, 500);
+  }
+  const contas = Array.isArray(achadas) ? achadas : [];
+  if (contas.length !== 1) {
+    const { data: travadoEmail } = await sb.rpc("porta_travada", { p_sistema: "*", p_usuario: email });
+    if (travadoEmail === true) {
+      await registrar("*", email, "login-barrado", "porta travada por tentativas", "entrada-google");
+      return json({ erro: FREIO }, 429);
+    }
+    await registrar("*", email, "login-falhou", contas.length ? "email em mais de uma conta" : "email nao cadastrado", "entrada-google");
+    if (contas.length > 1) {
+      return json({
+        erro: "Este e-mail do Google está em mais de uma conta. Fale com a direção.",
+        motivo: "ambiguo",
+      }, 409);
+    }
+    return json({
+      erro: "Este e-mail do Google não está cadastrado. Peça à direção para vincular.",
+      motivo: "desconhecido",
+    }, 403);
+  }
+
+  const conta = contas[0];
+  const usuario = normalizarUsuario(conta.usuario);
+  const { data: travado } = await sb.rpc("porta_travada", { p_sistema: "*", p_usuario: usuario });
+  if (travado === true) {
+    await registrar("*", usuario, "login-barrado", "porta travada por tentativas", "entrada-google");
+    return json({ erro: FREIO }, 429);
+  }
+  if (conta.ativo === false) {
+    await registrar("*", usuario, "login-falhou", "conta desativada", "entrada-google");
+    return json({
+      erro: "Esta conta está desativada. Fale com a direção.",
+      motivo: "desativada",
+    }, 403);
+  }
+
+  return concluirEntrada(
+    conta,
+    usuario,
+    null,
+    "entrada-google",
+    (sistema, papel) => sistemaLiberado(sistema, usuario, papel),
+    true,
+  );
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ erro: "use POST" }, 405);
@@ -144,6 +373,17 @@ Deno.serve(async (req: Request) => {
     corpo = await req.json();
   } catch {
     return json({ erro: "json invalido" }, 400);
+  }
+  // google-config e entrar-google sao a mesma porta. A senha continua no
+  // action "entrar", intacta: um credential no corpo nao substitui a senha.
+  if (ehConfigGoogle(corpo)) return json({ ok: true, clientId: clientIdEntrada() });
+  if (ehEntradaGoogle(corpo)) {
+    try {
+      return await entrarComGoogle(corpo);
+    } catch (e) {
+      console.error("[acesso-entrar] google:", e);
+      return json({ erro: "Falha interna na entrada." }, 500);
+    }
   }
   if (corpo.action !== "entrar") return json({ erro: "acao desconhecida" }, 400);
 
@@ -381,81 +621,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // 3) Os crachas de cada sistema a que ela tem direito.
-    const { data: papeis } = await sb.from("acesso_papel")
-      .select("*").eq("conta_id", conta.id).eq("ativo", true);
-
-    const crachas: Record<string, unknown> = {};
-    for (const p of papeis ?? []) {
-      if (p.sistema === "painel") {
-        /* DUAS COISAS QUE ESTAVAM ERRADAS AQUI, e as duas do mesmo jeito: esta
-           porta emitia o cracha do Painel a partir da tabela de INTENCAO
-           (acesso_papel), sem perguntar ao Painel.
-
-           1) `master: perms.includes("*")`. Marcar "Acesso total" para alguem
-              fazia dessa pessoa a DIRECAO na entrada unica -- e master abre a
-              tela de Acessos e a porta painel-acesso, ou seja, cadastrar e
-              tirar acesso nos oito sistemas. O dono decidiu (16/08/2026) que
-              administrar acesso e so dele; deduzir master de uma caixa de
-              permissao desfazia isso em um clique. `master` agora e o que
-              sempre foi na painel-auth: o nome da conta da direcao.
-
-           2) `perms` saia de acesso_papel. A Jessica tinha ali fluxo-caixa e
-              produtos, que painel_contas nao tem -- a mesma tabela dizendo o
-              que o sistema nao confirma. Agora a lista vem de painel_contas,
-              que e onde a painel-auth le. Duas portas, uma verdade.
-
-           Sem linha em painel_contas a pessoa NAO tem conta no Painel: nao se
-           emite cracha nenhum. Antes ela recebia um cracha de permissao vazia,
-           entrava e nao via tela alguma. */
-        const ehMaster = usuario === MASTER_PAINEL;
-        const { data: doPainel } = await sb.from("painel_contas")
-          .select("nome, permissoes, vendedor_id").eq("usuario", usuario).maybeSingle();
-        if (!doPainel && !ehMaster) continue;
-        const perms: string[] = ehMaster
-          ? ["*"]
-          : (Array.isArray(doPainel?.permissoes) ? doPainel!.permissoes : []);
-        const vend = doPainel?.vendedor_id || p.vendedor_id || "";
-        const nome = conta.nome || doPainel?.nome || usuario;
-        crachas.painel = {
-          token: await assinarJwt(
-            { sub: usuario, nome, master: ehMaster, perms, vend },
-            PAINEL_SECRET, HORAS_PAINEL * 3600),
-          usuario, nome, permissoes: perms, master: ehMaster, vendedorId: vend,
-        };
-      } else if (p.sistema !== "rh") {
-        // RH fica de fora: la o cracha JA e o do Supabase Auth, que vai inteiro
-        // na resposta. Emitir um cracha nosso para ele seria inventar um
-        // terceiro mecanismo justamente onde ja existe o certo.
-        crachas[p.sistema] = {
-          token: await crachaEquipe(p.sistema, usuario, conta.nome || usuario, p.papel || ""),
-          papel: p.papel || "",
-        };
-      }
-    }
-
-    // Uma linha por sistema, para o historico DAQUELE sistema mostrar quem
-    // entrou nele -- mesmo formato que a equipe-auth grava no login direto.
-    for (const s of Object.keys(crachas)) await registrar(s, usuario, "entrou");
-    if ((papeis ?? []).some((p: any) => p.sistema === "rh")) await registrar("rh", usuario, "entrou");
-
-    return json({
-      ok: true,
-      usuario, nome: conta.nome || usuario, tipo: conta.tipo,
-      /* A SENHA PROVISORIA PASSA A OBRIGAR POR AQUI. Esta e a porta que a
-         equipe usa, e ela nunca dizia se a senha era temporaria: quem recebia
-         uma senha da direcao e entrava pelo Painel nunca era obrigado a
-         trocar, em sistema nenhum. A marca mora na pessoa (acesso_conta,
-         posta pelo gatilho da guarda de senha). Os crachas continuam saindo
-         como antes: e a TELA que, vendo isto, so abre "Minha conta" e so
-         planta os crachas dos outros sistemas depois da troca. */
-      trocarSenha: conta.trocar_senha === true,
-      // A sessao do Supabase Auth: e ela que o RH usa, e e ela que um dia vai
-      // substituir os crachas dos outros seis.
-      sessao: { access_token: sessao.access_token, refresh_token: sessao.refresh_token, expires_at: sessao.expires_at },
-      crachas,
-      sistemas: Object.keys(crachas).concat((papeis ?? []).some((p: any) => p.sistema === "rh") ? ["rh"] : []),
-    });
+    // 3) Os crachas. A emissao mora em concluirEntrada, a mesma do Google,
+    // para as duas portas nao divergirem no formato do JWT.
+    return await concluirEntrada(conta, usuario, sessao);
   } catch (e) {
     console.error("[acesso-entrar] erro:", e);
     return json({ erro: "Falha interna na entrada." }, 500);

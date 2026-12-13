@@ -10,7 +10,7 @@
 // painel-*).
 
 import { API } from "./api.js";
-import { entradaUnica, limparCrachas } from "./entradaUnica.js";
+import { entradaUnica, entradaGoogle, limparCrachas } from "./entradaUnica.js";
 
 const K_TOKEN = "painel_auth_token";
 const K_SESSAO = "painel_auth_sessao";
@@ -280,6 +280,21 @@ export async function login(usuario, senha) {
   if (!resp.ok) throw new Error(corpo?.erro || "Nao consegui entrar. Tente de novo.");
   entrar(corpo);
   return corpo;
+}
+
+// O Google não tenta a porta antiga. E-mail sem cadastro é recusa clara,
+// e uma falha aqui não pode virar "tenta a senha no painel-auth".
+export async function loginGoogle(credential) {
+  let doPainel;
+  try {
+    doPainel = await entradaGoogle(credential);
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error(SEM_REDE);
+    throw e;
+  }
+  if (!doPainel?.token) throw new Error("Não consegui entrar com o Google.");
+  entrar(doPainel);
+  return doPainel;
 }
 
 export async function chamarAuth(action, dados = {}) {

@@ -55,41 +55,49 @@ export function meusSistemas() {
 
 export const enderecoDe = (sis) => ENDERECO[sis] || "";
 
-/**
- * A entrada unica. Devolve o pedaco do painel (para entrar()) ou null quando
- * esta pessoa ainda nao existe na tabela nova -- e ai quem responde e o login
- * antigo, que continua de pe. As DUAS portas ficam abertas de proposito: virar
- * tudo de uma vez deixaria alguem do lado de fora sem ter a quem recorrer.
- */
-export async function entradaUnica(usuario, senha) {
-  const resp = await fetch(`${API}/acesso-entrar`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "entrar", usuario, senha }),
-  });
-  // 401 aqui NAO e "senha errada" com certeza: pode ser conta que ainda nao foi
-  // consolidada. Por isso devolve null e deixa o login antigo tentar -- quem
-  // decide que a senha esta errada e a ultima porta, nao a primeira.
-  if (!resp.ok) return null;
+/* O client ID do botão Google é público, mas só vale se tiver a cara de um
+   client ID Web. Qualquer outra coisa (vazio, URL, texto) esconde o botão. */
+const CLIENTE_GOOGLE = /^[0-9]{5,30}-[A-Za-z0-9_-]{8,80}\.apps\.googleusercontent\.com$/;
+export function clientIdGoogle(valor) {
+  const id = String(valor ?? "").trim();
+  return CLIENTE_GOOGLE.test(id) ? id : "";
+}
+
+/** O que o servidor publica para o botão. Sem ID, o botão não aparece. */
+export async function configuracaoGoogle() {
+  let resp;
+  try {
+    resp = await fetch(`${API}/acesso-entrar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "google-config" }),
+    });
+  } catch {
+    return "";
+  }
+  if (!resp.ok) return "";
   const corpo = await resp.json().catch(() => null);
-  if (!corpo?.ok) return null;
+  return clientIdGoogle(corpo?.clientId);
+}
 
-  /* PLANTAR SO DEPOIS DE SABER QUE ELA ENTRA NO PAINEL.
-     Antes os crachas dos outros cinco eram gravados aqui e a funcao so
-     devolvia `null` na linha seguinte quando faltava o painel -- o login
-     falhava, a tela dizia "senha incorreta", e a pessoa saia dali com acesso
-     plantado aos outros sistemas no computador. */
-  if (!corpo.crachas?.painel) return null;
+/* PLANTAR SO DEPOIS DE SABER QUE ELA ENTRA NO PAINEL.
+   Antes os crachas dos outros cinco eram gravados aqui e a funcao so
+   devolvia `null` na linha seguinte quando faltava o painel -- o login
+   falhava, a tela dizia "senha incorreta", e a pessoa saia dali com acesso
+   plantado aos outros sistemas no computador.
 
-  /* SENHA PROVISORIA: ENTRA NO PAINEL, E SO NELE, ATE TROCAR.
-     Quem digitou a senha que a direcao definiu recebe `trocarSenha: true` (a
-     marca mora na pessoa, em acesso_conta). Plantar os crachas dos outros
-     sistemas agora deixaria a senha provisoria abrir o PCP, o Brief e o resto
-     sem a pessoa nunca escolher a dela, e a janela da direcao promete o
-     contrario. Os crachas velhos deste aparelho saem tambem (senao o de ontem
-     abriria o PCP). A LISTA dos sistemas fica: sao so nomes, e e dela que
-     Minha conta tira o "Vai valer em". Depois da troca, Minha conta chama esta
-     funcao de novo com a senha nova, e ai os crachas sao plantados. */
+   SENHA PROVISORIA: ENTRA NO PAINEL, E SO NELE, ATE TROCAR.
+   Quem digitou a senha que a direcao definiu recebe `trocarSenha: true` (a
+   marca mora na pessoa, em acesso_conta). Plantar os crachas dos outros
+   sistemas agora deixaria a senha provisoria abrir o PCP, o Brief e o resto
+   sem a pessoa nunca escolher a dela, e a janela da direcao promete o
+   contrario. Os crachas velhos deste aparelho saem tambem (senao o de ontem
+   abriria o PCP). A LISTA dos sistemas fica: sao so nomes, e e dela que
+   Minha conta tira o "Vai valer em". Depois da troca, Minha conta chama esta
+   funcao de novo com a senha nova, e ai os crachas sao plantados.
+   O Google usa a mesma regra: a marca viaja, os outros crachas esperam. */
+function guardarEntrada(corpo) {
+  if (!corpo?.crachas?.painel) return null;
   if (corpo.trocarSenha === true) {
     limparCrachas();
     try {
@@ -110,6 +118,55 @@ export async function entradaUnica(usuario, senha) {
   } catch {}
 
   return corpo.crachas?.painel || null;
+}
+
+/**
+ * A entrada unica. Devolve o pedaco do painel (para entrar()) ou null quando
+ * esta pessoa ainda nao existe na tabela nova -- e ai quem responde e o login
+ * antigo, que continua de pe. As DUAS portas ficam abertas de proposito: virar
+ * tudo de uma vez deixaria alguem do lado de fora sem ter a quem recorrer.
+ */
+export async function entradaUnica(usuario, senha) {
+  const resp = await fetch(`${API}/acesso-entrar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "entrar", usuario, senha }),
+  });
+  // 401 aqui NAO e "senha errada" com certeza: pode ser conta que ainda nao foi
+  // consolidada. Por isso devolve null e deixa o login antigo tentar -- quem
+  // decide que a senha esta errada e a ultima porta, nao a primeira.
+  if (!resp.ok) return null;
+  const corpo = await resp.json().catch(() => null);
+  if (!corpo?.ok) return null;
+  return guardarEntrada(corpo);
+}
+
+/**
+ * A mesma entrada, com o ID token do Google no lugar da senha.
+ * Não cai na porta antiga: e-mail desconhecido é recusa, não senha errada.
+ * O corpo que o servidor devolve é o mesmo do action "entrar".
+ */
+export async function entradaGoogle(credential) {
+  let resp;
+  try {
+    resp = await fetch(`${API}/acesso-entrar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "entrar-google", credential }),
+    });
+  } catch (e) {
+    if (e instanceof TypeError) throw e;
+    throw new Error("Não consegui entrar com o Google.");
+  }
+  const corpo = await resp.json().catch(() => null);
+  if (!resp.ok || !corpo?.ok) {
+    throw new Error(corpo?.erro || "Não consegui entrar com o Google.");
+  }
+  const painel = guardarEntrada(corpo);
+  if (!painel?.token) {
+    throw new Error("Esta conta Google não tem acesso ao Painel. Fale com a direção.");
+  }
+  return painel;
 }
 
 /** Sair do painel tira TAMBEM os crachas plantados. */

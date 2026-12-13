@@ -101,7 +101,7 @@ function lerFalha(e) {
   return { texto: e.motivo || "não conseguiu entrar", acao: "" };
 }
 
-const VAZIA = { usuario: "", nome: "", tipo: "pessoa", colaborador: "", freelancerId: "" };
+const VAZIA = { usuario: "", nome: "", tipo: "pessoa", colaborador: "", freelancerId: "", emailGoogle: "" };
 
 /* CADASTRAR PESSOA. Mora numa janela desde 26/09/2026: aberto no meio da lista,
    o formulario tinha 4.474px e empurrava as pessoas para baixo. */
@@ -150,6 +150,13 @@ function NovaPessoa({ sistemas, vendedores, contratos, aoCriar, aoCancelar }) {
           <label className="label" htmlFor="np-n">Nome</label>
           <input id="np-n" className="input" value={f.nome}
             onChange={(e) => setF((x) => ({ ...x, nome: e.target.value }))} />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="np-g">E-mail do Google (opcional)</label>
+          <input id="np-g" className="input" type="email" inputMode="email"
+            autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            value={f.emailGoogle || ""} placeholder="o e-mail da conta Google dela"
+            onChange={(e) => setF((x) => ({ ...x, emailGoogle: e.target.value }))} />
         </div>
         <div>
           <label className="label" htmlFor="np-t">O que é esta conta</label>
@@ -843,7 +850,8 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
     // `ativo` viaja junto: sem ele o servidor recebe undefined, assume true e
     // salvar o NOME de alguem desativado devolvia o acesso dela, calado.
     setF({ usuario: c.usuario, nome: c.nome || "", tipo: c.tipo,
-           colaborador: c.colaborador || "", ativo: c.ativo !== false });
+           colaborador: c.colaborador || "", ativo: c.ativo !== false,
+           emailGoogle: c.email_google || "" });
   };
 
   const gravar = async (e) => {
@@ -1031,6 +1039,9 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
           <p className="text-sm text-slate-600">
             Usuário <span className="font-mono">{c.usuario}</span>
             {" · "}{c.colaborador ? `Ficha no RH: ${c.colaborador}` : "sem ficha no RH"}
+            {c.email_google
+              ? <> · Google: <span className="font-mono">{c.email_google}</span></>
+              : " · Google não vinculado"}
             {ehFuncao ? " · Porta compartilhada" : ""}
           </p>
           {/* O ID NAO APARECE, so a diferenca: quem conserta e o servidor. */}
@@ -1078,7 +1089,7 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
             )}
             {!f && (
               <button type="button" className="btn-ghost" onClick={editar}>
-                <Pencil size={16} aria-hidden="true" /> Editar nome e ficha do RH
+                <Pencil size={16} aria-hidden="true" /> Editar dados da conta
               </button>
             )}
           </div>
@@ -1104,6 +1115,16 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
                   <input id={`c-${c.usuario}`} className="input" list="rh-colaboradores"
                     value={f.colaborador} placeholder="escolha na lista do cadastro"
                     onChange={(e) => setF((x) => ({ ...x, colaborador: e.target.value }))} />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="label" htmlFor={`g-${c.usuario}`}>E-mail do Google (opcional)</label>
+                  <input id={`g-${c.usuario}`} className="input" type="email" inputMode="email"
+                    autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                    value={f.emailGoogle || ""} placeholder="o e-mail da conta Google dela"
+                    onChange={(e) => setF((x) => ({ ...x, emailGoogle: e.target.value }))} />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Só quem já tem conta entra por aqui. O endereço tem de ser o mesmo que o Google mostra nessa pessoa. Vazio tira o vínculo; a senha continua valendo.
+                  </p>
                 </div>
               </div>
               <div className="flex gap-2">
