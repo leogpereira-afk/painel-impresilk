@@ -198,6 +198,7 @@ async function respostaDeEntrada(conta: any, usuario: string, sessaoAuth: any, p
 }
 
 const NAO_VINCULADA = "Conta Google não vinculada — entre com sua senha e vincule.";
+const PENDENTE = "Seu vínculo com o Google está aguardando aprovação da direção — entre com sua senha.";
 const MUITAS = "Muitas tentativas seguidas. Espere 15 minutos ou peca uma senha nova a direcao.";
 
 function acaoDeGoogle(action: unknown): "configGoogle" | "entrarGoogle" | "" {
@@ -253,6 +254,10 @@ async function responderGoogle(action: "configGoogle" | "entrarGoogle", corpo: a
   if (await crachaRevogado(sb, "painel", { sub: login })) {
     await registrar("*", login, "login-falhou", "acesso revogado", "entrada-google");
     return json({ erro: "Este acesso foi encerrado. Fale com a direção.", motivo: "revogada" }, 401);
+  }
+  if (!conta.google_aprovado_em) {
+    await registrar("*", login, "login-falhou", "vinculo google pendente", "entrada-google");
+    return json({ erro: PENDENTE, motivo: "pendente" }, 401);
   }
   if (achada.por === "sub") await sincronizarEmailGoogle(sb, conta, token.email);
   const saida = await respostaDeEntrada(conta, login, null, "entrada-google");

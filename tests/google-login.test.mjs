@@ -46,6 +46,9 @@ function claims(extra = {}) {
 const KAREN = {
   id: "c-karen", usuario: "karen", nome: "Karen", tipo: "pessoa", ativo: true, trocar_senha: false,
   google_sub: "sub-karen", email_google: "karen@exemplo.com",
+  google_vinculado_em: "2026-12-13T11:00:00.000Z",
+  google_aprovado_em: "2026-12-13T12:00:00.000Z",
+  google_aprovado_por: "leonardo",
 };
 const LEO = {
   id: "c-leo", usuario: "leo", nome: "Léo", tipo: "pessoa", ativo: true, trocar_senha: false,
@@ -306,8 +309,81 @@ test("a mesma conta Google não vincula em duas pessoas, e trocar a própria sub
   const velha = await entrada.chamar("", { action: "entrarGoogle", idToken: idToken(claims()) });
   assert.equal(velha.body.motivo, "nao_vinculada");
   const nova = await entrada.chamar("", { action: "entrarGoogle", idToken: idToken(claims({ sub: "sub-novo", email: "nova@exemplo.com" })) });
-  assert.equal(nova.status, 200);
-  assert.equal(nova.body.usuario, "karen");
+  assert.equal(nova.status, 401);
+  assert.equal(nova.body.motivo, "pendente");
+  assert.match(nova.body.erro, /aguardando aprovação da direção/);
+});
+
+test("vínculo pendente não entra; a direção aprova, e quem não é direção não aprova", async () => {
+  const pendente = { ...KAREN, google_aprovado_em: null, google_aprovado_por: null };
+  const { f } = await porta([pendente]);
+  const bloqueio = await f.chamar("", { action: "entrarGoogle", idToken: idToken(claims()) });
+  assert.equal(bloqueio.status, 401);
+  assert.equal(bloqueio.body.motivo, "pendente");
+  assert.match(bloqueio.body.erro, /Seu vínculo com o Google está aguardando aprovação da direção — entre com sua senha/);
+
+  const banco = bancoFalso({ estado: estado([pendente]) });
+  const acesso = await carregar("painel-acesso", banco);
+  const negado = await acesso.chamar(sessao("karen", false), { action: "aprovarVinculoGoogle", usuario: "karen" });
+  assert.equal(negado.status, 403);
+  assert.equal(banco.tabelas.acesso_conta[0].google_aprovado_em, null);
+  assert.equal(banco.tabelas.acesso_conta[0].google_sub, "sub-karen");
+
+  const ok = await acesso.chamar(sessao("leonardo", true), { action: "aprovarVinculoGoogle", usuario: "karen" });
+  assert.equal(ok.status, 200);
+  assert.equal(banco.tabelas.acesso_conta[0].google_aprovado_por, "leonardo");
+  assert.ok(banco.tabelas.acesso_conta[0].google_aprovado_em);
+
+  const entrada = await carregar("acesso-entrar", banco, { GOOGLE_LOGIN_CLIENT_ID: CLIENT });
+  certs();
+  const entrou = await entrada.chamar("", { action: "entrarGoogle", idToken: idToken(claims()) });
+  assert.equal(entrou.status, 200);
+  assert.equal(entrou.body.usuario, "karen");
+
+  const recusa = await acesso.chamar(sessao("leonardo", true), { action: "recusarVinculoGoogle", usuario: "karen" });
+  assert.equal(recusa.status, 200);
+  const karen = banco.tabelas.acesso_conta[0];
+  assert.equal(karen.google_sub, null);
+  assert.equal(karen.email_google, null);
+  assert.equal(karen.google_aprovado_em, null);
+  assert.equal(karen.google_vinculado_em, null);
+  certs();
+  const depois = await entrada.chamar("", { action: "entrarGoogle", idToken: idToken(claims()) });
+  assert.equal(depois.body.motivo, "nao_vinculada");
+});
+
+test("a conta da direção vincula já aprovada; trocar o Google da equipe volta a pendente", async () => {
+  const { banco, f } = await auth([{
+    id: "c-leonardo", usuario: "leonardo", nome: "Leonardo", tipo: "pessoa", ativo: true, trocar_senha: false,
+    google_sub: null, email_google: null,
+  }, { ...KAREN }]);
+  const tokenLeo = idToken(claims({ sub: "sub-leonardo", email: "leo.direcao@exemplo.com" }));
+  const vinc = await f.chamar(sessao("leonardo", true), { action: "vincularGoogle", idToken: tokenLeo });
+  assert.equal(vinc.status, 200);
+  assert.equal(vinc.body.pendente, false);
+  const leo = banco.tabelas.acesso_conta.find((c) => c.usuario === "leonardo");
+  assert.equal(leo.google_sub, "sub-leonardo");
+  assert.ok(leo.google_aprovado_em);
+  assert.equal(leo.google_aprovado_por, "leonardo");
+
+  const entrada = await carregar("acesso-entrar", banco, { GOOGLE_LOGIN_CLIENT_ID: CLIENT });
+  certs();
+  const entrou = await entrada.chamar("", { action: "entrarGoogle", idToken: tokenLeo });
+  assert.equal(entrou.status, 200);
+  assert.equal(entrou.body.usuario, "leonardo");
+  assert.equal(payload(entrou.body.crachas.painel.token).master, true);
+
+  const karen = banco.tabelas.acesso_conta.find((c) => c.usuario === "karen");
+  assert.ok(karen.google_aprovado_em);
+  const troca = await f.chamar(sessao("karen"), {
+    action: "vincularGoogle",
+    idToken: idToken(claims({ sub: "sub-novo", email: "nova@exemplo.com" })),
+  });
+  assert.equal(troca.body.pendente, true);
+  assert.equal(karen.google_aprovado_em, null);
+  certs();
+  const parado = await entrada.chamar("", { action: "entrarGoogle", idToken: idToken(claims({ sub: "sub-novo", email: "nova@exemplo.com" })) });
+  assert.equal(parado.body.motivo, "pendente");
 });
 
 test("a direção remove o vínculo e a pessoa deixa de entrar com o Google", async () => {
@@ -337,4 +413,7 @@ test("a tela mostra as duas portas e o vínculo em Minha conta", async () => {
   assert.match(minha, /Desvincular/);
   const acessos = await readFile(new URL("../src/components/AcessoUnico.jsx", import.meta.url), "utf8");
   assert.match(acessos, /Remover vínculo do Google/);
+  assert.match(acessos, /Aprovar/);
+  assert.match(acessos, /Recusar/);
+  assert.match(acessos, /aguardando aprovação/);
 });

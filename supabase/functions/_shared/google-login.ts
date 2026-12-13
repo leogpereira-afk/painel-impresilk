@@ -221,29 +221,64 @@ function duplicado(error: any) {
   return error?.code === "23505" || /duplicate key/i.test(String(error?.message ?? ""));
 }
 
-/** Grava sub e e-mail nesta conta. Recusa se já são de outra pessoa. A mesma pessoa pode trocar a própria conta Google. */
-export async function gravarVinculo(sb: any, contaId: string, sub: string, email: string) {
+/** Grava sub e e-mail nesta conta. Recusa se já são de outra pessoa.
+ *  Conta Google diferente volta a pendente, salvo `aprovar` (a direção).
+ *  O mesmo sub mantém a aprovação que já tinha. */
+export async function gravarVinculo(
+  sb: any,
+  conta: any,
+  sub: string,
+  email: string,
+  opcoes: { aprovar?: boolean; por?: string } = {},
+) {
+  const contaId = conta?.id;
+  if (!contaId) throw new Error("conta");
   const porSub = await uma(sb, "acesso_conta", "google_sub", sub);
   if (porSub && porSub.id !== contaId) return { ok: false as const, motivo: "duplicada" };
   const porEmail = await uma(sb, "acesso_conta", "email_google", email);
   if (porEmail && porEmail.id !== contaId) return { ok: false as const, motivo: "duplicada" };
-  const { error } = await sb.from("acesso_conta").update({
+  const mesmo = conta.google_sub === sub && !!conta.google_sub;
+  const agora = new Date().toISOString();
+  const valores: Record<string, unknown> = {
     google_sub: sub,
     email_google: email,
-    atualizado_em: new Date().toISOString(),
-  }).eq("id", contaId);
+    atualizado_em: agora,
+    google_vinculado_em: mesmo && conta.google_vinculado_em ? conta.google_vinculado_em : agora,
+  };
+  if (opcoes.aprovar) {
+    valores.google_aprovado_em = agora;
+    valores.google_aprovado_por = opcoes.por || "";
+  } else if (!mesmo) {
+    valores.google_aprovado_em = null;
+    valores.google_aprovado_por = null;
+  }
+  const { error } = await sb.from("acesso_conta").update(valores).eq("id", contaId);
   if (error) {
     if (duplicado(error)) return { ok: false as const, motivo: "duplicada" };
     throw new Error(error.message || "gravacao");
   }
-  return { ok: true as const };
+  const pendente = opcoes.aprovar ? false : !(mesmo && conta.google_aprovado_em);
+  return { ok: true as const, pendente };
 }
 
 export async function limparVinculo(sb: any, contaId: string) {
   const { error } = await sb.from("acesso_conta").update({
     google_sub: null,
     email_google: null,
+    google_vinculado_em: null,
+    google_aprovado_em: null,
+    google_aprovado_por: null,
     atualizado_em: new Date().toISOString(),
+  }).eq("id", contaId);
+  if (error) throw new Error(error.message || "gravacao");
+}
+
+export async function aprovarVinculo(sb: any, contaId: string, por: string) {
+  const agora = new Date().toISOString();
+  const { error } = await sb.from("acesso_conta").update({
+    google_aprovado_em: agora,
+    google_aprovado_por: por,
+    atualizado_em: agora,
   }).eq("id", contaId);
   if (error) throw new Error(error.message || "gravacao");
 }

@@ -32,7 +32,7 @@ import {
 import {
   lerAcessos, salvarConta, salvarPapel, removerPapel,
   criarPessoa, definirSenha, desativar, apontarLogin, senhaDoSistema, atualizarIdPelaFicha,
-  limparVinculoGoogle,
+  limparVinculoGoogle, aprovarVinculoGoogle, recusarVinculoGoogle,
 } from "../services/acesso.js";
 import {
   estadoDoPapel, temPendencia, temSenhaProvisoria, temIdDiferenteDaFicha, contarAcessos, situacaoEntrada,
@@ -804,6 +804,57 @@ function DarAcesso({ faltam, aoDar }) {
   );
 }
 
+function quandoGoogle(iso) {
+  const d = new Date(iso || "");
+  if (!iso || Number.isNaN(d.getTime())) return "agora";
+  return d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+function pendentesGoogle(contas) {
+  return (contas || []).filter((c) => c.email_google && !c.google_aprovado_em);
+}
+
+function FilaGoogle({ contas, aoAvisar, aoMudar }) {
+  const fila = pendentesGoogle(contas);
+  const [ocupado, setOcupado] = useState("");
+  if (!fila.length) return null;
+  const agir = async (c, aprovar) => {
+    if (!aprovar && !confirm(`Recusar o Google de ${c.nome || c.usuario}?\n\nO vínculo sai. A senha continua valendo.`)) return;
+    setOcupado(c.usuario);
+    try {
+      if (aprovar) await aprovarVinculoGoogle(c.usuario);
+      else await recusarVinculoGoogle(c.usuario);
+      aoAvisar?.({
+        tom: "ok",
+        texto: aprovar
+          ? `${c.nome || c.usuario} já pode entrar com o Google.`
+          : `Vínculo do Google de ${c.nome || c.usuario} recusado.`,
+      });
+      await aoMudar?.();
+    } catch (err) { aoAvisar?.({ tom: "erro", texto: err.message }); }
+    finally { setOcupado(""); }
+  };
+  const titulo = fila.length === 1
+    ? "1 vínculo do Google aguardando aprovação"
+    : `${fila.length} vínculos do Google aguardando aprovação`;
+  return (
+    <section className="rounded-xl border border-warn-200 bg-warn-50 p-4" aria-labelledby="fila-google">
+      <h2 id="fila-google" className="text-sm font-semibold text-warn-800">{titulo}</h2>
+      <ul className="mt-3 space-y-3">
+        {fila.map((c) => (
+          <li key={c.usuario} className="flex flex-wrap items-center gap-2 text-sm text-slate-800">
+            <span className="font-medium">{c.nome || c.usuario}</span>
+            <span className="font-mono text-xs">{c.email_google}</span>
+            <span className="text-xs text-slate-600">{quandoGoogle(c.google_vinculado_em)}</span>
+            <button type="button" className="btn-primary h-10" disabled={ocupado === c.usuario} onClick={() => agir(c, true)}>Aprovar</button>
+            <button type="button" className="btn-outline h-10" disabled={ocupado === c.usuario} onClick={() => agir(c, false)}>Recusar</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /* O CARTAO DA PESSOA. Fechado, ja diz o que importa: os sistemas dela e UM
    selo (pendencia, desativada ou senha provisoria). Aberto, mostra so os
    sistemas em que ela entra: os outros ficam atras de "Dar acesso a outro
@@ -822,6 +873,24 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
   const ehFuncao = c.tipo === "funcao";
   const [atualizandoId, setAtualizandoId] = useState(false);
   const [limpandoGoogle, setLimpandoGoogle] = useState(false);
+  const googlePendente = !!(c.email_google && !c.google_aprovado_em);
+
+  const decidirGoogle = async (aprovar) => {
+    if (!aprovar && !confirm(`Recusar o Google de ${nome}?\n\nO vínculo sai. A senha continua valendo.`)) return;
+    setLimpandoGoogle(true);
+    try {
+      if (aprovar) await aprovarVinculoGoogle(c.usuario);
+      else await recusarVinculoGoogle(c.usuario);
+      aoAvisar({
+        tom: "ok",
+        texto: aprovar
+          ? `${nome} já pode entrar com o Google.`
+          : `Vínculo do Google de ${nome} recusado. A senha continua valendo.`,
+      });
+      await aoMudar();
+    } catch (err) { aoAvisar({ tom: "erro", texto: err.message }); }
+    finally { setLimpandoGoogle(false); }
+  };
 
   const limparGoogle = async () => {
     if (!confirm(`Remover o vínculo do Google de ${nome}?\n\nEla deixa de entrar com essa conta Google. A senha continua valendo.`)) return;
@@ -1029,10 +1098,12 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
               com o selo do lado, sobravam 130px e os sistemas viravam
               "Painel de Gestão · P...". */}
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {googlePendente && <span className="area-so-estreito-720 shrink-0"><Selo tom="warn">Google pendente</Selo></span>}
             {selo && <span className="area-so-estreito-720 shrink-0"><Selo tom={selo.tom}>{selo.texto}</Selo></span>}
             <span className="area-quebra-estreito min-w-0 truncate text-xs text-slate-500">{linha2}</span>
           </span>
         </span>
+        {googlePendente && <span className="area-esconde-estreito shrink-0"><Selo tom="warn">Google pendente</Selo></span>}
         {selo && <span className="area-esconde-estreito shrink-0"><Selo tom={selo.tom}>{selo.texto}</Selo></span>}
         <ChevronDown size={18} aria-hidden="true"
           className={`shrink-0 text-slate-400 transition-transform ${aberta ? "rotate-180" : ""}`} />
@@ -1047,11 +1118,20 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
             {ehFuncao ? " · Porta compartilhada" : ""}
           </p>
           <p className="text-sm text-slate-600">
-            {c.email_google
-              ? <>Google vinculado: <span className="font-mono">{c.email_google}</span></>
-              : "Google não vinculado. A pessoa vincula em Minha conta, depois de entrar com a senha."}
+            {googlePendente
+              ? <>Google aguardando aprovação: <span className="font-mono">{c.email_google}</span>
+                {c.google_vinculado_em ? ` · ${quandoGoogle(c.google_vinculado_em)}` : ""}</>
+              : c.email_google
+                ? <>Google aprovado: <span className="font-mono">{c.email_google}</span></>
+                : "Google não vinculado. A pessoa vincula em Minha conta, depois de entrar com a senha."}
           </p>
-          {c.email_google && (
+          {googlePendente && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-primary" disabled={limpandoGoogle} onClick={() => decidirGoogle(true)}>Aprovar</button>
+              <button type="button" className="btn-outline" disabled={limpandoGoogle} onClick={() => decidirGoogle(false)}>Recusar</button>
+            </div>
+          )}
+          {c.email_google && !googlePendente && (
             <button type="button" className="btn-outline" disabled={limpandoGoogle} onClick={limparGoogle}>
               Remover vínculo do Google
             </button>
@@ -1942,6 +2022,7 @@ export default function AcessoUnico({
       <div className="area-bloco">
         {listas}
         {aviso}
+        <FilaGoogle contas={dados.contas} aoAvisar={aoAvisar} aoMudar={carregar} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {numeros.soltas > 0 && (
@@ -2028,6 +2109,7 @@ export default function AcessoUnico({
     <div className="area-bloco">
       {listas}
       {aviso}
+      <FilaGoogle contas={dados.contas} aoAvisar={aoAvisar} aoMudar={carregar} />
       <FaixaNumeros
         celulas={celulas}
         ativo={recorte}

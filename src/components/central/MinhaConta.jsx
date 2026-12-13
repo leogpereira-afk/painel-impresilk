@@ -112,6 +112,7 @@ export default function MinhaConta({ sessao }) {
   // obrigatorio). Nunca vai para localStorage, endereco ou log.
   const novaGuardada = useRef("");
   const [emailGoogle, setEmailGoogle] = useState("");
+  const [googlePendente, setGooglePendente] = useState(false);
   const [clientIdGoogle, setClientIdGoogle] = useState(() => (PREVIA ? "" : CLIENT_ID_GOOGLE_PADRAO));
   const [googleErro, setGoogleErro] = useState("");
   const [googleAviso, setGoogleAviso] = useState("");
@@ -121,7 +122,11 @@ export default function MinhaConta({ sessao }) {
     if (PREVIA || obrigatoria) return undefined;
     let vivo = true;
     clientIdDoGoogle().then((id) => { if (vivo) setClientIdGoogle(id); });
-    chamarAuth("eu").then((r) => { if (vivo) setEmailGoogle(r?.emailGoogle || ""); }).catch(() => {});
+    chamarAuth("eu").then((r) => {
+      if (!vivo) return;
+      setEmailGoogle(r?.emailGoogle || "");
+      setGooglePendente(r?.googlePendente === true);
+    }).catch(() => {});
     return () => { vivo = false; };
   }, [obrigatoria]);
 
@@ -132,7 +137,10 @@ export default function MinhaConta({ sessao }) {
     try {
       const r = await chamarAuth("vincularGoogle", { idToken });
       setEmailGoogle(r?.emailGoogle || "");
-      setGoogleAviso("Conta Google vinculada. Na próxima vez você pode entrar com o Google.");
+      setGooglePendente(r?.pendente === true);
+      setGoogleAviso(r?.pendente
+        ? "Conta vinculada. Aguardando aprovação da direção. Até lá, entre com sua senha."
+        : "Conta Google vinculada. Na próxima vez você pode entrar com o Google.");
     } catch (e) {
       setGoogleErro(e.message || "Não consegui vincular o Google.");
     } finally {
@@ -147,6 +155,7 @@ export default function MinhaConta({ sessao }) {
     try {
       await chamarAuth("desvincularGoogle");
       setEmailGoogle("");
+      setGooglePendente(false);
       setGoogleAviso("Conta Google desvinculada. Sua senha continua valendo.");
     } catch (e) {
       setGoogleErro(e.message || "Não consegui desvincular o Google.");
@@ -344,6 +353,9 @@ export default function MinhaConta({ sessao }) {
               <p className="text-sm text-slate-700">
                 Vinculada a <span className="font-mono">{emailGoogle}</span>.
               </p>
+              {googlePendente && (
+                <Aviso tom="aviso">Seu vínculo com o Google está aguardando aprovação da direção. Enquanto isso, entre com sua senha.</Aviso>
+              )}
               <button type="button" className="btn-outline" onClick={desvincularGoogle} disabled={googleOcupado}>
                 Desvincular
               </button>
