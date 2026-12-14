@@ -1,5 +1,6 @@
-// Dados inteiramente fictícios, exclusivos da simulação local. O handler é o
-// mesmo do servidor; somente banco e armazenamento ficam nesta memória.
+// A prévia local usa o mesmo handler do servidor. O kit de habilitação de
+// 14/12/2026 espelha o acervo; o restante desta memória continua fictício.
+// O acervo publicado fica no Supabase e não é gravado por este arquivo.
 import { atenderDocumentos } from '../../supabase/functions/_shared/documentos-handler.mjs';
 import { vencimentosDocumentos } from '../../supabase/functions/_shared/documentos-agenda.mjs';
 const empresa = '73405710-78db-461b-9d33-37a228fd62c0';
@@ -7,14 +8,46 @@ const pessoa = '63405710-78db-461b-9d33-37a228fd62c0';
 const pessoaRH = '43405710-78db-461b-9d33-37a228fd62c0';
 const registro = (colecao, id, dados) => ({ colecao, id, registro: { id, atualizadoEm: '2026-10-01T12:00:00Z', ...dados } });
 const pessoas = [{ id: pessoaRH, nome: 'Ana · pessoa fictícia', disponivel: true }];
+const PASTA_KIT = 'https://drive.google.com/drive/folders/1vhP4QOGZwDSbO_xEtaPVuWG5Dr5mMJ6Y';
+const arquivoDrive = id => `https://drive.google.com/file/d/${id}/view`;
+const kit = (id, dados) => ({ id, tipo: 'documento', titularId: empresa, usoLicitacoes: true, alertaDias: 30, estado: 'ativo', emissao: '', validade: '', semVencimento: false, temArquivo: false, linkOficial: '', observacao: '', orgaoEmissor: '', atualizadoEm: '2026-12-14T21:00:00.000Z', ...dados });
+// Espelho local do kit de 14/12/2026. O acervo publicado continua no Supabase; estes registros só alimentam a prévia.
+export const DOCUMENTOS_KIT_HABILITACAO = [
+  kit('cnd-licitacoes-demo', { nome: 'CND Federal (RFB/PGFN)', categoria: 'CND Federal', kitItemId: 'cnd-federal', responsavelKit: 'olis', emissao: '2026-10-06', validade: '2027-04-04', temArquivo: true, arquivoNome: 'cnd-ficticia.pdf', linkOficial: PASTA_KIT, orgaoEmissor: 'RFB/PGFN', observacao: 'Obtida. Positiva com efeitos de negativa. Arquivo na pasta do kit.' }),
+  kit('kit-cnd-estadual', { nome: 'CND Estadual (SEF/MG)', categoria: 'CND Estadual', kitItemId: 'cnd-estadual', responsavelKit: 'olis', emissao: '2026-12-14', validade: '2027-03-14', linkOficial: arquivoDrive('1LTOuRK4CKbdc3pQjfCje15KV74zKEHvz'), orgaoEmissor: 'SEF/MG', observacao: 'Negativa.' }),
+  kit('kit-cnd-municipal', { nome: 'CND Municipal (Montes Claros)', categoria: 'CND Municipal', kitItemId: 'cnd-municipal', responsavelKit: 'olis', emissao: '2026-12-14', validade: '2027-01-13', linkOficial: PASTA_KIT, orgaoEmissor: 'Prefeitura de Montes Claros', observacao: 'Obtida.' }),
+  kit('fgts-licitacoes-demo', { nome: 'CRF / FGTS', categoria: 'CRF do FGTS', kitItemId: 'crf-fgts', responsavelKit: 'olis', observacao: 'Pendente. A CRF do FGTS só é emitida em agência da Caixa.' }),
+  kit('trabalhista-licitacoes-demo', { nome: 'CNDT (Trabalhista)', categoria: 'Certidão trabalhista', kitItemId: 'cndt', responsavelKit: 'olis', emissao: '2026-12-14', validade: '2027-06-12', linkOficial: PASTA_KIT, orgaoEmissor: 'TST', observacao: 'Obtida.' }),
+  kit('kit-cgu', { nome: 'CND Correcional CGU', categoria: 'CND Correcional CGU', kitItemId: 'cgu', responsavelKit: 'olis', emissao: '2026-12-14', validade: '2027-01-13', linkOficial: PASTA_KIT, orgaoEmissor: 'CGU', observacao: 'Obtida.' }),
+  kit('kit-tcu', { nome: 'Consulta consolidada TCU', categoria: 'Consulta TCU', kitItemId: 'tcu', responsavelKit: 'olis', emissao: '2026-12-14', linkOficial: PASTA_KIT, orgaoEmissor: 'TCU', observacao: 'Parcial: falta a consulta CNJ.' }),
+  kit('kit-falencia', { nome: 'Certidão de falência e concordata TJMG', categoria: 'Certidão de falência e recuperação judicial', kitItemId: 'falencia', responsavelKit: 'olis', emissao: '2026-12-14', validade: '2027-03-14', linkOficial: arquivoDrive('1NWopmply3aSAgw2m-c71jM2U3dqO64XI'), orgaoEmissor: 'TJMG', observacao: 'Obtida. Negativa.' }),
+  kit('kit-balanco', { nome: 'Balanço, DRE e ECD 2025', categoria: 'Balanço patrimonial', kitItemId: 'balanco-dre', responsavelKit: 'olis', observacao: 'Pendente. Balanço, DRE e ECD 2025 pedidos à contabilidade Olis.' }),
+  kit('kit-recibos', { nome: 'Recibos SPED/DEFIS', categoria: 'Comprovante de regime tributário', kitItemId: 'regime-tributario', responsavelKit: 'olis', observacao: 'Pendente. Recibos SPED/DEFIS pedidos à contabilidade Olis.' }),
+  kit('contrato-licitacoes-demo', { nome: 'Contrato social e alterações', categoria: 'Contrato social', kitItemId: 'contrato-social', responsavelKit: 'olis', emissao: '2018-04-05', semVencimento: true, temArquivo: true, arquivoNome: 'contrato-ficticio.pdf', observacao: 'Sem validade.' }),
+  kit('kit-cnpj', { nome: 'Cartão CNPJ', categoria: 'Cartão CNPJ', kitItemId: 'cartao-cnpj', responsavelKit: 'olis', emissao: '2026-12-14', semVencimento: true, linkOficial: arquivoDrive('1espnUzlE0a6lyPrqzIme982dB8sHbG2p'), orgaoEmissor: 'Receita Federal', observacao: 'Ativa. CNAE 18.13-0-01. Porte ME. Sem validade.' }),
+  kit('kit-ie', { nome: 'Comprovante de inscrição estadual (CCC)', categoria: 'Inscrição estadual', kitItemId: 'inscricao-estadual', responsavelKit: 'olis', emissao: '2026-12-14', semVencimento: true, linkOficial: arquivoDrive('1LK3faPgpiDZ_IjlKQ8h1uDOdMiQ0JGL1'), orgaoEmissor: 'SEF/MG', observacao: 'IE 4334814200050. Habilitada. Simples Nacional. Sem validade.' }),
+  kit('kit-alvara', { nome: 'Alvará de localização e funcionamento 2026', categoria: 'Alvará de funcionamento', kitItemId: 'alvara', responsavelKit: 'olis', observacao: 'Pendente. Falta o alvará 2026. O anterior venceu em 31/03/2026.' }),
+  kit('kit-certificado', { nome: 'Certificado digital e-CNPJ', categoria: 'Certificado digital e-CNPJ', kitItemId: 'certificado-digital', responsavelKit: 'olis', observacao: 'Pendente. Falta certificado digital vigente. O e-CNPJ Safeweb venceu em 17/11/2026.' }),
+  kit('kit-pgr', { nome: 'PGR', categoria: 'PGR', kitItemId: 'pgr', responsavelKit: 'sst', observacao: 'Pendente. Falta o PGR.' }),
+  kit('kit-pcmso', { nome: 'PCMSO', categoria: 'PCMSO', kitItemId: 'pcmso', responsavelKit: 'sst', observacao: 'Pendente. Falta o PCMSO.' }),
+  kit('kit-aso', { nome: 'ASO dos colaboradores', categoria: 'ASO', kitItemId: 'aso', responsavelKit: 'sst', observacao: 'Pendente. Falta a relação de ASOs.' }),
+  kit('kit-nr-35', { nome: 'NR-35 (trabalho em altura)', categoria: 'NR-35', kitItemId: 'nr-35', responsavelKit: 'sst', observacao: 'Pendente. Falta o certificado NR-35.' }),
+  kit('kit-nr-06', { nome: 'NR-06 (EPI)', categoria: 'NR-06', kitItemId: 'nr-06', responsavelKit: 'sst', observacao: 'Pendente. Falta o certificado NR-06.' }),
+  kit('kit-nr-10', { nome: 'NR-10', categoria: 'NR-10', kitItemId: 'nr-10', responsavelKit: 'sst', observacao: 'Pendente. Falta o certificado NR-10.' }),
+  kit('kit-nr-12', { nome: 'NR-12', categoria: 'NR-12', kitItemId: 'nr-12', responsavelKit: 'sst', observacao: 'Pendente. Falta o certificado NR-12.' }),
+  kit('kit-nr-18', { nome: 'NR-18', categoria: 'NR-18', kitItemId: 'nr-18', responsavelKit: 'sst', observacao: 'Pendente. Falta o certificado NR-18.' }),
+  kit('kit-atestado-empominas', { nome: 'Atestado Empominas', categoria: 'Atestado de capacidade técnica', kitItemId: 'atestado-empominas', responsavelKit: 'comercial', emissao: '2026-12-14', linkOficial: arquivoDrive('1E1KpfGV4582_ccMcBjMGhAR41hAnAtUw'), observacao: 'Versão final, com signatário e data, aguardando assinatura. Fachada e revestimento interno em ACM, R$ 350.000,00, 800 m², 9 meses.' }),
+  kit('kit-atestado-acelen', { nome: 'Atestado Acelen', categoria: 'Atestado de capacidade técnica', kitItemId: 'atestado-acelen', responsavelKit: 'comercial', emissao: '2026-12-14', linkOficial: arquivoDrive('1Wmk56lEg2FVhPmvm3jkLahSTtMTiHGSG'), observacao: 'Para assinatura. R$ 184.904,05.' }),
+  kit('kit-atestado-montes-claros', { nome: 'Atestado Prefeitura de Montes Claros', categoria: 'Atestado de capacidade técnica', kitItemId: 'atestado-montes-claros', responsavelKit: 'comercial', emissao: '2026-12-14', linkOficial: arquivoDrive('1uUQIazZJcNDc8pZMMGY4VwzeLxg1j4Pg'), observacao: 'Para assinatura. R$ 182.510,24.' }),
+  kit('kit-atestado-nordisk', { nome: 'Atestado Novo Nordisk', categoria: 'Atestado de capacidade técnica', kitItemId: 'atestado-novo-nordisk', responsavelKit: 'comercial', emissao: '2026-12-14', linkOficial: arquivoDrive('1jVeQGqZvs2rmIM9OZEgRNy8_AfSzUtAk'), observacao: 'Para assinatura. R$ 64.650,05.' }),
+  kit('kit-atestado-sicoob', { nome: 'Atestado Sicoob Credinor', categoria: 'Atestado de capacidade técnica', kitItemId: 'atestado-sicoob', responsavelKit: 'comercial', emissao: '2026-12-14', linkOficial: arquivoDrive('1lDtNQ-DRdHQrOECQL8i5Ex5EkS3u08t5'), observacao: 'Para assinatura. R$ 187.534,63.' }),
+  kit('kit-atestado-santa-casa', { nome: 'Atestado Santa Casa', categoria: 'Atestado de capacidade técnica', kitItemId: 'atestado-santa-casa', responsavelKit: 'comercial', emissao: '2026-12-14', linkOficial: arquivoDrive('1kueP6lgCQJ9TOVdoxSGqHc8Kr1AKejXd'), observacao: 'Para assinatura. R$ 168.147,76.' }),
+];
 const linhas = [
-  registro('documentos_titulares', empresa, { tipo: 'empresa', nome: 'Empresa de demonstração' }),
+  registro('documentos_titulares', empresa, { tipo: 'empresa', nome: 'Impresilk' }),
   registro('documentos_titulares', pessoa, { tipo: 'pessoa', nome: pessoas[0].nome, pessoaId: pessoaRH }),
-  registro('ativo', 'certidao-demo', { tipo: 'documento', nome: 'Certidão fiscal · exemplo', categoria: 'Certidão fiscal', titularId: empresa, usoLicitacoes: true, emissao: '2026-01-01', validade: '2026-10-05', alertaDias: 30, estado: 'ativo', responsavelId: pessoaRH, responsavel: pessoas[0].nome, temArquivo: true, arquivoNome: 'certidao-exemplo.pdf', linkOficial: 'https://example.com/certidao-ficticia' }),
-  registro('ativo', 'contrato-licitacoes-demo', { tipo: 'documento', nome: 'Contrato social · fictício', categoria: 'Contrato social', titularId: empresa, usoLicitacoes: true, emissao: '2026-01-01', validade: '', semVencimento: true, estado: 'ativo', temArquivo: true, arquivoNome: 'contrato-ficticio.pdf' }),
-  registro('ativo', 'cnd-licitacoes-demo', { tipo: 'documento', nome: 'CND Federal · fictícia', categoria: 'CND Federal', titularId: empresa, usoLicitacoes: true, emissao: '2026-10-01', validade: '2027-03-01', alertaDias: 30, estado: 'ativo', temArquivo: true, arquivoNome: 'cnd-ficticia.pdf', linkOficial: 'https://example.com/cnd-ficticia' }),
-  registro('ativo', 'fgts-licitacoes-demo', { tipo: 'documento', nome: 'CRF do FGTS · fictício', categoria: 'CRF do FGTS', titularId: empresa, usoLicitacoes: true, emissao: '2026-10-20', validade: '2026-11-20', alertaDias: 30, estado: 'ativo', temArquivo: true, arquivoNome: 'fgts-ficticio.pdf', linkOficial: 'https://example.com/fgts-ficticio' }),
-  registro('ativo', 'trabalhista-licitacoes-demo', { tipo: 'documento', nome: 'Certidão trabalhista · fictícia', categoria: 'Certidão trabalhista', titularId: empresa, usoLicitacoes: true, emissao: '', validade: '', estado: 'ativo', temArquivo: false }),
+  registro('ativo', 'certidao-demo', { tipo: 'documento', nome: 'Certidão fiscal · exemplo', categoria: 'Certidão fiscal', titularId: empresa, usoLicitacoes: false, emissao: '2026-01-01', validade: '2026-10-05', alertaDias: 30, estado: 'ativo', responsavelId: pessoaRH, responsavel: pessoas[0].nome, temArquivo: true, arquivoNome: 'certidao-exemplo.pdf', linkOficial: 'https://example.com/certidao-ficticia' }),
+  ...DOCUMENTOS_KIT_HABILITACAO.map(item => registro('ativo', item.id, item)),
   registro('ativo', 'crlv-demo', { tipo: 'documento', nome: 'CRLV · exemplo', categoria: 'CRLV / licenciamento', titularId: empresa, ativoIds: ['car-demo'], validade: '2026-12-31', alertaDias: 30, estado: 'ativo' }),
   registro('ativo', 'ipva-demo', { tipo: 'documento', nome: 'IPVA · exemplo', categoria: 'IPVA', titularId: empresa, ativoIds: ['car-demo'], validade: '2026-11-01', alertaDias: 30, estado: 'ativo', obrigacaoPagamento: 'Parcela de demonstração', pagamentoSituacao: 'pendente' }),
   registro('ativo', 'garantia-demo', { tipo: 'garantia', nome: 'Garantia da impressora · exemplo', categoria: 'Equipamento', titularId: empresa, ativoIds: ['maq-demo'], compra: '2026-01-10', emissao: '2026-01-10', validade: '', alertaDias: 30, estado: 'ativo', fornecedor: 'Fornecedor fictício', acionamentos: [] }),

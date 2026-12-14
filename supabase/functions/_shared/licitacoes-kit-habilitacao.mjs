@@ -8,11 +8,12 @@ export const RESPONSAVEIS_KIT = Object.freeze([
 ]);
 
 export const IDS_ITENS_KIT = Object.freeze([
-  'cnd-federal', 'cnd-estadual', 'cnd-municipal', 'crf-fgts', 'cndt', 'falencia',
+  'cnd-federal', 'cnd-estadual', 'cnd-municipal', 'crf-fgts', 'cndt', 'cgu', 'tcu', 'falencia',
   'balanco-dre', 'contrato-social', 'cartao-cnpj', 'inscricao-estadual', 'inscricao-municipal',
   'alvara', 'avcb', 'certificado-digital', 'regime-tributario', 'dados-bancarios',
-  'pgr', 'pcmso', 'aso', 'nr-35', 'nr-06', 'nr-10',
-  'atestados', 'declaracoes',
+  'pgr', 'pcmso', 'aso', 'nr-35', 'nr-06', 'nr-10', 'nr-12', 'nr-18',
+  'atestado-empominas', 'atestado-acelen', 'atestado-montes-claros', 'atestado-novo-nordisk', 'atestado-sicoob', 'atestado-santa-casa',
+  'declaracoes',
 ]);
 
 const IDS = new Set(IDS_ITENS_KIT);

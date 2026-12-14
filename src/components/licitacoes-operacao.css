@@ -26,8 +26,9 @@
 .lic-op-grupos header span{font-size:.72rem;color:var(--lac-muted,#64748b)}
 .lic-op-grupos ul{display:grid;gap:.55rem;margin:0;padding:0;list-style:none}
 .lic-op-grupos li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35rem .5rem;align-items:center;padding:.65rem 0;border-top:1px solid var(--hairline)}
-.lic-op-grupos li strong,.lic-op-grupos li small{display:block;overflow-wrap:anywhere}
+.lic-op-grupos li strong,.lic-op-grupos li small,.lic-op-grupos li a{display:block;overflow-wrap:anywhere}
 .lic-op-grupos li small{font-size:.72rem;color:var(--lac-muted,#64748b);margin-top:.15rem}
+.lic-op-grupos li a{margin-top:.35rem;font-size:.75rem;font-weight:650}
 .lic-op-grupos li .lac-badge{justify-self:start}
 .lic-op-grupos li button{grid-column:2;grid-row:1 / span 2;align-self:center}
 .lic-op-vazio{font-size:.8rem;color:var(--lac-muted,#64748b)}
