@@ -348,6 +348,19 @@ export function detalheDaLinha(f, papel) {
   // que a conexão não foi conferida (em vez de "falta conectar").
   if (conexaoDesconhecida(f)) return 'Não deu para conferir a conexão agora; o estado é o da última coleta.';
   const s = situacaoDaFonte(f);
+  if (s.chave === 'ok' && f.fonte === 'google' && f.dados?.perfil?.seguidores_estado === 'legado') {
+    return 'O Google descontinuou a opção Seguir. O contador de seguidores está indisponível.';
+  }
+  if (s.chave === 'ok' && f.fonte === 'pinterest') {
+    const video = f.dados?.top?.verificacao_video?.estado;
+    if (video === 'sem_atividade_video') return 'O ranking de vídeos está indisponível. Toda a atividade dos dias já processados veio de imagens.';
+    if (video === 'sem_videos_elegiveis') return 'O ranking de vídeos está indisponível. As listas de vídeos orgânicos e patrocinados vieram vazias.';
+  }
+  if (s.chave === 'parcial' && f.fonte === 'meta' && f.partes?.instagram?.codigo === 'publico_insuficiente'
+    && f.dados?.instagram?.demografia?.engajados_restritos?.length
+    && Object.entries(f.partes).every(([k, p]) => k === 'instagram' || p?.estado === 'ok')) {
+    return 'O Instagram exige pelo menos 100 interações nos últimos 30 dias para detalhar o público que interagiu.';
+  }
   if (f.fonte === 'linkedin' && ['ok', 'parcial'].includes(s.chave)
     && Array.isArray(f.avisos) && f.avisos.some((a) => /administra [0-9]+ Páginas/i.test(a))) {
     return 'Este perfil administra várias páginas. Confira se a página selecionada automaticamente é a da Impresilk.';

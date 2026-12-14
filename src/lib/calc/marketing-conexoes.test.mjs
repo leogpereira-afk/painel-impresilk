@@ -761,3 +761,22 @@ test('as seis fontes só confirmam uma leitura nova e da fonte certa', () => {
     if (f.fonte === 'google') assert.match(perguntaDeReconectar(l), /Analytics, Search Console e Perfil da Empresa/);
   }
 });
+
+test('a linha expõe as limitações de leitura sem abrir os avisos e sem prometer todos os números', () => {
+  const g = structuredClone(CHEIAS.fontes.google);
+  g.dados.perfil.seguidores_estado = 'legado';
+  const google = linhaDaConexao(g, 'gestao', HOJE);
+  assert.doesNotMatch(google.situacao.texto, /trouxe tudo/);
+  assert.match(google.detalhe, /Seguir/);
+  const p = structuredClone(CHEIAS.fontes.pinterest);
+  p.dados.top.verificacao_video = { estado: 'sem_atividade_video' };
+  assert.match(detalheDaLinha(p, 'gestao'), /ranking de vídeos.*indisponível/i);
+  assert.doesNotMatch(detalheDaLinha({ ...p, estado: 'reconectar' }, 'gestao'), /ranking/i);
+  const m = structuredClone(CHEIAS.fontes.meta);
+  m.estado = 'parcial';
+  m.partes.instagram = { estado: 'parcial', codigo: 'publico_insuficiente' };
+  m.dados.instagram.demografia.engajados_restritos = ['idade'];
+  assert.match(detalheDaLinha(m, 'gestao'), /100 interações.*30 dias/);
+  m.partes.pagina = { estado: 'erro' };
+  assert.doesNotMatch(detalheDaLinha(m, 'gestao'), /100 interações/);
+});

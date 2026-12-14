@@ -88,7 +88,7 @@ export function rotuloParte(fonte, parte) {
  *  - falta_conectar fica âmbar: é um clique da gestão;
  *  - reconectar e erro ficam vermelhos: funcionava e parou. */
 export const ESTADOS_FONTE = Object.freeze({
-  ok: Object.freeze({ rotulo: 'Funcionando', tom: 'ok', texto: 'A última coleta trouxe tudo.' }),
+  ok: Object.freeze({ rotulo: 'Funcionando', tom: 'ok', texto: 'A fonte respondeu à última coleta.' }),
   parcial: Object.freeze({ rotulo: 'Parcial', tom: 'warn', texto: 'Parte dos dados veio; o que faltou ficou com a coleta anterior ou sem número.' }),
   falta_configurar: Object.freeze({ rotulo: 'Falta configurar', tom: 'neutral', texto: 'Faltam os secrets desta fonte no Supabase. Veja como ligar.' }),
   falta_conectar: Object.freeze({ rotulo: 'Falta conectar', tom: 'warn', texto: 'A conta ainda não foi conectada (ou perdeu uma permissão). A gestão conecta em Configurações, Marketing.' }),
