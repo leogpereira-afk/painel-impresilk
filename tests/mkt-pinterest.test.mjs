@@ -16,7 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as P from '../supabase/functions/_shared/mkt-fontes/pinterest.mjs';
-import { prepararSemanas, prepararPublicacoes, normalizarResultado } from '../supabase/functions/_shared/mkt-fontes/coletora.mjs';
+import { criarBuscador, regraDeHosts, NOVAS_TENTATIVAS, juntarRetrato, prepararSemanas, prepararPublicacoes, normalizarResultado } from '../supabase/functions/_shared/mkt-fontes/coletora.mjs';
 import { normalizarLink, somarDias } from '../supabase/functions/_shared/marketing.mjs';
 
 // Fuso bem longe de São Paulo e de UTC: data lida na hora local do servidor
@@ -750,6 +750,74 @@ test('dados: perfil, conta por dia e por semana, orgânico e pago separados, que
   assert.deepEqual(Object.keys(d.conta.quebras), ['aparelho', 'origem', 'formato', 'conteudo_proprio']);
   assert.deepEqual(d.conta.metricas_recusadas, []);
   assert.deepEqual(d.cota, { orcamento: 120, usadas: 26, teto_dia: 1000 });
+});
+
+// A repetição em 5xx é da coletora. O transporte simulado permite contar
+// as idas ao Pinterest sem esperar ou abrir a rede.
+async function rankingDeVideos(responder) {
+  const t = montar();
+  const original = t.ctx.fetchJson, pedidos = [], esperas = [];
+  const buscador = criarBuscador({
+    regra: regraDeHosts('pinterest', CANAIS), prazo: t.ctx.prazo,
+    esperar: async (ms) => { esperas.push(ms); },
+    fetch: async (url) => {
+      pedidos.push(String(url));
+      return responder(pedidos.length);
+    },
+  });
+  t.ctx.fetchJson = (url, op) => rota(url).endsWith('/top_video_pins') ? buscador.fetchJson(url, op) : original(url, op);
+  const resultado = await t.rodar();
+  return { resultado, pedidos, esperas, logs: t.logs };
+}
+
+test('ranking de vídeos: uma falha 500 transitória se recupera na repetição da coletora, com o mesmo pedido', async () => {
+  const { resultado, pedidos, esperas } = await rankingDeVideos((n) =>
+    n === 1 ? new Response(null, { status: 500 }) : Response.json(fx('top-video-pins')));
+  assert.equal(pedidos.length, 2);
+  assert.equal(pedidos[0], pedidos[1]);
+  assert.equal(esperas.length, 1);
+  assert.equal(resultado.estado, 'ok');
+  assert.equal(resultado.partes.top.estado, 'ok');
+  assert.deepEqual(resultado.dados.top.video.pins, P.lerTop(fx('top-video-pins')).pins);
+  assert.doesNotMatch(resultado.avisos.join(' '), /ranking de vídeos/i);
+});
+
+test('ranking de vídeos: 500 persistente mantém os demais rankings e a leitura parcial, sem repetir além da coletora', async () => {
+  const { resultado, pedidos, logs } = await rankingDeVideos(() => new Response('mensagem privada do provedor', { status: 500 }));
+  assert.equal(pedidos.length, 1 + NOVAS_TENTATIVAS);
+  assert.equal(resultado.estado, 'parcial');
+  assert.equal(resultado.partes.top.estado, 'parcial');
+  assert.equal(resultado.partes.perfil.estado, 'ok');
+  assert.deepEqual(Object.keys(resultado.dados.top).sort(), ['periodo', 'semana']);
+  assert.match(resultado.partes.top.motivo, /ranking de vídeos.*próxima coleta/i);
+  assert.match(resultado.avisos.join(' '), /ranking de vídeos.*próxima coleta/i);
+  assert.doesNotMatch(visivel(resultado, logs), /reconectar|mensagem privada do provedor/i);
+  const anterior = { dados: { top: { video: { inicio: '2026-08-10', pins: [{ id: B }] } } } };
+  const retrato = juntarRetrato(anterior, resultado, new Date().toISOString());
+  assert.deepEqual(retrato.dados.top.video, anterior.dados.top.video);
+  assert.equal(retrato.partes.top.estado, 'parcial');
+});
+
+test('ranking de vídeos: respeita o Retry-After que ultrapassa a espera permitida', async () => {
+  const { resultado, pedidos, esperas } = await rankingDeVideos(() =>
+    new Response(null, { status: 500, headers: { 'Retry-After': '3600' } }));
+  assert.equal(pedidos.length, 1);
+  assert.deepEqual(esperas, []);
+  assert.equal(resultado.estado, 'parcial');
+});
+
+test('ranking de vídeos: lista vazia é válida, resposta ausente ou inválida não vira lista vazia', async () => {
+  const { resultado } = await rankingDeVideos(() => Response.json({ pins: [] }));
+  assert.equal(resultado.estado, 'ok');
+  assert.deepEqual(resultado.dados.top.video.pins, []);
+  for (const dados of [null, {}, { pins: {} }, { pins: [{}] }]) {
+    const { resultado: incompleto, pedidos } = await rankingDeVideos(() => Response.json(dados));
+    assert.equal(pedidos.length, 1);
+    assert.equal(incompleto.estado, 'parcial');
+    assert.equal(incompleto.partes.top.codigo, 'incompleto');
+    assert.equal(incompleto.dados.top.video, undefined);
+    assert.match(incompleto.avisos.join(' '), /ranking de vídeos/i);
+  }
 });
 
 test('dados: tops, Pins (com os que levam ao site) e pastas', async () => {

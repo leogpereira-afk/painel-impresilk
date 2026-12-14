@@ -1148,8 +1148,8 @@ export async function coletar(ctx) {
   const partes = {}, codigos = {}, dados = {};
   const cota = () => ({ orcamento, usadas: cli.estado.usadas, teto_dia: TETO_DIA });
   // motivo é a frase (a tela mostra como texto); o código curto vai ao lado.
-  const parte = (nome, estado, codigo = null) => {
-    partes[nome] = codigo ? { estado, motivo: MOTIVOS[codigo] ?? MOTIVOS.falhou, codigo, coletado_em: coletadoEm } : { estado, coletado_em: coletadoEm };
+  const parte = (nome, estado, codigo = null, motivo = MOTIVOS[codigo] ?? MOTIVOS.falhou) => {
+    partes[nome] = codigo ? { estado, motivo, codigo, coletado_em: coletadoEm } : { estado, coletado_em: coletadoEm };
     codigos[nome] = codigo;
   };
   const avisarFalha = (r, oQue) => {
@@ -1288,9 +1288,14 @@ export async function coletar(ctx) {
   const pedirTop = async (nome, caminho, janela, ordem, metricas) => {
     const base = { start_date: janela.inicio, end_date: janela.fim, sort_by: ordem, num_of_pins: 50 };
     let r = await cli.get(nome, caminho, { ...base, metric_types: metricas });
-    // Métrica recusada no top: pede sem a lista (vêm as que o Pinterest
-    // escolher) em vez de perder o ranking.
+    // Só 400 permite pedir as métricas padrão. O buscador compartilhado já
+    // cuida de 5xx e 429, respeitando prazo, orçamento e Retry-After.
     if (!r.ok && r.motivo === 'formato') r = await cli.get(nome, caminho, base);
+    // Uma lista vazia é uma leitura válida. Um corpo sem a lista ou com
+    // Pins sem identificação não pode apagar ou reordenar o ranking anterior.
+    if (r.ok && (!Array.isArray(r.dados?.pins) || r.dados.pins.some((p) => !idValido(p?.pin_id ?? p?.id)))) {
+      return { ok: false, motivo: 'incompleto' };
+    }
     return r;
   };
   const rTopSemana = podeTop ? await pedirTop('topSemana', '/user_account/analytics/top_pins', topSemana, 'ENGAGEMENT', METRICAS_TOP) : { ok: false, motivo: 'sem_escopo' };
@@ -1300,7 +1305,15 @@ export async function coletar(ctx) {
   if (rTopSemana.ok) tops.semana = { ...topSemana, ...lerTop(rTopSemana.dados) };
   if (rTopPeriodo.ok) tops.periodo = { ...topPeriodo, ...lerTop(rTopPeriodo.dados) };
   if (rTopVideo.ok) tops.video = { ...topPeriodo, ...lerTop(rTopVideo.dados) };
-  for (const [r, oQue] of [[rTopSemana, 'o ranking de Pins da semana'], [rTopPeriodo, 'o ranking de Pins do período'], [rTopVideo, 'o ranking de vídeos']]) if (!r.ok) avisarFalha(r, oQue);
+  let falhaTop;
+  for (const [r, oQue] of [[rTopSemana, 'o ranking de Pins da semana'], [rTopPeriodo, 'o ranking de Pins do período'], [rTopVideo, 'o ranking de vídeos']]) {
+    if (r.ok) continue;
+    const aviso = r.status >= 500 ? `O Pinterest falhou ao gerar ${oQue}. O painel tentará de novo na próxima coleta.`
+      : r.motivo === 'incompleto' ? `O Pinterest devolveu ${oQue} incompleto. O painel tentará de novo na próxima coleta.` : undefined;
+    if (aviso) avisar(aviso);
+    else avisarFalha(r, oQue);
+    falhaTop ??= { codigo: r.motivo, aviso };
+  }
 
   // 6. Os Pins que levam ao site (filtro domain=, domínio exato sem www).
   const rSite = podePins && rPins.ok
@@ -1459,12 +1472,8 @@ export async function coletar(ctx) {
     parte('conta', falha ? 'parcial' : 'ok', falha || null);
   } else parte('conta', 'erro', rTotal.ok ? 'falhou' : rTotal.motivo);
 
-  if (!podeTop) parte('top', 'erro', 'sem_escopo');
-  else if (Object.keys(tops).length) {
-    dados.top = tops;
-    const falha = [rTopSemana, rTopPeriodo, rTopVideo].find((r) => !r.ok);
-    parte('top', falha ? 'parcial' : 'ok', falha?.motivo ?? null);
-  } else parte('top', 'erro', rTopSemana.motivo);
+  if (Object.keys(tops).length) dados.top = tops;
+  parte('top', !falhaTop ? 'ok' : dados.top ? 'parcial' : 'erro', falhaTop?.codigo, falhaTop?.aviso);
 
   if (rPins.ok) {
     const p = { total: pins.length, completo: !!rPins.completo, itens: pins.slice(0, MAX_PINS_DADOS) };

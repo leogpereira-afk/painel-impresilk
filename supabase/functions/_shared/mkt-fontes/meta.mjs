@@ -43,7 +43,7 @@
  *   para a tela mostrar como texto; codigo é o código curto do mesmo caso, para separar
  *   um do outro (nunca para mostrar). Os dois vêm juntos, ou nenhum (parte ok sem
  *   ressalva). Códigos: sem_token, token_invalido, prazo, sem_permissao,
- *   limite_de_chamadas, falha_provedor, falha_interna, pagina_nao_atribuida,
+ *   limite_de_chamadas, publico_insuficiente, falha_provedor, falha_interna, pagina_nao_atribuida,
  *   instagram_nao_ligado, sem_tarefa_insights, sem_tarefa_conteudo,
  *   sem_conta_de_anuncios, pixel_nao_atribuido, estatisticas_recusadas,
  *   estatisticas_negadas, sem_dado.
@@ -87,7 +87,7 @@
  *                    seguir_deixar: { FOLLOWER: n, NON_FOLLOWER: n, UNKNOWN: n } | null }],
  *                    // seguir_deixar: valores crus da Meta; qual é "seguiu" e qual é
  *                    // "deixou de seguir" a documentação não confirma
- *     alcance_por_dia: [{ dia, alcance }],   // últimos 28 dias
+ *     alcance_por_dia: [{ dia, alcance }] | null,   // últimos 28 dias
  *     quebras: { semana, alcance_por_tipo, visualizacoes_por_tipo, alcance_por_seguidor,
  *                visualizacoes_por_seguidor, toques_por_botao } ,   // objetos { chave: n } | null
  *     demografia: { periodo: 'this_month',
@@ -215,6 +215,7 @@ export const MOTIVOS = Object.freeze({
   prazo: 'O tempo da coleta acabou antes; o que faltou vem na próxima.',
   sem_permissao: 'A Meta não deu permissão para ler este dado. Confira no Gerenciador de Negócios se o ativo está atribuído ao usuário do sistema, com Conteúdo e Insights.',
   limite_de_chamadas: 'A Meta pediu calma (limite de chamadas); a próxima coleta tenta de novo.',
+  publico_insuficiente: 'O público do período foi insuficiente para a Meta exibir parte dos indicadores do Instagram.',
   falha_provedor: 'A Meta não entregou este dado desta vez; a próxima coleta tenta de novo.',
   falha_interna: 'Um erro inesperado na leitura parou este dado; a próxima coleta tenta de novo.',
   pagina_nao_atribuida: 'Nenhuma Página do Facebook apareceu para o usuário do sistema. No Gerenciador de Negócios, atribua a Página a ele com Conteúdo e Insights.',
@@ -1159,6 +1160,9 @@ export async function coletar(ctx) {
   const cli = criarCliente(ctx, String(ctx.env?.('META_APP_SECRET') ?? '').trim() || null);
   const situacao = Object.fromEntries(PARTES.map((p) => [p, { oks: 0, falhas: [], em: null }]));
   const recusadas = Object.fromEntries(PARTES.map((p) => [p, new Set()]));
+  // Uma amostra pequena só restringe a métrica naquela janela. Nas demais,
+  // pedimos a métrica separada para não derrubar o lote de novo.
+  const poucoPublico = new Set();
   // O erro da primeira recusa de cada métrica, para o diário dizer o porquê.
   const motivosRecusa = Object.fromEntries(PARTES.map((p) => [p, new Map()]));
   const dados = { versao_api: VERSAO_GRAPH, janela: { hoje, ultimo_domingo: ultimoDomingo, publicacoes_desde: desde, semanas: janela } };
@@ -1250,22 +1254,31 @@ export async function coletar(ctx) {
     const pedir = metricas.filter((m) => !rec.has(`${grupo}|${m}`));
     if (!pedir.length) return {};
     const chamar = async (ms) => lerInsights(await cli.get(`/${id}/insights`, { metric: ms.join(','), ...params }, tok, rotulo));
-    try {
-      return await chamar(pedir);
-    } catch (e) {
-      if (!(e instanceof ErroMeta) || e.info.tipo !== 'invalido') throw e;
-      if (pedir.length === 1) { recusar(pedir[0], e.info); return {}; }
-      const fora = {};
-      for (const m of pedir) {
-        try {
-          Object.assign(fora, await chamar([m]));
-        } catch (e2) {
-          if (e2 instanceof ErroMeta && e2.info.tipo === 'invalido') { recusar(m, e2.info); continue; }
-          throw e2;
+    const contaIG = rotulo === 'meta:instagram:insights' || rotulo === 'meta:instagram:demografia';
+    const fora = {};
+    async function lerLote(ms) {
+      try {
+        Object.assign(fora, await chamar(ms));
+      } catch (e) {
+        if (!(e instanceof ErroMeta)) throw e;
+        const amostra = contaIG && e.info.tipo === 'falha' && e.info.codigo === 3006 && e.info.subcodigo === 2874010;
+        if (!amostra && e.info.tipo !== 'invalido') throw e;
+        // Só a recusa individual identifica o indicador ausente.
+        if (ms.length > 1) {
+          for (const m of ms) await lerLote([m]);
+        } else if (amostra) {
+          poucoPublico.add(`${grupo}|${ms[0]}`);
+        } else {
+          recusar(ms[0], e.info);
         }
       }
-      return fora;
     }
+    const separar = (m) => contaIG && poucoPublico.has(`${grupo}|${m}`);
+    const avulsas = pedir.filter(separar);
+    const lote = pedir.filter((m) => !separar(m));
+    if (lote.length) await lerLote(lote);
+    for (const m of avulsas) await lerLote([m]);
+    return fora;
   }
 
   // ---- 1. Descobrir a Página, o token dela e o Instagram ligado.
@@ -1401,9 +1414,10 @@ export async function coletar(ctx) {
       };
 
       const serie = await insights('instagram', ig.id, ['reach'], { period: 'day', metric_type: 'time_series', since: unixInicioSP(somarDias(hoje, -28)), until: unixInicioSP(hoje) }, token, rotulo, 'serie');
-      conta.alcance_por_dia = lista(serie.reach?.valores).filter((v) => v.dia && typeof v.valor === 'number').map((v) => ({ dia: v.dia, alcance: v.valor }));
+      conta.alcance_por_dia = poucoPublico.has('serie|reach') ? null : lista(serie.reach?.valores).filter((v) => v.dia && typeof v.valor === 'number').map((v) => ({ dia: v.dia, alcance: v.valor }));
 
-      // Demografia: top 45, só com 100 seguidores ou mais (sem isso vem vazia).
+      // A demografia dos seguidores e a de quem interagiu podem ter
+      // coberturas diferentes, mesmo para uma única conta.
       const demo = { periodo: 'this_month', seguidores: {}, engajados: {} };
       let algum = false;
       for (const [b, k] of Object.entries(DEMOGRAFIA)) {
@@ -1721,6 +1735,14 @@ export async function coletar(ctx) {
   }
 
   // ---------------------------------------------------------------- fecho --
+  // Uma falha de permissão, limite ou serviço tem precedência sobre a
+  // cobertura. O aviso específico continua disponível entre os detalhes.
+  if (poucoPublico.size && !tokenMorto) {
+    const nomes = [...poucoPublico].map(k => NOME_METRICA[k.split('|')[1]] ?? 'uma das métricas');
+    marcar('instagram', 'parcial', 'publico_insuficiente');
+    avisar(`Instagram: a Meta não exibiu ${emLista(nomes)} em alguns recortes por público insuficiente.`);
+    log(`meta instagram: público insuficiente (código 3006/2874010) em ${[...poucoPublico].join(', ')}`);
+  }
   const em = agoraIso();
   const partes = {};
   for (const p of PARTES) {

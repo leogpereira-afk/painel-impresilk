@@ -623,6 +623,85 @@ test('o caso ruim: um clique no WhatsApp na semana aberta não põe "0 conversas
   assert.ok(outro.every((l) => !('conversas' in l.numeros)));
 });
 
+test('avaliações acima de 500 continuam na mesma ordem até a última página', async () => {
+  const rota = (url) => {
+    const q = new URL(url).searchParams;
+    const inicio = Number(q.get('pageToken') || 0);
+    const fim = Math.min(inicio + Number(q.get('pageSize')), 552);
+    const deslocamento = q.has('orderBy') ? 30 : 0;
+    const reviews = Array.from({ length: fim - inicio }, (_, i) => ({ reviewId: 'r' + ((inicio + i + deslocamento) % 552) }));
+    return ok({ reviews, totalReviewCount: 552, nextPageToken: fim < 552 ? String(fim) : null });
+  };
+  const {ctx, reg} = montar({ rotas: [[/\/reviews\?/, rota]] });
+  const r = await G.coletar(ctx);
+  const av = r.dados.perfil.avaliacoes;
+  assert.equal(av.guardadas, 552);
+  assert.equal(av.completas, true);
+  assert.equal(r.partes.perfil.estado, 'ok');
+  const chamadas = de(reg, /\/reviews\?/);
+  assert.equal(chamadas.length, 12);
+  assert.ok(chamadas.every(c => !new URL(c.url).searchParams.has('orderBy')));
+});
+
+test('avaliações com paginação circular preservam os dados sem repetir a mesma página', async () => {
+  const rota = url => {
+    const atual = new URL(url).searchParams.get('pageToken');
+    return ok({ reviews: [{ reviewId: atual || 'inicio' }], totalReviewCount: 9, nextPageToken: atual === 'a' ? 'b' : 'a' });
+  };
+  const {ctx, reg} = montar({ rotas: [[/\/reviews\?/, rota]] });
+  const r = await G.coletar(ctx);
+  const paginas = de(reg, /\/reviews\?/).map(c => c.url);
+  assert.equal(new Set(paginas).size, paginas.length);
+  assert.equal(r.partes.perfil.estado, 'parcial');
+  assert.equal(r.dados.perfil.avaliacoes.guardadas, 3);
+  assert.ok(r.avisos.some(a => /repetiu.*página/i.test(a)));
+});
+
+test('avaliações têm limite total mesmo sem total declarado pelo Google', async () => {
+  let n = 0;
+  const {ctx, reg} = montar({ rotas: [[/\/reviews\?/, () => ok({ reviews: [{ reviewId: 'r' + n }], nextPageToken: String(++n) })]] });
+  const r = await G.coletar(ctx);
+  assert.ok(n <= 30);
+  assert.equal(n, G.LIMITES.AVALIACOES_PAGINAS);
+  assert.equal(r.partes.perfil.estado, 'parcial');
+  assert.equal(r.dados.perfil.avaliacoes.guardadas, n);
+  assert.ok(r.avisos.some(a => /limite.*páginas/i.test(a)));
+  assert.equal(de(reg, /followers\/metadata/).length, 1, 'o restante do perfil continua');
+});
+
+test('o limite de 30 chamadas cobre todas as ordenações e não apaga o histórico incompleto', async () => {
+  const anterior = { perfil: { avaliacoes: { lista: [{ id: 'anterior' }] } } };
+  const rota = url => {
+    const q = new URL(url).searchParams;
+    const pag = Number(q.get('pageToken') || 0);
+    return ok({ reviews: [{ reviewId: 'r' + pag }], totalReviewCount: 999,
+      nextPageToken: !q.has('orderBy') && pag === 11 ? null : String(pag + 1) });
+  };
+  const {ctx, reg} = montar({ anterior, rotas: [[/\/reviews\?/, rota]] });
+  const r = await G.coletar(ctx);
+  const chamadas = de(reg, /\/reviews\?/);
+  assert.equal(chamadas.length, 30);
+  assert.ok(chamadas.some(c => c.url.includes('orderBy=')));
+  assert.equal(r.partes.perfil.estado, 'parcial');
+  assert.ok(r.dados.perfil.avaliacoes.lista.some(a => a.id === 'anterior'));
+  assert.equal(r.dados.perfil.avaliacoes.guardadas, 19);
+  assert.ok(r.avisos.some(a => /18 de 999 avaliações.*limite.*páginas/i.test(a)));
+});
+
+test('seguidores indisponíveis no Google (404) mantêm o perfil parcial sem pedir nova autorização', async () => {
+  const {ctx} = montar({ hoje: '2026-10-12', anterior: { perfil: { seguidores: 43 } },
+    rotas: [[/followers\/metadata/, () => erro(404, { error: { message: 'detalhe externo' } })]] });
+  const r = await G.coletar(ctx);
+  assert.equal(r.partes.perfil.estado, 'parcial');
+  assert.equal(r.partes.ga4.estado, 'ok');
+  assert.equal(r.partes.search_console.estado, 'ok');
+  assert.ok(r.avisos.some(a => /seguidores.*indisponível.*404/i.test(a)));
+  assert.doesNotMatch(r.avisos.join(' '), /reconect|detalhe externo/i);
+  assert.ok(!('seguidores' in r.dados.perfil), 'não substitui o histórico por zero ou null');
+  assert.equal(r.dados.perfil.avaliacoes.guardadas, 4);
+  assert.ok(r.semanas.every(s => !('seguidores' in s.numeros)));
+});
+
 test('avaliações: a lista do Google veio incompleta e nem em outra ordem completou: aviso, e as da coleta anterior ficam', async () => {
   const anterior = { perfil: { avaliacoes: { lista: [{ id: 'D', estrelas: 5, criada_em: '2026-09-02T10:00:00Z', atualizada_em: '2026-09-02T10:00:00Z', resposta: null }] } } };
   const {ctx} = montar({ anterior, rotas: [[/\/reviews\?/, (url) => (new URL(url).searchParams.get('orderBy') ? ok({ reviews: [], totalReviewCount: 4 }) : null)]] });
@@ -633,6 +712,8 @@ test('avaliações: a lista do Google veio incompleta e nem em outra ordem compl
   const sem = montar({ rotas: [[/\/reviews\?/, (url) => (new URL(url).searchParams.get('orderBy') ? ok({ reviews: [], totalReviewCount: 4 }) : null)]] });
   const r2 = await G.coletar(sem.ctx);
   assert.equal(r2.dados.perfil.avaliacoes.completas, false);
+  assert.equal(r2.partes.perfil.estado, 'parcial');
+  assert.doesNotMatch(r2.avisos.join(' '), /limite.*páginas|repetiu.*página|problema conhecido/i);
   assert.ok(r2.avisos.some((a) => /3 de 4 avaliações/.test(a)));
 });
 

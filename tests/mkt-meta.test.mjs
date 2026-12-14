@@ -541,6 +541,84 @@ test('números da semana: facebook e instagram, só semana fechada, seguidores s
   assert.equal(terca.semanas.some((x) => 'seguidores' in x.numeros), false);
 });
 
+const publicoInsuficiente = () => new ErroHttp(400, { error: { code: 3006, error_subcode: 2874010, message: 'Not enough users' } });
+
+test('Instagram 3006/2874010: a falta de público entre os engajados preserva a demografia dos seguidores', async () => {
+  const { ctx, pedidos, logs } = montar({ rota: (u) => {
+    if (caminho(u.href) === `/${IG}/insights` && metricasDe(u.href).includes('engaged_audience_demographics')) throw publicoInsuficiente();
+  } });
+  const r = await meta.coletar(ctx);
+  const ig = r.dados.instagram;
+  assert.deepEqual(ig.demografia?.seguidores.cidade, { 'Belo Horizonte, Minas Gerais': 2600, 'Contagem, Minas Gerais': 400 });
+  assert.deepEqual(ig.demografia.engajados, { idade: null, cidade: null, pais: null, genero: null });
+  assert.equal(ig.por_semana.length, 8);
+  assert.equal(ig.alcance_por_dia.length, 28);
+  assert.deepEqual([r.estado, r.partes.instagram.estado, r.partes.instagram.codigo], ['parcial', 'parcial', 'publico_insuficiente']);
+  assert.equal(r.avisos.filter(a => a.includes('perfil de quem interagiu')).length, 1);
+  assert.match(r.partes.instagram.motivo, /público/i);
+  assert.doesNotMatch(r.avisos.join(' '), /Not enough users|engaged_audience|não entregou os números da conta|reconectar/i);
+  assert.ok(logs.some(x => x.includes('3006/2874010') && x.includes('engaged_audience_demographics')));
+  assert.ok(pedidos.filter(p => p.op.rotulo === 'meta:instagram:demografia').length <= 12);
+  semToken(JSON.stringify(r) + logs.join('\n'));
+});
+
+test('Instagram 3006/2874010: a limitação de uma semana não elimina as demais janelas nem a leitura de alcance', async () => {
+  let primeira;
+  const { ctx, pedidos } = montar({ rota: (u) => {
+    if (caminho(u.href) !== `/${IG}/insights` || u.searchParams.get('metric_type') !== 'total_value') return;
+    const ms = metricasDe(u.href);
+    const inicio = u.searchParams.get('since');
+    primeira ??= inicio;
+    if (inicio === primeira && (ms.includes('views') || ms.includes('follows_and_unfollows'))) throw publicoInsuficiente();
+  } });
+  const r = await meta.coletar(ctx);
+  const ig = r.dados.instagram;
+  assert.equal(ig.por_semana?.length, 8);
+  assert.equal(ig.por_semana[0].visualizacoes, null);
+  assert.equal(ig.por_semana[0].seguir_deixar, null);
+  assert.ok(ig.por_semana.every(s => s.alcance === 2240));
+  assert.ok(ig.por_semana.slice(1).every(s => s.visualizacoes === 9100 && s.seguir_deixar?.FOLLOWER === 25));
+  assert.equal(ig.alcance_por_dia.length, 28);
+  assert.equal(ig.quebras.visualizacoes_por_seguidor.FOLLOWER, 5100);
+  assert.equal(r.partes.instagram.codigo, 'publico_insuficiente');
+  assert.ok(pedidos.filter(p => p.op.rotulo === 'meta:instagram:insights').length <= 40);
+});
+
+test('Instagram 3006/2874010: não repete o lote inteiro a cada semana quando persiste uma limitação', async () => {
+  const { ctx, pedidos } = montar({ rota: (u) => {
+    if (caminho(u.href) === `/${IG}/insights` && !u.searchParams.has('breakdown') && metricasDe(u.href).includes('views')) throw publicoInsuficiente();
+  } });
+  const r = await meta.coletar(ctx);
+  assert.equal(r.dados.instagram.por_semana?.length, 8);
+  assert.ok(r.dados.instagram.por_semana.every(s => s.visualizacoes === null && s.alcance === 2240));
+  assert.ok(pedidos.filter(p => p.op.rotulo === 'meta:instagram:insights').length <= 40);
+});
+
+test('Instagram 3006/2874010: série sem público fica nula e a leitura segue para a demografia', async () => {
+  const { ctx } = montar({ rota: (u) => {
+    if (caminho(u.href) === `/${IG}/insights` && u.searchParams.get('metric_type') === 'time_series') throw publicoInsuficiente();
+  } });
+  const r = await meta.coletar(ctx);
+  const ig = r.dados.instagram;
+  assert.equal(ig.alcance_por_dia, null);
+  assert.equal(ig.por_semana[0].alcance, 2240);
+  assert.ok(ig.demografia.seguidores.cidade);
+  assert.equal(r.partes.instagram.codigo, 'publico_insuficiente');
+});
+
+test('Instagram 3006/2874010: mantém outros erros, inclusive um limite ou token recusado durante o recuo', async () => {
+  for (const [code, error_subcode, codigo] of [[3006, 22, 'falha_provedor'], [17, null, 'limite_de_chamadas'], [190, null, 'token_invalido'], [10, null, 'sem_permissao']]) {
+    const { ctx } = montar({ rota: (u) => {
+      if (caminho(u.href) !== `/${IG}/insights` || !metricasDe(u.href).includes('follower_demographics')) return;
+      if (metricasDe(u.href).length > 1) throw publicoInsuficiente();
+      throw new ErroHttp(400, { error: { code, error_subcode } });
+    } });
+    const r = await meta.coletar(ctx);
+    assert.equal(r.partes.instagram.codigo, codigo);
+    assert.equal(r.avisos.some(a => a.includes('público insuficiente')), false);
+  }
+});
+
 test('Instagram: conta, quebras, série, demografia e o aviso de que não é orgânico', async () => {
   const r = await meta.coletar(montar().ctx);
   const ig = r.dados.instagram;

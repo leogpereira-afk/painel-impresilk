@@ -197,7 +197,9 @@ export const LIMITES = {
   GA4_METRICAS: 10, GA4_DIMENSOES: 9, GA4_INTERVALOS: 4, GA4_LOTE: 5, GA4_PAGINAS_EXTRA: 3,
   ADMIN_PAGINAS: 5, PROPRIEDADES: 30,
   SC_LINHAS: 25000, SC_PAGINAS: 2, SC_GUARDAR: 1000, INSPECOES: 10,
-  CONTAS_PAGINAS: 10, LOCAIS_PAGINAS: 5, AVALIACOES_PAGINAS: 10, POSTS_PAGINAS: 5, TERMOS_PAGINAS: 3, TERMOS_MESES: 3,
+  CONTAS_PAGINAS: 10, LOCAIS_PAGINAS: 5, POSTS_PAGINAS: 5, TERMOS_PAGINAS: 3, TERMOS_MESES: 3,
+  // Orçamento compartilhado pelas três ordenações (antes, 10 para cada uma).
+  AVALIACOES_PAGINAS: 30,
 };
 // Margens de tempo (ms). Uma chamada pode levar até 20 s no fetchJson; a
 // coleta para de chamar antes de o orçamento acabar no meio de uma resposta.
@@ -1588,17 +1590,25 @@ async function coletarPerfil(ctx, chamar, j, { host, urlCanal, anterior }) {
     return tratar(r, bloco);
   };
   if (!parada) {
-    const mapa = [];
-    let media = null, total = null, falha = null;
+    const paginas = [], ids = new Set();
+    let media = null, total = null, falha = null, interrupcao = null;
     const anteriores = lista(anterior?.perfil?.avaliacoes?.lista);
-    // A 1a página de cada ordem vem sempre certa; as seguintes podem faltar
-    // avaliação. Se a soma não bate com o total, puxa de novo em outra ordem.
+    // Prioriza a paginação normal. Se o Google encerrar antes do total,
+    // procura avaliações ausentes em outras ordens com o orçamento restante.
     for (const ordem of [null, 'rating', 'rating desc']) {
-      // Sem o total (perfil sem avaliação, ou o Google não mandou) não há como
-      // saber se faltou alguma: outra ordem só gastaria chamada.
-      if (ordem && (total == null || juntarAvaliacoes(...mapa).length >= total)) break;
+      if (ordem && (total == null || ids.size >= total)) break;
+      const vistos = new Set();
       let token = null;
-      for (let pag = 0; pag < LIMITES.AVALIACOES_PAGINAS; pag++) {
+      do {
+        if (paginas.length >= LIMITES.AVALIACOES_PAGINAS) {
+          interrupcao = 'A coleta atingiu o limite de páginas de avaliações.';
+          break;
+        }
+        if (token && vistos.has(token)) {
+          interrupcao = 'O Google repetiu o identificador de página das avaliações.';
+          break;
+        }
+        if (token) vistos.add(token);
         const q = new URLSearchParams({ pageSize: '50' });
         if (ordem) q.set('orderBy', ordem);
         if (token) q.set('pageToken', token);
@@ -1606,20 +1616,25 @@ async function coletarPerfil(ctx, chamar, j, { host, urlCanal, anterior }) {
         if (!r.ok) { falha = r; break; }
         const l = lerAvaliacoes(r.dados);
         media ??= l.media; total ??= l.total;
-        mapa.push(l.lista);
+        paginas.push(l.lista);
+        for (const item of l.lista) ids.add(item.id);
         token = l.proxima;
-        if (!token || (total != null && juntarAvaliacoes(...mapa).length >= total)) break;
-      }
+      } while (token && (total == null || ids.size < total));
       if (falha) break;
     }
-    if (falha && !mapa.length) tratarV4(falha, 'as avaliações');
+    if (falha && !paginas.length) tratarV4(falha, 'as avaliações');
     else {
       if (falha) tratar(falha, 'todas as avaliações');
-      let juntas = juntarAvaliacoes(...mapa);
-      // Lista incompleta: as que a coleta anterior viu e esta não, ficam.
-      if (total != null && juntas.length < total && anteriores.length) juntas = juntarAvaliacoes(anteriores, juntas);
+      const incompleta = total == null ? !!(interrupcao || falha) : ids.size < total;
+      if (incompleta) {
+        estado = 'parcial';
+        const quantidade = total == null ? 'A lista de avaliações do Perfil da Empresa veio incompleta.'
+          : `O Google retornou ${ids.size} de ${total} avaliações do Perfil da Empresa nesta coleta.`;
+        avisos.push(interrupcao ? `${quantidade} ${interrupcao}` : quantidade);
+      }
+      // A contagem do aviso se refere à leitura atual, antes de juntar o histórico.
+      const juntas = juntarAvaliacoes(incompleta ? anteriores : [], ...paginas);
       dados.avaliacoes = resumoAvaliacoes(juntas, { media, total }, j);
-      if (total != null && juntas.length < total) avisos.push(`Perfil da Empresa: o Google listou ${juntas.length} de ${total} avaliações (problema conhecido da API); a próxima coleta tenta completar.`);
     }
   }
   if (!parada && !v4Desligada) {
@@ -1638,7 +1653,11 @@ async function coletarPerfil(ctx, chamar, j, { host, urlCanal, anterior }) {
   }
   if (!parada && !v4Desligada) {
     const r = await chamar(`${v4}/followers/metadata`, { rotulo: 'perfil seguidores' });
-    if (!tratarV4(r, 'os seguidores')) dados.seguidores = lerSeguidores(r.dados);
+    if (r.status === 404) {
+      estado = 'parcial';
+      avisos.push('O total de seguidores do Perfil da Empresa está indisponível no Google (404).');
+      anotar(ctx, 'google perfil: seguidores indisponíveis (404)');
+    } else if (!tratarV4(r, 'os seguidores')) dados.seguidores = lerSeguidores(r.dados);
   }
 
   if (parada) {

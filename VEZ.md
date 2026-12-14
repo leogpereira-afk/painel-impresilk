@@ -1,3 +1,7 @@
+## Marketing · leituras de Google, Instagram e Pinterest · 13/12/2026
+
+Revisão dos conectores de Marketing em paralelo com Licitações e Entrada com Google. A coleta separa os indicadores de público restrito no Instagram, verifica a cobertura das avaliações do Google e distingue uma falha do ranking de vídeos de uma lista vazia no Pinterest. Mantém as mesmas contas, permissões e regras de acesso.
+
 ## Entrada automática com Google · 13/12/2026
 
 Trabalho em paralelo, pedido pelo dono, sem tomar a vez de Licitações nem a de Marketing. Quem já tem o Google aprovado entra ao abrir o Painel. A senha fica recolhida. Os outros sistemas não são alterados neste ramo. Sem merge e sem publicação.
