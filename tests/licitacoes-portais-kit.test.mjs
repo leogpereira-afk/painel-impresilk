@@ -120,17 +120,32 @@ test('kit de 14/12/2026 mostra validade, link e pendência sem a pasta interna',
   assert.match(item('inscricao-estadual').documento.observacao, /4334814200050/);
   assert.match(item('inscricao-estadual').documento.observacao, /Simples Nacional/);
   assert.equal(item('inscricao-estadual').situacao.rotulo, 'Sem vencimento');
-  for (const id of ['crf-fgts', 'balanco-dre', 'regime-tributario', 'alvara', 'pgr', 'pcmso', 'aso', 'nr-35', 'nr-06', 'nr-10', 'nr-12', 'nr-18']) {
+  for (const id of ['crf-fgts', 'balanco-dre', 'alvara', 'pgr', 'pcmso', 'aso', 'nr-35', 'nr-06', 'nr-10', 'nr-12', 'nr-18']) {
     assert.equal(rotuloSituacaoKit(item(id)), 'Pendente', id);
     assert.equal(item(id).documento.linkOficial, '', id);
   }
+  assert.match(item('balanco-dre').documento.observacao, /índices de liquidez/);
+  assert.match(item('balanco-dre').documento.observacao, /Olis/);
+  const recibos = item('regime-tributario');
+  assert.equal(rotuloSituacaoKit(recibos), 'Não arquivado no kit');
+  assert.equal(recibos.documento.linkOficial, '');
+  assert.equal(recibos.situacao.grupo, 'conferir');
+  assert.doesNotMatch(recibos.documento.observacao, /Pendente|Olis/);
+  assert.match(recibos.documento.nome, /SPED\/DEFIS\/PGDAS/);
+  const alvara = item('alvara');
+  assert.match(alvara.documento.observacao, /102662/);
+  assert.match(alvara.documento.observacao, /856500/);
+  assert.match(alvara.documento.observacao, /31\/03\/2026/);
+  assert.equal(alvara.documento.versoes[0].validade, '2026-03-31');
+  assert.equal(alvara.documento.versoes[0].emissao, '2025-04-16');
+  assert.match(alvara.documento.versoes[0].observacao, /Vencido em 31\/03\/2026/);
   const certificado = item('certificado-digital');
   assert.equal(certificado.situacao.grupo, 'ok');
-  assert.equal(certificado.documento.validade, '2027-09-30');
+  assert.equal(certificado.documento.validade, '2027-09-10');
   assert.equal(certificado.documento.linkOficial, 'https://drive.google.com/file/d/1XpK0iEMJxUbBVGI43y5W5WwqatHVp9o_/view');
-  assert.equal(textoValidadeKit(certificado.documento), 'Validade set/2027 (dia a confirmar)');
+  assert.equal(textoValidadeKit(certificado.documento), 'Validade 10/09/2027');
   assert.equal(rotuloSituacaoKit(certificado), certificado.situacao.rotulo);
-  assert.doesNotMatch(certificado.documento.observacao, /17\/11\/2026|Safeweb/);
+  assert.doesNotMatch(`${certificado.documento.observacao} ${textoValidadeKit(certificado.documento)}`, /dia a confirmar|estimad|17\/11\/2026|Safeweb/);
   const publicado = documentoPublico(certificado.documento.id, certificado.documento, new Map([[certificado.documento.titularId, { tipo: 'empresa', nome: 'Impresilk' }]]));
   assert.match(publicado.versoes[0].observacao, /e-CNPJ Safeweb venceu em 17\/11\/2026/);
   assert.equal(JSON.stringify(publicado).includes('"snapshot"'), false);
@@ -140,7 +155,7 @@ test('kit de 14/12/2026 mostra validade, link e pendência sem a pasta interna',
   assert.equal(contrato.documento.linkOficial, 'https://drive.google.com/file/d/1AKaV1_CdH2GZdWnjWcpcgpvoxhG0-8xy/view');
   assert.match(contrato.documento.observacao, /11ª alteração/);
   assert.match(contrato.documento.observacao, /JUCEMG em 13\/04\/2018/);
-  assert.match(contrato.documento.observacao, /Olis confirmar que não houve alteração posterior/);
+  assert.doesNotMatch(contrato.documento.observacao, /Olis confirmar/);
   assert.match(item('crf-fgts').documento.observacao, /agência da Caixa/);
   const atestados = ['atestado-empominas', 'atestado-acelen', 'atestado-montes-claros', 'atestado-novo-nordisk', 'atestado-sicoob', 'atestado-santa-casa'];
   for (const id of atestados) {
