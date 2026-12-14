@@ -11,6 +11,7 @@
 
 import { API } from "./api.js";
 import { entradaUnica, entradaGoogle, limparCrachas } from "./entradaUnica.js";
+import { desligarAutoGoogle, ligarAutoGoogle } from "./googleLogin.js";
 
 const K_TOKEN = "painel_auth_token";
 const K_SESSAO = "painel_auth_sessao";
@@ -170,6 +171,8 @@ export function sair(motivo = "") {
   sessaoBloqueada = true;
   limparSessaoArmazenada();
   limparCrachas();
+  // Sair pelo menu não traz a pessoa de volta sozinha. Expirar o crachá não é essa escolha.
+  if (!motivo) desligarAutoGoogle();
   try {
     if (motivo) localStorage.setItem(K_MOTIVO, motivo);
     else localStorage.removeItem(K_MOTIVO);
@@ -292,6 +295,7 @@ export async function loginComGoogle(idToken) {
     throw e;
   }
   entrar(doPainel);
+  ligarAutoGoogle();
   return doPainel;
 }
 

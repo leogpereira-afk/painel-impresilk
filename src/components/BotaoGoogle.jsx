@@ -5,10 +5,12 @@
 import { useEffect, useRef, useState } from "react";
 import { scriptDoGoogle } from "../lib/googleLogin.js";
 
-export default function BotaoGoogle({ clientId, rotulo, texto = "signin_with", onCredential, disabled }) {
+export default function BotaoGoogle({ clientId, rotulo, texto = "signin_with", onCredential, onFalha, disabled }) {
   const caixa = useRef(null);
   const aoToken = useRef(onCredential);
+  const aoFalha = useRef(onFalha);
   aoToken.current = onCredential;
+  aoFalha.current = onFalha;
   const [falha, setFalha] = useState("");
 
   useEffect(() => {
@@ -38,7 +40,9 @@ export default function BotaoGoogle({ clientId, rotulo, texto = "signin_with", o
         logo_alignment: "left",
       });
     }).catch(() => {
-      if (!cancelado) setFalha("Não consegui carregar o botão do Google. Use seu usuário e sua senha.");
+      if (cancelado) return;
+      if (aoFalha.current) aoFalha.current();
+      else setFalha("Não consegui carregar o botão do Google. Use seu usuário e sua senha.");
     });
     return () => { cancelado = true; };
   }, [clientId, texto, disabled]);

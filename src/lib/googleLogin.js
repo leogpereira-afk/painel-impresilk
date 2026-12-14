@@ -5,6 +5,12 @@
 
 import { API } from "./api.js";
 import { CLIENT_ID_GOOGLE_PADRAO } from "../../supabase/functions/_shared/google-client-id.mjs";
+import {
+  CHAVE_SEM_AUTO, ESPERA_SILENCIO_MS, aposSilencio, lerMomentoGis,
+  gravarSemAuto, apagarSemAuto, lerSemAuto,
+} from "./entradaGoogleAuto.mjs";
+
+export { CHAVE_SEM_AUTO, lerSemAuto as marcouSemAuto };
 
 export { CLIENT_ID_GOOGLE_PADRAO };
 
@@ -24,6 +30,81 @@ export async function clientIdDoGoogle() {
   } catch {
     return CLIENT_ID_GOOGLE_PADRAO;
   }
+}
+
+const memoria = () => (typeof localStorage === "undefined" ? null : localStorage);
+
+export function desligarAutoGoogle() {
+  const box = memoria();
+  if (box) gravarSemAuto(box);
+  try { window.google?.accounts?.id?.disableAutoSelect?.(); } catch { /* sem o script, a trava local basta */ }
+}
+
+export function ligarAutoGoogle() {
+  const box = memoria();
+  if (box) apagarSemAuto(box);
+}
+
+let cancelarSilencio = () => {};
+
+export function cancelarEntradaSilenciosa() {
+  const cancelar = cancelarSilencio;
+  cancelarSilencio = () => {};
+  try { cancelar(); } catch { /* o prompt já tinha ido embora */ }
+}
+
+/**
+ * One Tap com auto_select. Sem sessão Google, com FedCM ou cookie de terceiros
+ * bloqueado, ou no Safari sem o fluxo do ITP, devolve queda para a tela normal.
+ * `gis` entra nos testes; no navegador carrega o script.
+ */
+export async function tentarEntradaSilenciosa(clientId, { gis, esperarMs = ESPERA_SILENCIO_MS } = {}) {
+  if (!clientId) {
+    return { cair: true, motivo: "sem-client-id", expandirSenha: true, aviso: "Não consegui abrir o Google neste navegador. Entre com usuário e senha." };
+  }
+  let api = gis;
+  if (!api) {
+    try { api = await scriptDoGoogle(); }
+    catch { return { cair: true, motivo: "script", expandirSenha: true, aviso: "Não consegui abrir o Google neste navegador. Entre com usuário e senha." }; }
+  }
+  return new Promise((resolve) => {
+    let terminou = false;
+    const fim = (valor) => {
+      if (terminou) return;
+      terminou = true;
+      clearTimeout(timer);
+      cancelarSilencio = () => {};
+      resolve(valor);
+    };
+    const timer = setTimeout(() => fim({ cair: true, motivo: "timeout", expandirSenha: false, aviso: "" }), esperarMs);
+    cancelarSilencio = () => {
+      try { api.cancel?.(); } catch { /* já cancelado */ }
+      fim({ cair: true, motivo: "cancelado", expandirSenha: false, aviso: "" });
+    };
+    try {
+      api.initialize({
+        client_id: clientId,
+        callback: (resp) => {
+          if (resp?.credential) fim({ credential: resp.credential, cair: false, expandirSenha: false, aviso: "" });
+          else fim({ cair: true, motivo: "sem-credencial", expandirSenha: false, aviso: "" });
+        },
+        auto_select: true,
+        cancel_on_tap_outside: false,
+        itp_support: true,
+        use_fedcm_for_prompt: true,
+        context: "signin",
+      });
+      api.prompt((aviso) => {
+        const queda = aposSilencio(lerMomentoGis(aviso));
+        if (queda.cair) {
+          try { api.cancel?.(); } catch { /* o aviso já encerrou o prompt */ }
+          fim(queda);
+        }
+      });
+    } catch {
+      fim({ cair: true, motivo: "script", expandirSenha: true, aviso: "Não consegui abrir o Google neste navegador. Entre com usuário e senha." });
+    }
+  });
 }
 
 let script;

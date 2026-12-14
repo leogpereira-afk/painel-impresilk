@@ -400,10 +400,45 @@ test("a direção remove o vínculo e a pessoa deixa de entrar com o Google", as
   assert.equal(recusa.body.motivo, "nao_vinculada");
 });
 
+test("leonardo entra master pelo Google e pela senha, com o mesmo crachá", async () => {
+  const leo = {
+    id: "c-leonardo", usuario: "leonardo", nome: "Direção", tipo: "pessoa", ativo: true, trocar_senha: false,
+    auth_user_id: "auth-leo",
+    google_sub: "sub-leonardo", email_google: "leo.direcao@exemplo.com",
+    google_vinculado_em: "2026-12-13T11:00:00.000Z",
+    google_aprovado_em: "2026-12-13T12:00:00.000Z",
+    google_aprovado_por: "leonardo",
+  };
+  const banco = bancoFalso({
+    estado: estado([leo]),
+    auth: { "auth-leo": { email: "leonardo@impresilk.local", senha: "senha-da-direcao" } },
+  });
+  const f = await carregar("acesso-entrar", banco, { GOOGLE_LOGIN_CLIENT_ID: CLIENT });
+  certs();
+  const senha = await f.chamar("", { action: "entrar", usuario: "leonardo", senha: "senha-da-direcao" });
+  const google = await f.chamar("", {
+    action: "entrarGoogle",
+    idToken: idToken(claims({ sub: "sub-leonardo", email: "leo.direcao@exemplo.com" })),
+  });
+  assert.equal(senha.status, 200);
+  assert.equal(google.status, 200);
+  const pelaSenha = payload(senha.body.crachas.painel.token);
+  const peloGoogle = payload(google.body.crachas.painel.token);
+  assert.equal(pelaSenha.master, true);
+  assert.equal(peloGoogle.master, true);
+  assert.equal(pelaSenha.sub, "leonardo");
+  assert.equal(peloGoogle.sub, "leonardo");
+  assert.deepEqual(pelaSenha.perms, ["*"]);
+  assert.deepEqual(peloGoogle.perms, ["*"]);
+  assert.equal(senha.body.crachas.painel.master, true);
+  assert.equal(google.body.crachas.painel.master, true);
+});
+
 test("a tela mostra as duas portas e o vínculo em Minha conta", async () => {
   const login = await readFile(new URL("../src/pages/Login.jsx", import.meta.url), "utf8");
   assert.match(login, /Entrar com Google/);
-  assert.match(login, /ou com usuário e senha/);
+  assert.match(login, /Não tem Google\? Entrar com usuário e senha/);
+  assert.match(login, /aria-expanded/);
   assert.match(login, /CLIENT_ID_GOOGLE_PADRAO/);
   assert.match(login, /\{clientId && \(/);
   const id = await readFile(new URL("../supabase/functions/_shared/google-client-id.mjs", import.meta.url), "utf8");
