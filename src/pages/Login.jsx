@@ -5,7 +5,8 @@
 import { useEffect, useState } from "react";
 import { LogIn, User, Eye, EyeOff, AlertTriangle } from "lucide-react";
 import { login, loginComGoogle, motivoSaida } from "../lib/sessao.js";
-import { CLIENT_ID_GOOGLE_PADRAO, clientIdDoGoogle } from "../lib/googleLogin.js";
+import { CLIENT_ID_GOOGLE_PADRAO, clientIdDoGoogle, tentarEntradaSilenciosa, cancelarEntradaSilenciosa, marcouSemAuto } from "../lib/googleLogin.js";
+import { deveTentarSilencio, aposFalhaDeRedeOuServidor } from "../lib/entradaGoogleAuto.mjs";
 import BotaoGoogle from "../components/BotaoGoogle.jsx";
 import logoColor from "../assets/brand/logo-color.png";
 import logoWhite from "../assets/brand/logo-white.png";
@@ -37,15 +38,52 @@ export default function Login({ aoEntrar }) {
   // ela nao pode ficar dentro do render.
   const [motivo] = useState(motivoSaida);
   const [enviando, setEnviando] = useState(false);
-  const [clientId, setClientId] = useState(() =>
-    import.meta.env.MODE === "review" ? "" : CLIENT_ID_GOOGLE_PADRAO);
+  const revisao = import.meta.env.MODE === "review";
+  const [clientId, setClientId] = useState(() => (revisao ? "" : CLIENT_ID_GOOGLE_PADRAO));
+  const [fase, setFase] = useState(() => (
+    deveTentarSilencio({ review: revisao, semAuto: marcouSemAuto() }) ? "silencio" : "formulario"
+  ));
+  const [senhaAberta, setSenhaAberta] = useState(revisao || !CLIENT_ID_GOOGLE_PADRAO);
 
   useEffect(() => {
-    if (import.meta.env.MODE === "review") return undefined;
+    if (revisao) return undefined;
     let vivo = true;
-    clientIdDoGoogle().then((id) => { if (vivo) setClientId(id); });
-    return () => { vivo = false; };
-  }, []);
+    (async () => {
+      const id = await clientIdDoGoogle();
+      if (!vivo) return;
+      if (!id) {
+        setClientId("");
+        setSenhaAberta(true);
+        setFase("formulario");
+        return;
+      }
+      setClientId(id);
+      if (fase !== "silencio") return;
+      const r = await tentarEntradaSilenciosa(id);
+      if (!vivo) return;
+      if (r.credential) {
+        try {
+          const s = await loginComGoogle(r.credential);
+          if (vivo) aoEntrar?.(s);
+          return;
+        } catch (err) {
+          setErro(err.message || "Não consegui entrar com o Google.");
+          if (aposFalhaDeRedeOuServidor(err.motivo).expandirSenha) setSenhaAberta(true);
+          setFase("formulario");
+          return;
+        }
+      }
+      if (r.expandirSenha) setSenhaAberta(true);
+      if (r.aviso) setErro(r.aviso);
+      setFase("formulario");
+    })();
+    return () => { vivo = false; cancelarEntradaSilenciosa(); };
+  }, [revisao, fase, aoEntrar]);
+
+  function googleFalhou() {
+    setSenhaAberta(true);
+    setErro("Não consegui carregar o botão do Google. Entre com usuário e senha.");
+  }
 
   async function comGoogle(idToken) {
     if (import.meta.env.MODE === "review") { aoEntrar?.({ demonstracao: true }); return; }
@@ -57,6 +95,7 @@ export default function Login({ aoEntrar }) {
       aoEntrar?.(s);
     } catch (err) {
       setErro(err.message || "Não consegui entrar com o Google.");
+      if (aposFalhaDeRedeOuServidor(err.motivo).expandirSenha) setSenhaAberta(true);
     } finally {
       setEnviando(false);
     }
@@ -81,6 +120,18 @@ export default function Login({ aoEntrar }) {
     } finally {
       setEnviando(false);
     }
+  }
+
+  if (fase === "silencio") {
+    return (
+      <div className="login-revisado grid min-h-screen place-items-center bg-canvas px-5">
+        <div className="card w-full max-w-sm p-8 text-center" role="status" aria-live="polite" aria-busy="true">
+          <img src={logoColor} alt="Impresilk" className="mx-auto h-9 w-auto dark:hidden" />
+          <img src={logoWhite} alt="" className="mx-auto hidden h-9 w-auto dark:block" />
+          <p className="mt-6 text-sm text-slate-600">Entrando…</p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -120,21 +171,45 @@ export default function Login({ aoEntrar }) {
               Acessar o painel
             </h2></div>
             <p className="mt-1 text-sm text-slate-500">
-              {clientId
-                ? "Bem-vindo. Entre com Google ou com seu usuário e sua senha."
-                : "Bem-vindo. Entre com seu usuário e sua senha."}
+              {clientId && !senhaAberta ? "Bem-vindo. Entre com Google." : "Bem-vindo. Entre com seu usuário e sua senha."}
             </p>
             {import.meta.env.MODE === "review" && <div className="login-demo"><strong>Prévia local</strong><p>Conheça o percurso sem usar suas credenciais.</p><button className="btn-outline" type="button" onClick={()=>aoEntrar?.({demonstracao:true})}>Explorar demonstração</button></div>}
+
+            {!erro && motivo && (
+              <p className="mt-4 flex items-start gap-2 rounded-lg bg-warn-50 px-3 py-2 text-sm text-warn-700">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                {motivo}
+              </p>
+            )}
+            {erro && (
+              <p role="alert" className="mt-4 flex items-start gap-2 rounded-lg bg-bad-50 px-3 py-2 text-sm text-bad-700">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                {erro}
+              </p>
+            )}
 
             {clientId && (
               <div className="login-google">
                 <p className="text-sm font-semibold text-slate-900">Entrar com Google</p>
-                <BotaoGoogle clientId={clientId} rotulo="Entrar com Google" texto="signin_with" onCredential={comGoogle} disabled={enviando} />
-                <p className="login-ou text-slate-500">ou com usuário e senha</p>
+                <BotaoGoogle clientId={clientId} rotulo="Entrar com Google" texto="signin_with" onCredential={comGoogle} onFalha={googleFalhou} disabled={enviando} />
               </div>
             )}
 
-            <form onSubmit={enviar} className={clientId ? "space-y-4" : "mt-6 space-y-4"}>
+            {clientId && (
+              <button
+                type="button"
+                id="abrir-senha"
+                className="login-senha-link"
+                aria-expanded={senhaAberta}
+                aria-controls="login-senha"
+                onClick={() => setSenhaAberta((v) => !v)}
+              >
+                Não tem Google? Entrar com usuário e senha
+              </button>
+            )}
+
+            {(senhaAberta || !clientId) && (
+            <form id="login-senha" onSubmit={enviar} className={clientId ? "space-y-4" : "mt-6 space-y-4"}>
               <div>
                 <label className="label" htmlFor="usuario">
                   Usuário
@@ -183,23 +258,6 @@ export default function Login({ aoEntrar }) {
                 </div>
               </div>
 
-              {/* Por que a pessoa voltou para o login. Vem de sair(motivo) e
-                  so aparece uma vez -- ate 04/08/2026 o cracha vencia no meio
-                  do trabalho e a tela virava esta aqui, calada. */}
-              {!erro && motivo && (
-                <p className="flex items-start gap-2 rounded-lg bg-warn-50 px-3 py-2 text-sm text-warn-700">
-                  <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                  {motivo}
-                </p>
-              )}
-
-              {erro && (
-                <p role="alert" className="flex items-start gap-2 rounded-lg bg-bad-50 px-3 py-2 text-sm text-bad-700">
-                  <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                  {erro}
-                </p>
-              )}
-
               <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
                 <input
                   type="checkbox"
@@ -215,6 +273,7 @@ export default function Login({ aoEntrar }) {
                 {enviando ? "Entrando..." : "Entrar"}
               </button>
             </form>
+            )}
           </div>
 
           <p className="mt-4 px-1 text-center text-xs text-slate-400">

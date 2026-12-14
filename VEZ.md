@@ -1,3 +1,7 @@
+## Entrada automática com Google · 13/12/2026
+
+Trabalho em paralelo, pedido pelo dono, sem tomar a vez de Licitações nem a de Marketing. Quem já tem o Google aprovado entra ao abrir o Painel. A senha fica recolhida. Os outros sistemas não são alterados neste ramo. Sem merge e sem publicação.
+
 ## Aprovação do Google pela direção · 13/12/2026
 
 Trabalho em paralelo, pedido pelo dono, sem tomar a vez de Licitações nem a de Marketing. O vínculo do Google fica pendente até a direção aprovar. A conta da direção (usuário leonardo, crachá master) aprova a si mesma. Sem merge e sem publicação.
