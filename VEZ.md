@@ -1,3 +1,7 @@
+## Licitações · ajustes do kit · cursor · 14/12/2026
+
+Trabalho em paralelo, pedido pelo dono, sem tomar a vez da Central Comercial. O certificado digital fica com validade 10/09/2027, o contrato da 11ª alteração está confirmado, os recibos SPED/DEFIS/PGDAS aparecem como não arquivados no kit e o alvará nº 102662 fica no histórico, vencido em 31/03/2026. O alvará 2026 e o balanço com índices de liquidez continuam pendentes com a Olis. A prévia local e os testes acompanham isso. O acervo de produção não foi gravado: o script `scripts/acervo-kit-20261214-ajustes.sql` espera a aprovação do dono. Sem merge e sem deploy.
+
 ## Licitações · kit de habilitação de 14/12/2026 · cursor · 14/12/2026
 
 Trabalho em paralelo, pedido pelo dono, sem tomar a vez da Central Comercial. A visão de documentos passa a refletir o kit atualizado no Drive: certidões, cadastrais, pendências e atestados para assinatura. O acervo publicado no Supabase foi atualizado no lugar; a prévia local espelha os mesmos campos. O certificado digital renovado em set/2026 vale até set/2027, com o dia estimado, e o contrato vigente é a 11ª alteração registrada na JUCEMG em 13/04/2018. Sem merge e sem deploy do Pages. Dados pessoais de signatários e a pasta interna ficam de fora.

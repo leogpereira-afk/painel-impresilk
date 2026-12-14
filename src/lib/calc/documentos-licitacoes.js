@@ -30,15 +30,8 @@ export function rotuloLinkDocumento(url) {
   return 'Consulta no órgão emissor';
 }
 
-const MESES_VALIDADE = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-
 export function rotuloValidadeDocumento(documento) {
-  if (!documento || documento.semVencimento) return '';
-  if (!dataValida(documento.validade)) return '';
-  if (/dia a confirmar/i.test(String(documento.observacao || ''))) {
-    const [ano, mes] = documento.validade.split('-');
-    return `${MESES_VALIDADE[Number(mes) - 1]}/${ano} (dia a confirmar)`;
-  }
+  if (!documento || documento.semVencimento || !dataValida(documento.validade)) return '';
   return documento.validade.split('-').reverse().join('/');
 }
 
@@ -53,6 +46,7 @@ export function textoValidadeKit(documento) {
 export function rotuloSituacaoKit(item) {
   const obs = String(item?.documento?.observacao || item?.observacao || '');
   if (item?.situacao?.grupo === 'conferir' || item?.sit?.grupo === 'conferir') {
+    if (/não arquivado no kit/i.test(obs)) return 'Não arquivado no kit';
     if (/^Pendente\b/.test(obs)) return 'Pendente';
     if (/^Parcial\b/i.test(obs)) return 'Parcial';
     if (/assinatura/i.test(obs)) return 'Aguardando assinatura';
