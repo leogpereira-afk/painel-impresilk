@@ -1142,3 +1142,45 @@ test('o caso ruim (revisão de 12/10): número fora da faixa e métrica recusada
   // Toda métrica que a coleta pede tem nome para gente.
   for (const m of P.METRICAS_CONTA) assert.ok(P.NOME_METRICA[m], m);
 });
+
+test('vídeos sem atividade: só confirma a janela encerrada se todos os totais forem explicados pelos Pins de imagem', async () => {
+  const imagem = fx('pins-p1').items[0];
+  const medidas = { IMPRESSION: 12, ENGAGEMENT: 3 };
+  const zero = { IMPRESSION: 0, ENGAGEMENT: 0 };
+  for (const caso of ['fechado', 'dia ausente', 'tráfego pago', 'pin externo', 'sem medição', 'divergência', 'parcial', 'período diferente', 'vídeo elegível']) {
+    const t = montar({ responder: (url, op, info) => {
+      const p = rota(url), q = parametros(url);
+      if (p === '/v5/pins' && !q.domain) return { items: [imagem], bookmark: null };
+      if (p.endsWith('/top_video_pins') || (p.endsWith('/top_pins') && q.pin_format)) return falha(500);
+      if (p.endsWith('/top_pins')) return {
+        date_availability: { is_realtime: false, latest_available_timestamp: Date.parse(caso === 'período diferente' ? '2026-10-10T23:59:59Z' : '2026-10-12T23:59:59Z') },
+        pins: [{ pin_id: caso === 'pin externo' ? D : imagem.id, metrics: { ...medidas, IMPRESSION: caso === 'divergência' ? 11 : 12 }, data_status: caso === 'parcial' ? 'PROCESSING' : 'READY' }],
+      };
+      if (q.split_field === 'PIN_FORMAT') return { standard: { summary_metrics: medidas }, video: { summary_metrics: caso === 'vídeo elegível' ? medidas : zero } };
+      if (p.endsWith('/user_account/analytics') && !q.split_field) {
+        const summary_metrics = q.content_type === 'PAID' && caso !== 'tráfego pago' ? zero : medidas;
+        const daily_metrics = dias(q.start_date, q.end_date).map(d => ({
+          date: d, data_status: d === q.end_date ? 'PROCESSING' : 'READY',
+          metrics: d === q.start_date ? summary_metrics : zero,
+        }));
+        if (caso === 'dia ausente') daily_metrics.splice(2, 1);
+        if (caso === 'sem medição') daily_metrics[1].metrics = {};
+        return { all: { summary_metrics, daily_metrics } };
+      }
+      return respostaPadrao(url, op, info);
+    } });
+    const r = await t.rodar();
+    if (caso === 'fechado') {
+      const ver = r.dados.top.verificacao_video;
+      assert.equal(ver.estado, 'sem_atividade_video');
+      assert.equal(ver.fim, '2026-10-12');
+      assert.equal(ver.imagens_com_atividade, 1);
+      assert.equal(ver.impressoes_imagens, 12);
+      assert.equal(ver.interacoes_imagens, 3);
+      assert.equal(r.dados.top.video, undefined);
+      assert.equal(r.partes.top.estado, 'ok');
+      assert.match(r.avisos.join(' '), /ranking de vídeos.*indisponível/i);
+      assert.ok(!t.chamadas.some(c => parametros(c.url).pin_format));
+    } else assert.equal(r.partes.top.estado, 'parcial', caso);
+  }
+});

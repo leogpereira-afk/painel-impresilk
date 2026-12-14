@@ -107,7 +107,8 @@
  *   periodo: TOP,             // a janela inteira (8 semanas e a atual), por engajamento
  *   video:   TOP,             // Pins de vídeo na janela inteira, por visualizações (VIDEO_MRC_VIEW)
  *   verificacao_video?: { inicio, fim, pins_so_imagem, impressoes_video, engajamento_video,
- *     estado: 'sem_videos_elegiveis' | 'inconclusiva', observacao }
+ *     estado: 'sem_videos_elegiveis' | 'sem_atividade_video' | 'inconclusiva', observacao,
+ *     imagens_com_atividade?, impressoes_imagens?, interacoes_imagens? }
  *   // Evidência alternativa quando o ranking falhou. Não é contagem de visualizações.
  * }
  * TOP = { inicio, fim, ordem, dados_ate: ISO | null, tempo_real: bool | null,
@@ -632,6 +633,41 @@ export function lerTop(resp) {
     dados_ate: isoDe(disp.latest_available_timestamp),
     tempo_real: typeof disp.is_realtime === 'boolean' ? disp.is_realtime : null,
     pins,
+  };
+}
+
+// Só há base para dispensar a classificação de vídeos se as imagens explicam
+// toda a entrega medida. Nunca inferir visualizações a partir de impressões.
+// O chamador já conferiu o catálogo completo e o resumo do formato vídeo.
+function entregaDeImagens(periodo, brutos, catalogo, total, organico, pago) {
+  const ate = periodo?.dados_ate?.slice(0, 10);
+  if (!dataValida(ate) || ate < periodo.inicio || ate > periodo.fim || periodo.tempo_real !== false) return null;
+  const linhas = periodo.pins;
+  if (!linhas.length || linhas.length >= 50 || linhas.length !== brutos?.length) return null;
+  const ids = new Set(catalogo.map(p => p.id));
+  if (!linhas.every(p => ids.has(p.id) && p.pronto === true)) return null;
+  const fechados = [];
+  for (let dia = periodo.inicio; dia <= periodo.fim; dia = somarDias(dia, 1)) {
+    const d = total?.porDia?.get(dia);
+    if (dia <= ate) {
+      if (d?.status !== 'READY') return null;
+      fechados.push(d);
+    } else if (d?.status !== 'PROCESSING' || d.impressoes !== 0 || d.engajamento !== 0) return null;
+  }
+  for (const campo of ['impressoes', 'engajamento']) {
+    const n = total?.resumo?.[campo];
+    if (!Number.isSafeInteger(n) || n < 0 || organico?.resumo?.[campo] !== n || pago?.resumo?.[campo] !== 0) return null;
+    for (const grupo of [linhas, fechados]) {
+      if (!grupo.every(x => Number.isSafeInteger(x[campo]) && x[campo] >= 0)) return null;
+      if (grupo.reduce((s, x) => s + x[campo], 0) !== n) return null;
+    }
+  }
+  if (!total.resumo.impressoes) return null;
+  return {
+    estado: 'sem_atividade_video', fim: ate, impressoes_imagens: total.resumo.impressoes,
+    interacoes_imagens: total.resumo.engajamento,
+    imagens_com_atividade: linhas.filter(x => x.impressoes || x.engajamento).length,
+    observacao: 'Ranking de vídeos indisponível. Todas as impressões e interações dos dias fechados foram de imagens. Não houve atividade de vídeo registrada nesse intervalo.',
   };
 }
 
@@ -1443,9 +1479,11 @@ export async function coletar(ctx) {
     const anterior = ctx.anterior?.top?.video;
     // Um ranking com Pins ainda dentro da janela contradiz as listas vazias.
     const conflito = lista(anterior?.pins).length > 0 && (!dataValida(anterior.fim) || anterior.fim >= inicio);
-    let semVideos = !conflito;
+    const entrega = !conflito && rOrganico?.ok && rPago?.ok && !recusadas.length && !quebraFalhou
+      ? entregaDeImagens(tops.periodo, rTopPeriodo.dados?.pins, pins, total, lerAnalise(rOrganico.dados), lerAnalise(rPago.dados)) : null;
+    let semVideos = !conflito && !entrega;
     for (const formato of ['ORGANIC_VIDEO', 'ADS_VIDEO']) {
-      if (conflito) break;
+      if (!semVideos) break;
       const r = await pedirTop('conferirVideos', '/user_account/analytics/top_pins', topPeriodo, 'IMPRESSION', null, formato);
       if (!r.ok || r.dados.pins.length) { semVideos = false; break; }
     }
@@ -1456,16 +1494,16 @@ export async function coletar(ctx) {
       : 'O ranking de vídeos falhou. A lista própria tem só imagens, mas a consulta por formato não confirmou a ausência de vídeos no período.';
     tops.verificacao_video = {
       ...topPeriodo, pins_so_imagem: pins.length, impressoes_video: resumoVideo.impressoes, engajamento_video: resumoVideo.engajamento,
-      estado: semVideos ? 'sem_videos_elegiveis' : 'inconclusiva', observacao,
+      estado: semVideos ? 'sem_videos_elegiveis' : 'inconclusiva', observacao, ...entrega,
     };
-    if (semVideos) avisar(observacao);
+    if (entrega || semVideos) avisar(tops.verificacao_video.observacao);
   } else if (ctx.anterior?.top?.verificacao_video && Object.keys(tops).length) {
     // Em uma parte parcial juntarRetrato mescla os campos sobre os antigos.
     tops.verificacao_video = null;
   }
   let falhaTop;
   for (const [r, oQue] of [[rTopSemana, 'o ranking de Pins da semana'], [rTopPeriodo, 'o ranking de Pins do período'], [rTopVideo, 'o ranking de vídeos']]) {
-    if (r.ok || (r === rTopVideo && tops.verificacao_video?.estado === 'sem_videos_elegiveis')) continue;
+    if (r.ok || (r === rTopVideo && ['sem_videos_elegiveis', 'sem_atividade_video'].includes(tops.verificacao_video?.estado))) continue;
     const aviso = r.status >= 500 ? `O Pinterest falhou ao gerar ${oQue}. O painel tentará de novo na próxima coleta.`
       : r.motivo === 'incompleto' ? `O Pinterest devolveu ${oQue} incompleto. O painel tentará de novo na próxima coleta.` : undefined;
     if (aviso) avisar(aviso);
