@@ -556,6 +556,17 @@ function corpoPinterestTop(d, hoje) {
     secoes: lista3.map(([k, titulo, aberta]) => {
       const t = objeto(top[k]) ? top[k] : null;
       const v = k === 'video' ? top.verificacao_video : null;
+      if (v?.estado === 'sem_atividade_video') {
+        const periodo = rotuloPeriodo(v.inicio, v.fim, hoje);
+        const impressoes = plural(v.impressoes_imagens, 'impressão', 'impressões');
+        const interacoes = plural(v.interacoes_imagens, 'interação', 'interações');
+        const imagens = plural(v.imagens_com_atividade, 'Pin de imagem', 'Pins de imagem');
+        return secao('top-video', titulo, [
+          blocoTexto(`O Pinterest registrou ${impressoes} e ${interacoes}, todas em ${imagens}.`),
+          blocoTexto('O ranking de vídeos está indisponível. A conferência considera apenas os dias já processados.'),
+          periodo && blocoTexto(periodo),
+        ].filter(Boolean), { resumo: 'Sem atividade de vídeo' });
+      }
       if (v?.estado === 'sem_videos_elegiveis') {
         const periodo = rotuloPeriodo(v.inicio, v.fim, hoje);
         return secao('top-video', titulo, [

@@ -49,3 +49,14 @@ test('Pinterest diferencia ausência verificada de vídeo, tentativa inconclusiv
   assert.doesNotMatch(JSON.stringify(pendente), /nenhum vídeo/i);
   assert.match(JSON.stringify(videos({ video: antigo })), /19411/);
 });
+
+test('Pinterest mostra a cobertura conciliada apenas até o último dia fechado, sem criar um ranking', () => {
+  const verificacao_video = { inicio: '2026-04-02', fim: '2026-04-08', estado: 'sem_atividade_video', impressoes_imagens: 125, interacoes_imagens: 18, imagens_com_atividade: 7 };
+  const q = quadro(quadrosPinterest, { top: { verificacao_video } }, 'pin-top');
+  const v = secao(q, 'top-video');
+  assert.equal(v.resumo, 'Sem atividade de vídeo');
+  const textos = v.blocos.map(b => b.texto).join(' ');
+  assert.match(textos, /125 impressões.*18 interações.*7 Pins/);
+  assert.match(textos, /[Rr]anking de vídeos.*indisponível/);
+  assert.match(textos, /08\/04|8 de abr|8 abr|02 a 08/);
+});
