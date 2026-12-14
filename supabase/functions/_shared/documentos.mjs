@@ -32,7 +32,8 @@ export function documentoPublico(id,r,titulares){
  const out={id,tipo:avcb?'documento':r.tipo,...Object.fromEntries(campos.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]]))};
  const t=titulares.get(r.titularId);out.titularId=String(r.titularId||'');out.titularTipo=t?.tipo||'';out.titularNome=t?.nome||'';out.classificacaoPendente=!t;
  out.origem=avcb?'incendio':'controle';out.ativoIds=avcb?[id]:(Array.isArray(r.ativoIds)?r.ativoIds:[]);
- out.versoes=(Array.isArray(r.versoes)?r.versoes:[]).map(v=>({id:v.id,emissao:v.emissao||'',validade:v.validade||'',arquivo:v.arquivo?{nome:v.arquivo.nome,mime:v.arquivo.mime}:null,anexos:(Array.isArray(v.anexos)?v.anexos:[]).map(anexoPublico),criadoEm:v.criadoEm,criadoPor:v.criadoPor}));
+ const notaVersao=v=>{const nota=typeof v?.observacao==='string'?v.observacao.trim():'';return nota&&!nota.includes('@')?{observacao:nota}:{};};
+ out.versoes=(Array.isArray(r.versoes)?r.versoes:[]).map(v=>({id:v.id,emissao:v.emissao||'',validade:v.validade||'',...notaVersao(v),arquivo:v.arquivo?{nome:v.arquivo.nome,mime:v.arquivo.mime}:null,anexos:(Array.isArray(v.anexos)?v.anexos:[]).map(anexoPublico),criadoEm:v.criadoEm,criadoPor:v.criadoPor}));
  out.anexos=(Array.isArray(r.anexos)?r.anexos:[]).map(anexoPublico);
  const vigente=out.versoes.at(-1);out.temArquivo=!!(vigente?.arquivo||avcb&&r.arquivoIncendio||r.temArquivo);out.arquivoNome=(avcb?r.arquivoIncendio?.nome:vigente?.arquivo?.nome)||r.arquivoNome||'';
  Object.assign(out,vinculoKitPublico(r));

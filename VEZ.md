@@ -1,6 +1,6 @@
 ## Licitações · kit de habilitação de 14/12/2026 · cursor · 14/12/2026
 
-Trabalho em paralelo, pedido pelo dono, sem tomar a vez da Central Comercial. A visão de documentos passa a refletir o kit atualizado no Drive: certidões, cadastrais, pendências e atestados para assinatura. O acervo publicado no Supabase foi atualizado no lugar; a prévia local espelha os mesmos campos. Sem merge e sem deploy do Pages. Dados pessoais de signatários e a pasta interna ficam de fora.
+Trabalho em paralelo, pedido pelo dono, sem tomar a vez da Central Comercial. A visão de documentos passa a refletir o kit atualizado no Drive: certidões, cadastrais, pendências e atestados para assinatura. O acervo publicado no Supabase foi atualizado no lugar; a prévia local espelha os mesmos campos. O certificado digital renovado em set/2026 vale até set/2027, com o dia estimado, e o contrato vigente é a 11ª alteração registrada na JUCEMG em 13/04/2018. Sem merge e sem deploy do Pages. Dados pessoais de signatários e a pasta interna ficam de fora.
 
 ## Central Comercial · comunicação e organização · codex · 14/12/2026
 

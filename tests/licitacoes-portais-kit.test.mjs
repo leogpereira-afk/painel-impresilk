@@ -17,7 +17,7 @@ import {
   CONTA_LICITACOES, ITENS_KIT_HABILITACAO, montarKitHabilitacao, textoContaLicitacoes,
 } from '../src/lib/licitacoes-kit-habilitacao.mjs';
 import { DOCUMENTOS_KIT_HABILITACAO } from '../src/review/documentos.mjs';
-import { rotuloLinkDocumento, rotuloSituacaoKit } from '../src/lib/calc/documentos-licitacoes.js';
+import { rotuloLinkDocumento, rotuloSituacaoKit, textoValidadeKit } from '../src/lib/calc/documentos-licitacoes.js';
 import { filtrarOportunidades } from '../src/lib/licitacoes-pesquisa.mjs';
 
 const hoje = '2026-12-13';
@@ -120,11 +120,27 @@ test('kit de 14/12/2026 mostra validade, link e pendência sem a pasta interna',
   assert.match(item('inscricao-estadual').documento.observacao, /4334814200050/);
   assert.match(item('inscricao-estadual').documento.observacao, /Simples Nacional/);
   assert.equal(item('inscricao-estadual').situacao.rotulo, 'Sem vencimento');
-  for (const id of ['crf-fgts', 'balanco-dre', 'regime-tributario', 'alvara', 'certificado-digital', 'pgr', 'pcmso', 'aso', 'nr-35', 'nr-06', 'nr-10', 'nr-12', 'nr-18']) {
+  for (const id of ['crf-fgts', 'balanco-dre', 'regime-tributario', 'alvara', 'pgr', 'pcmso', 'aso', 'nr-35', 'nr-06', 'nr-10', 'nr-12', 'nr-18']) {
     assert.equal(rotuloSituacaoKit(item(id)), 'Pendente', id);
     assert.equal(item(id).documento.linkOficial, '', id);
   }
-  assert.match(item('certificado-digital').documento.observacao, /17\/11\/2026/);
+  const certificado = item('certificado-digital');
+  assert.equal(certificado.situacao.grupo, 'ok');
+  assert.equal(certificado.documento.validade, '2027-09-30');
+  assert.equal(certificado.documento.linkOficial, 'https://drive.google.com/file/d/1XpK0iEMJxUbBVGI43y5W5WwqatHVp9o_/view');
+  assert.equal(textoValidadeKit(certificado.documento), 'Validade set/2027 (dia a confirmar)');
+  assert.equal(rotuloSituacaoKit(certificado), certificado.situacao.rotulo);
+  assert.doesNotMatch(certificado.documento.observacao, /17\/11\/2026|Safeweb/);
+  const publicado = documentoPublico(certificado.documento.id, certificado.documento, new Map([[certificado.documento.titularId, { tipo: 'empresa', nome: 'Impresilk' }]]));
+  assert.match(publicado.versoes[0].observacao, /e-CNPJ Safeweb venceu em 17\/11\/2026/);
+  assert.equal(JSON.stringify(publicado).includes('"snapshot"'), false);
+  const contrato = item('contrato-social');
+  assert.equal(contrato.situacao.rotulo, 'Sem vencimento');
+  assert.equal(contrato.documento.emissao, '2018-04-13');
+  assert.equal(contrato.documento.linkOficial, 'https://drive.google.com/file/d/1AKaV1_CdH2GZdWnjWcpcgpvoxhG0-8xy/view');
+  assert.match(contrato.documento.observacao, /11ª alteração/);
+  assert.match(contrato.documento.observacao, /JUCEMG em 13\/04\/2018/);
+  assert.match(contrato.documento.observacao, /Olis confirmar que não houve alteração posterior/);
   assert.match(item('crf-fgts').documento.observacao, /agência da Caixa/);
   const atestados = ['atestado-empominas', 'atestado-acelen', 'atestado-montes-claros', 'atestado-novo-nordisk', 'atestado-sicoob', 'atestado-santa-casa'];
   for (const id of atestados) {

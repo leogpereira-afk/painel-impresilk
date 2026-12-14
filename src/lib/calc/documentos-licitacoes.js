@@ -30,11 +30,23 @@ export function rotuloLinkDocumento(url) {
   return 'Consulta no órgão emissor';
 }
 
+const MESES_VALIDADE = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+export function rotuloValidadeDocumento(documento) {
+  if (!documento || documento.semVencimento) return '';
+  if (!dataValida(documento.validade)) return '';
+  if (/dia a confirmar/i.test(String(documento.observacao || ''))) {
+    const [ano, mes] = documento.validade.split('-');
+    return `${MESES_VALIDADE[Number(mes) - 1]}/${ano} (dia a confirmar)`;
+  }
+  return documento.validade.split('-').reverse().join('/');
+}
+
 export function textoValidadeKit(documento) {
   if (!documento) return '';
   if (documento.semVencimento) return 'Sem validade';
-  if (dataValida(documento.validade)) return `Validade ${documento.validade.split('-').reverse().join('/')}`;
-  return 'Validade não informada';
+  const rotulo = rotuloValidadeDocumento(documento);
+  return rotulo ? `Validade ${rotulo}` : 'Validade não informada';
 }
 
 // O acervo guarda o motivo na observação. A data continua mandando no grupo.
