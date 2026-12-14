@@ -24,6 +24,7 @@ import Login from "./pages/Login.jsx";
    diferenca entre abrir e desistir.
    Login e Home ficam estaticos de proposito: sao a primeira coisa que todo
    mundo ve, e adiar o que ja vai ser pedido so acrescenta uma ida a rede. */
+const MeuEmail = lazy(() => import("./pages/MeuEmail.jsx"));
 const CentralComercial = lazy(() => import("./pages/CentralComercial.jsx"));
 const FerramentaBrief = lazy(() => import("./pages/FerramentaBrief.jsx"));
 const Orcamentos = lazy(() => import("./pages/Orcamentos.jsx"));
@@ -107,7 +108,7 @@ export default function App() {
      Qualquer outro endereco volta para /minha-conta. Sair continua no menu. */
   if (sessao.trocarSenha === true) {
     return (
-      <Layout sessao={sessao}>
+      <Layout sessao={sessao} key={sessao.usuario}>
         <GuardaDeRota chave={location.key}>
           <Suspense fallback={<p className="p-6 text-sm text-slate-400">Carregando…</p>}>
             <Routes>
@@ -121,7 +122,7 @@ export default function App() {
   }
 
   return (
-    <Layout sessao={sessao}>
+    <Layout sessao={sessao} key={sessao.usuario}>
       {/* O Suspense e OBRIGATORIO com rota preguicosa: sem ele, a primeira
           troca de tela derruba o painel inteiro em vez de esperar o arquivo.
           O aviso e discreto de proposito -- a espera e de milissegundos numa
@@ -141,6 +142,8 @@ export default function App() {
         />
         <Route path="/brief" element={<ComercialAntigo />} />
         <Route path="/layout" element={<FerramentaBrief tipo="layout" />} />
+        {/* Só o vínculo individual, validado pelo servidor de e-mail, abre a caixa. */}
+        <Route path="/meu-email" element={<MeuEmail sessao={sessao} />} />
         <Route path="/comercial/*" element={<CentralComercial sessao={sessao} />} />
         <Route path="/orcamentos" element={<Restrito modulo="orcamentos" sessao={sessao}><ComercialAntigo /></Restrito>} />
         <Route

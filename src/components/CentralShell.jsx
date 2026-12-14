@@ -33,7 +33,7 @@ export default function CentralShell({children,sessao,aoSair,controles}) {
   const calendarioDestino=podeAbrir('calendario-empresa',sessao)?'/calendario-empresa':podeAbrir('agenda',sessao)?'/agenda':podeAbrir('reunioes',sessao)?'/reunioes':'/demandas';
   const naComercial=ehRotaComercial(location.pathname);
   const comercialDestino=destinoCentralComercial(m=>podeAbrir(m,sessao));
-  const titulo = location.pathname === '/diario-de-bordo' ? 'Diário de Bordo' : naComercial ? 'Central Comercial' : location.pathname.startsWith('/patrimonio') ? 'Patrimônio' : noCalendario ? 'Calendário' : naCentral ? 'Sistemas e configurações' : MODULOS.find(m=>`/${m.id}`===location.pathname)?.nome || 'Início';
+  const titulo = location.pathname === '/meu-email' ? 'Meu e-mail' : location.pathname === '/diario-de-bordo' ? 'Diário de Bordo' : naComercial ? 'Central Comercial' : location.pathname.startsWith('/patrimonio') ? 'Patrimônio' : noCalendario ? 'Calendário' : naCentral ? 'Sistemas e configurações' : MODULOS.find(m=>`/${m.id}`===location.pathname)?.nome || 'Início';
   useEffect(()=>setMenu(false),[location.pathname,location.search]);
   useEffect(()=>{
     if(!menu)return;

@@ -16,6 +16,7 @@ import MissaoValores from "../components/MissaoValores.jsx";
 import logoColor from "../assets/brand/logo-color.png";
 import logoWhite from "../assets/brand/logo-white.png";
 import Silk from "../components/Silk.jsx";
+import AvisoEmail from "../components/AvisoEmail.jsx";
 
 function saudacao() {
   const h = new Date().getHours();
@@ -196,6 +197,7 @@ export default function Home({ sessao = getSessao() } = {}) {
               <p className="silk-introduction">Silk, o mascote da Impresilk.</p>
             </div>
           </div>
+          <AvisoEmail key={JSON.stringify([chaveSessao, sessao?.vendedorId])} sessao={sessao} />
           <div className="mt-7">
             <MissaoValores />
           </div>

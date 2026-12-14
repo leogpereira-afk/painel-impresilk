@@ -1,7 +1,6 @@
-import SilkHeader from '../components/SilkHeader.jsx';
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
-import {Plus,RefreshCw,ArrowUpRight,Target,Search,Settings,ChevronRight,CalendarDays,CalendarCheck,Lightbulb,TrendingUp,FileText,Clock,AlertCircle,SlidersHorizontal,WalletCards} from 'lucide-react';
+import {Plus,RefreshCw,ArrowUpRight,Target,Search,Settings,ChevronRight,Grid2X2,CalendarDays,CalendarCheck,Lightbulb,TrendingUp,FileText,Clock,AlertCircle,SlidersHorizontal,WalletCards} from 'lucide-react';
 import {BotaoPDF} from '../components/ui.jsx';
 import {chamarComercial} from '../services/comercial.js';
 import {ymdLocal} from '../lib/format.js';
@@ -48,6 +47,19 @@ function ComercialTela({sessao,integrada}){
  const [params,setParams]=useSearchParams(),hoje=ymdLocal(new Date());
  const fimMes=new Date(Number(hoje.slice(0,4)),Number(hoje.slice(5,7)),0).getDate();
  const filtro=useMemo(()=>({de:params.get('de')||hoje.slice(0,7)+'-01',ate:params.get('ate')||hoje.slice(0,7)+'-'+fimMes,vendedor:params.get('vendedor')||'',equipe:params.get('equipe')||'',comparacao:params.get('comparacao')||'equivalente'}),[params,hoje,fimMes]);
+ const atalhos=useRef(null);
+ useEffect(()=>{
+   function fecharFora(e){
+     const menu=atalhos.current;
+     if(menu?.open&&!menu.contains(e.target))menu.open=false;
+   }
+   document.addEventListener('pointerdown',fecharFora);
+   document.addEventListener('focusin',fecharFora);
+   return ()=>{
+     document.removeEventListener('pointerdown',fecharFora);
+     document.removeEventListener('focusin',fecharFora);
+   };
+ },[]);
  const [filtrosAbertos,setFiltrosAbertos]=useState(false);
  const chave=JSON.stringify(filtro),abaSolicitada=params.get('aba'),aba=abaSolicitada==='relacionamento'?(params.get('relacao_tipo')==='pos_venda'||params.get('pos_venda')==='1'?'pos_venda':'prospeccao'):ABAS.some(a=>a[0]===abaSolicitada)?abaSolicitada:'painel';
  const [carga,setCarga]=useState(null),[erro,setErro]=useState(''),[carregando,setCarregando]=useState(true),[revisao,setRevisao]=useState(0),[modal,setModal]=useState(null);
@@ -83,22 +95,36 @@ function ComercialTela({sessao,integrada}){
  const calendario=['calendario-empresa','agenda','reunioes'].find(m=>podeAbrir(m,sessao));
  const retornoComercial={origemComercial:true,filtrosComercial:params.toString()};
  return <div className="comercial com-modern">
- <SilkHeader titulo={integrada?'Visão geral':'Comercial'} descricao="Sua carteira, próximos passos e resultados." contexto="SEU ESPAÇO DE VENDAS" acao={<div className="com-header-actions sem-impressao">
-   <button className="btn-outline" onClick={()=>setRevisao(n=>n+1)} disabled={carregando}><RefreshCw size={16} aria-hidden="true"/><span>Atualizar</span></button>
-   <button className="btn-primary" onClick={()=>setModal({tipo:'novo'})}><Plus size={18} aria-hidden="true"/>Novo orçamento</button>
-  </div>}/>
- <AtalhosNf/>
- <details className="com-tools-drawer sem-impressao"><summary>Atalhos e materiais <ChevronRight size={14}/></summary><nav className="com-shortcuts sem-impressao" aria-label="Atalhos da rotina comercial">
+ <h1 className="com-titulo-pagina">{integrada?'Visão geral':'Comercial'}</h1>
+ <div className="com-rotina-topo sem-impressao">
+   <div className="com-rotina-acoes">
+     <button className="btn-outline com-recarregar" aria-label="Atualizar" title="Atualizar" onClick={()=>setRevisao(n=>n+1)} disabled={carregando}><RefreshCw size={16} aria-hidden="true"/></button>
+     <button className="btn-primary" onClick={()=>setModal({tipo:'novo'})}><Plus size={18} aria-hidden="true"/>Novo orçamento</button>
+   </div>
+   <AtalhosNf/>
+   <details className="com-tools-drawer sem-impressao"
+     ref={atalhos}
+     onKeyDown={e=>{
+       if(e.key==='Escape'&&e.currentTarget.open){
+         e.currentTarget.open=false;
+         e.currentTarget.querySelector('summary').focus();
+       }
+     }}>
+     <summary><Grid2X2 size={16} aria-hidden="true"/>Mais atalhos <ChevronRight size={14} aria-hidden="true"/></summary><nav className="com-shortcuts sem-impressao" aria-label="Atalhos da rotina comercial"
+       onClick={e=>{if(e.target.closest('a,button'))e.currentTarget.closest('details').open=false;}}>
  {calendario&&<Link className="com-shortcut com-shortcut-calendar" state={retornoComercial} to={`/${calendario}?mes=${filtro.de.slice(0,7)}`}><CalendarDays size={18} aria-hidden="true"/><span>Calendário</span><ChevronRight size={14} aria-hidden="true"/></Link>}
- {podeAbrir('compromissos',sessao)&&<Link className="com-shortcut com-shortcut-appointments" state={retornoComercial} to="/compromissos"><CalendarCheck size={18} aria-hidden="true"/><span>Compromissos</span><ChevronRight size={14} aria-hidden="true"/></Link>}
+ {!integrada&&podeAbrir('compromissos',sessao)&&<Link className="com-shortcut com-shortcut-appointments" state={retornoComercial} to="/compromissos"><CalendarCheck size={18} aria-hidden="true"/><span>Compromissos</span><ChevronRight size={14} aria-hidden="true"/></Link>}
  {!integrada&&podeAbrir('contas-atrasadas',sessao)&&<Link className="com-shortcut com-shortcut-payments" state={retornoComercial} to="/contas-atrasadas"><WalletCards size={18} aria-hidden="true"/><span>Pagamentos atrasados</span><ChevronRight size={14} aria-hidden="true"/></Link>}
  {!integrada&&<Link className="com-shortcut com-shortcut-brief" to="/brief" aria-label={`${nomeCompletoSis('brief')}`}><IconeBrief size={18} aria-hidden="true"/><span>{nomeCompletoSis('brief')}</span><ArrowUpRight size={14} aria-hidden="true"/></Link>}
  <button className="com-shortcut com-shortcut-tips" onClick={()=>setModal({tipo:'dicas'})}><Lightbulb size={18} aria-hidden="true"/><span>Dicas de produtos</span><ChevronRight size={14} aria-hidden="true"/></button>
  </nav></details>
+ </div>
+ <div className="com-rotina-barra">
  <nav className="com-tabs sem-impressao" aria-label="Área Comercial">{GRUPOS_COMERCIAL.map(([id,nome,ids])=><button key={id} aria-current={ids.includes(aba)?'page':undefined} onClick={()=>alterar({aba:ids.includes(aba)?aba:id})}>{nome}</button>)}</nav>
- {GRUPOS_COMERCIAL.find(g=>g[2].includes(aba))?.[2].length>1&&<nav className="com-subtabs sem-impressao" aria-label="Seções da área">{ABAS.filter(([id])=>GRUPOS_COMERCIAL.find(g=>g[2].includes(aba))[2].includes(id)).map(([id,nome])=><button key={id} aria-current={aba===id?'page':undefined} onClick={()=>alterar({aba:id})}>{nome}</button>)}</nav>}
  <details className="com-filter-panel sem-impressao" open={filtrosAbertos} onToggle={e=>setFiltrosAbertos(e.currentTarget.open)}><summary><SlidersHorizontal size={16} aria-hidden="true"/><b>{aba==='pos_venda'?'Carteira e filtros gerais':'Período e filtros'}</b><span>{aba==='pos_venda'?'Pós-venda usa recorte próprio':`${data(filtro.de)} a ${data(filtro.ate)}`}</span><ChevronRight size={15} aria-hidden="true"/></summary><section className="com-filters" aria-label="Filtros do Comercial"><div className="com-presets"><button aria-pressed={periodoAtivo('atual')} onClick={()=>periodo('atual')}>Mês atual</button><button aria-pressed={periodoAtivo('anterior')} onClick={()=>periodo('anterior')}>Mês anterior</button><button aria-pressed={periodoAtivo('ano')} onClick={()=>periodo('ano')}>Ano</button></div><label>De<input aria-label="Data inicial" type="date" value={filtro.de} onChange={e=>alterar({de:e.target.value})}/></label><label>Até<input aria-label="Data final" type="date" value={filtro.ate} onChange={e=>alterar({ate:e.target.value})}/></label>{dados?.escopo.gestor&&<><label>Vendedora<select value={filtro.vendedor} onChange={e=>alterar({vendedor:e.target.value})}><option value="">Toda a equipe</option>{dados.catalogo.vendedores.map(v=><option key={v.id} value={v.id}>{v.nome}</option>)}</select></label><label>Equipe<select value={filtro.equipe} onChange={e=>alterar({equipe:e.target.value})}><option value="">Todas</option>{(dados.config.equipes||[]).map(e=><option key={e.id} value={e.id}>{e.nome}</option>)}</select></label></>}<BotaoPDF titulo="Salvar esta visão e seus filtros em PDF"/></section></details>
- <div className="com-context"><span>{aba==='pos_venda'?'Pós-venda · recorte indicado abaixo':`${data(filtro.de)} a ${data(filtro.ate)}`} · {dados?.catalogo.vendedores.find(v=>v.id===(filtro.vendedor||dados.escopo.vendedorId))?.nome||'Visão consolidada'}{filtro.equipe?` · ${dados?.config.equipes?.find(e=>e.id===filtro.equipe)?.nome||'Equipe selecionada'}`:''}</span><span>Atualizado: {hora(dados?.atualizadoEm)}</span></div>
+ </div>
+ {GRUPOS_COMERCIAL.find(g=>g[2].includes(aba))?.[2].length>1&&<nav className="com-subtabs sem-impressao" aria-label="Seções da área">{ABAS.filter(([id])=>GRUPOS_COMERCIAL.find(g=>g[2].includes(aba))[2].includes(id)).map(([id,nome])=><button key={id} aria-current={aba===id?'page':undefined} onClick={()=>alterar({aba:id})}>{nome}</button>)}</nav>}
+ <div className="com-context com-rotina-contexto"><span><span className="com-somente-impressao">{data(filtro.de)} a {data(filtro.ate)} · </span>{dados?.catalogo.vendedores.find(v=>v.id===(filtro.vendedor||dados.escopo.vendedorId))?.nome||'Visão consolidada'}{filtro.equipe?` · ${dados?.config.equipes?.find(e=>e.id===filtro.equipe)?.nome||'Equipe selecionada'}`:''}</span><span>{dados?.atualizadoEm?'Atualizado em '+hora(dados.atualizadoEm):'Aguardando atualização'}</span></div>
  {erro&&<div role="alert" className="com-alert">{erro} {dados?'Últimos dados válidos mantidos abaixo.':''}<button onClick={()=>setRevisao(n=>n+1)}>Tentar novamente</button></div>}
  {carregando&&<p role="status">Conferindo suas informações…</p>}
  {dados&&<>

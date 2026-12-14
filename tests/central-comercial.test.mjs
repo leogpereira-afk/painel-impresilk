@@ -24,7 +24,7 @@ async function renderizar(permissoes,caminho){
         }
       `,resolveDir:SRC,loader:'jsx',sourcefile:'central-comercial-test.jsx'},
       bundle:true,format:'esm',platform:'neutral',write:false,logLevel:'silent',jsx:'automatic',
-      mainFields:['module','main'],conditions:['browser','import','default'],loader:{'.css':'empty'},
+      mainFields:['module','main'],conditions:['browser','import','default'],loader:{'.css':'empty','.webp':'dataurl','.png':'dataurl'},
       define:{'import.meta.env':'{"MODE":"test"}','process.env.NODE_ENV':'"production"'},
       plugins:[{name:'conteudos-ficticios-sem-api',setup(b){
         b.onLoad({filter:/\/pages\/[^/]+\.jsx$/},args=>{
@@ -48,8 +48,8 @@ test('conta somente Bancos abre tela completa sem obter acesso a vendas ou Dashb
   assert.match(html,/aria-current="page"/);
 });
 
-test('acesso direto a Dashboard ou cobranças sem permissão não monta a página',async()=>{
-  for(const path of ['/comercial/dashboard','/comercial/contas-atrasadas']){
+test('acesso direto a Dashboard, cobranças ou e-mail comercial sem permissão não monta a página',async()=>{
+  for(const path of ['/comercial/dashboard','/comercial/contas-atrasadas','/comercial/email']){
     const html=await renderizar(['bancos'],path);
     assert.match(html,/Acesso não liberado/);
     assert.doesNotMatch(html,/data-tela=/);
@@ -58,7 +58,7 @@ test('acesso direto a Dashboard ou cobranças sem permissão não monta a págin
 
 test('navegação completa conserva ordem e só monta a ferramenta selecionada',async()=>{
   const html=await renderizar(['*'],'/comercial/dashboard?aba=produtos&ano=2026');
-  assert.deepEqual(links(html),['/comercial','/comercial/compromissos','/comercial/bancos','/comercial/glossario','/comercial/contas-atrasadas','/comercial/brief',`${ENDERECO_DIRETO.compras}#/acompanhamento`,'/comercial/dashboard?aba=produtos&amp;ano=2026']);
+  assert.deepEqual(links(html),['https://web.whatsapp.com/','/comercial/email','/comercial','/comercial/compromissos','/comercial/bancos','/comercial/glossario','/comercial/contas-atrasadas','/comercial/brief',`${ENDERECO_DIRETO.compras}#/acompanhamento`,'/comercial/dashboard?aba=produtos&amp;ano=2026']);
   assert.deepEqual([...html.matchAll(/data-tela="([^"]+)"/g)].map(m=>m[1]),['DashboardComercial']);
 });
 

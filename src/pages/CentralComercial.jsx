@@ -1,5 +1,5 @@
-import {lazy,Suspense,useEffect,useRef} from 'react';
-import {Link,Navigate,useLocation} from 'react-router-dom';
+import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+import {Link,Navigate,useLocation,useNavigate} from 'react-router-dom';
 import {LayoutDashboard,CalendarCheck,Landmark,BookOpen,Clock3,ClipboardList,ShoppingCart,ChartNoAxesCombined,LockKeyhole} from 'lucide-react';
 import {podeAbrir} from '../lib/sessao.js';
 import {secoesComerciais,secaoComercialAtual,destinoSecaoComercial,destinoComercialLegado} from '../lib/calc/navegacao-comercial.js';
@@ -7,6 +7,11 @@ import GuardaDeRota from '../components/GuardaDeRota.jsx';
 import {FiltrosCentralContext} from '../hooks/useFiltroCentral.js';
 import './central-comercial.css';
 import './comercial-acentos.css';
+import CanaisComerciais from '../components/comercial/CanaisComerciais.jsx';
+import './comercial-atendimento.css';
+import {EmailComercialContext,useRascunhoEmail} from '../hooks/useEmailComercial.js';
+
+const CaixaEmail=lazy(()=>import('../components/comercial/CaixaEmail.jsx'));
 
 const Comercial=lazy(()=>import('./Comercial.jsx'));
 const Compromissos=lazy(()=>import('./Compromissos.jsx'));
@@ -20,6 +25,7 @@ const ICONES={visao:LayoutDashboard,compromissos:CalendarCheck,bancos:Landmark,g
 
 function TelaAtiva({secao,sessao}) {
   switch(secao.id){
+    case 'email':return <CaixaEmail comercial usuario={sessao.usuario} nomeUsuario={sessao.nome}/>;
     case 'visao-geral':return <Comercial sessao={sessao} integrada/>;
     case 'compromissos':return <Compromissos/>;
     case 'bancos':return <Bancos/>;
@@ -41,7 +47,21 @@ function CentralComercialTela({sessao}) {
   const location=useLocation();
   const secoes=secoesComerciais(m=>podeAbrir(m,sessao));
   const secao=secaoComercialAtual(location.pathname);
-  const permitida=secao&&secoes.some(s=>s.id===secao.id);
+  const podeEmail=Boolean(sessao?.usuario&&podeAbrir('orcamentos',sessao));
+  const permitida=secao?.id==='email'?podeEmail:secao&&secoes.some(s=>s.id===secao.id);
+  const navegar=useNavigate();
+  const editor=useRascunhoEmail(sessao?.usuario);
+  const {rascunho}=editor;
+  const [enviando,setEnviando]=useState(false);
+  const [avisoEmail,setAvisoEmail]=useState('');
+  async function escrever(para='',fechar){
+    if(!podeEmail||enviando)return;
+    if(!rascunho||rascunho.para!==para){
+      try{await editor.salvarRascunho();}catch{window.alert('Salve o rascunho atual antes de abrir outra mensagem.');return;}
+      editor.abrirRascunho({para});
+    }
+    setAvisoEmail('');fechar?.();navegar('/comercial/email');
+  }
   const memoria=useRef({});
   const filtros=useRef(new Map());
   const foco=useRef(null);
@@ -54,10 +74,19 @@ function CentralComercialTela({sessao}) {
     ultimaSecao.current=secao.id;
   },[secao,permitida,destinoLegado,location.search,location.hash]);
 
+  useEffect(()=>{
+    const item=foco.current?.parentElement?.querySelector('.central-comercial__nav [aria-current="page"]');
+    const nav=item?.parentElement;
+    if(nav && nav.scrollWidth>nav.clientWidth){
+      const inicio=item.getBoundingClientRect().left-nav.getBoundingClientRect().left;
+      if(inicio<0||inicio+item.offsetWidth>nav.clientWidth)nav.scrollLeft+=inicio-(nav.clientWidth-item.offsetWidth)/2;
+    }
+  },[secao,permitida]);
   if(destinoLegado)return <Navigate to={destinoLegado} state={location.state} replace/>;
   // Uma pessoa só com Bancos entra diretamente em Bancos; não ganha Orçamentos.
   if(secao?.id==='visao-geral'&&!permitida)return <Navigate to={secoes[0]?.caminho||'/'} replace/>;
   return <div className="central-comercial">
+    {permitida&&podeEmail&&<CanaisComerciais emailAtivo={secao.id==='email'} rascunho={!!rascunho}/>}
     <nav className="central-comercial__nav sem-impressao" aria-label="Central Comercial">
       {secoes.map(s=>{const Icone=ICONES[s.icone];return <Link key={s.id} to={s.id===secao?.id?`${s.caminho}${location.search}${location.hash}`:destinoSecaoComercial(s,memoria.current)}
         className={`central-comercial__link central-comercial__link--${s.id}`}
@@ -69,7 +98,7 @@ function CentralComercialTela({sessao}) {
       className={`central-comercial__conteudo ${secao?.id==='brief'?'central-comercial__conteudo--brief':''}`}>
       {!secao?<div className="cc-empty"><h1>Área não encontrada</h1><p>Escolha uma das áreas da Central Comercial acima.</p></div>
         :!permitida?<div className="cc-empty"><LockKeyhole size={24} aria-hidden="true"/><h1>Acesso não liberado</h1><p>Sua conta não tem acesso a {secao.nome}. As outras áreas autorizadas continuam disponíveis acima.</p></div>
-        :<FiltrosCentralContext.Provider value={filtros.current}><GuardaDeRota chave={secao.id}><Suspense fallback={<div className="central-comercial__carregando" role="status"><span aria-hidden="true"/><p>Abrindo {secao.nome}…</p></div>}><TelaAtiva secao={secao} sessao={sessao}/></Suspense></GuardaDeRota></FiltrosCentralContext.Provider>}
+        :<EmailComercialContext.Provider value={podeEmail?{escrever,...editor,enviando,setEnviando,avisoEmail,setAvisoEmail}:null}><FiltrosCentralContext.Provider value={filtros.current}><GuardaDeRota chave={secao.id}><Suspense fallback={<div className="central-comercial__carregando" role="status"><span aria-hidden="true"/><p>Abrindo {secao.nome}…</p></div>}><TelaAtiva secao={secao} sessao={sessao}/></Suspense></GuardaDeRota></FiltrosCentralContext.Provider></EmailComercialContext.Provider>}
     </section>
   </div>;
 }

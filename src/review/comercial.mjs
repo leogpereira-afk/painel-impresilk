@@ -48,6 +48,14 @@ export function respostaComercial(b,sessao={sub:'demo',master:true}){try{
  const respostaDetalhe=consultaDashboardOperacional(b,ordensDashboard,clientesDashboard,acoes,escopo,hoje);if(respostaDetalhe)return respostaDetalhe;
  if(b.action==='apoioComercial')return Response.json({catalogo:{vendedores:escopo.vendedores,produtos},config,metas:metas.filter(m=>!escopo.ids||escopo.ids.includes(m.vendedorId)),escopo,base:{acoes:acoes.filter(a=>!escopo.ids||escopo.ids.includes(a.vendedorId)),clientes:[],orcamentos:[]},fontes:{comercial_catalogo:{atualizadoEm:new Date().toISOString()}},consultadoEm:new Date().toISOString()});
  const carteira=apurarCarteiraHistorica({ordens,clientes,orcamentos:orcs,escopo,catalogo:{vendedores},fontes:{historico_status:{valor:{ok:true,desde:'2020-01-01',ate:hoje}}},hoje}),cs=carteira.clientes;
+ // Exemplo isolado do e-mail da Ana. Nenhum valor é acrescentado aos indicadores gerais.
+ if(sessao.sub==='ana-exemplo' && (!escopo.ids||escopo.ids.includes('101')) &&
+    (b.origemEmail===true||b.clienteId==='email-arco'||b.acao?.clienteId==='email-arco')){
+   const empresa={id:'email-arco',nome:'Estúdio Arco',contato:'Marina Costa',responsavel:'Ana Exemplo',email:'marina@estudioarco.example',contatos:[]};
+   cs.push(empresa);
+   orcs.push({id:'orc-email-arco',numero:'8421',trabalho:'Letreiro em alto-relevo com base em ACM azul',situacao:'aberto',valor:4280,cliente:empresa.nome,clienteId:empresa.id,vendedorErpId:'101',vendedorNome:empresa.responsavel,dataCadastro:hoje});
+   os.push({id:'os-email-arco',numero:'8218',tipo:'Normal',clienteId:empresa.id,cliente:empresa.nome,vendedor:'Ana Exemplo',vendedorErpId:'101',valor:980,data:diaRelativo(-60),dataAprovacao:diaRelativo(-60),itens:[{produto:'Adesivos de vitrine'}]});
+ }
  if(b.action==='contextoRelacionamento'){
   const c=clientes.find(c=>String(c.id)===String(b.clienteId))||cs.find(c=>String(c.id)===String(b.clienteId));
   if(!c)return Response.json({erro:'Cliente não localizado.'},{status:404});

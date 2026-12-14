@@ -1,3 +1,7 @@
+## Central Comercial · comunicação e organização · codex · 14/12/2026
+
+Desenvolvimento em paralelo autorizado pelo dono, preservando as revisões de Licitações, Marketing e Entrada com Google. Escopo na Central Comercial, com acesso ao WhatsApp Web, e-mail individual da Locaweb, organização da rotina e ações do CRM para vendedores autorizados. A tela inicial recebeu o contador privado com atalho para a caixa. A área individual de outros setores não consulta o Comercial. O piloto da função protegida confirmou o envio, a entrega, o aviso, o rascunho e o anexo pelo Painel. Publicação autorizada após os testes. Dados de cadastro, credenciais e evidências operacionais ficam fora do repositório.
+
 ## Marketing · indicadores da Impresilk · 13/12/2026
 
 Continuação do trabalho de Marketing em paralelo. A coleta identifica o contador legado de seguidores do Google, informa a restrição de público do Instagram e verifica a disponibilidade de vídeos no Pinterest. A aba Dados separa os resultados atuais do histórico. Escopo limitado a Marketing, sem alterar contas, acessos ou campanhas.

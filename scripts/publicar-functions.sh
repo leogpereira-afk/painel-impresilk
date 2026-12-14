@@ -117,6 +117,14 @@ for fn in "${FUNCOES[@]}"; do
     args+=(-F "file=@$dep;filename=../$dep;type=$tipo")
   done < <(find _shared -type f \( -name '*.ts' -o -name '*.mjs' -o -name '*.js' \) | sort)
 
+  # O e-mail importa pacotes pelo nome. O caminho do mapa segue o filename
+  # enviado acima, relativo ao index.ts da própria função.
+  mapa_imports=''
+  if [ "$fn" = "painel-email" ]; then
+    [ -f "$fn/deno.json" ] || { echo "$fn: falta o mapa deno.json" >&2; falhou=1; continue; }
+    mapa_imports=',"import_map_path":"deno.json"'
+  fi
+
   # POST /functions/deploy com uma parte `metadata` em JSON. O caminho antigo
   # (PATCH /functions/<slug> com os campos na query string) responde
   # "Cannot read properties of undefined" desde agosto/2026 -- e o erro nao diz
@@ -127,7 +135,7 @@ for fn in "${FUNCOES[@]}"; do
   resp=$(curl -sS -X POST \
     "https://api.supabase.com/v1/projects/$REF/functions/deploy?slug=$fn" \
     -H "Authorization: Bearer $TOKEN" \
-    -F "metadata={\"entrypoint_path\":\"index.ts\",\"name\":\"$fn\",\"verify_jwt\":false};type=application/json" \
+    -F "metadata={\"entrypoint_path\":\"index.ts\",\"name\":\"$fn\",\"verify_jwt\":false$mapa_imports};type=application/json" \
     "${args[@]}") || { echo "$fn: falhou a chamada"; falhou=1; continue; }
 
   echo "$resp" | FN="$fn" python3 -c "

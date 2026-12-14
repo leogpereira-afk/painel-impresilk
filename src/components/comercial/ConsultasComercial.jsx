@@ -1,6 +1,8 @@
 import {Link} from 'react-router-dom';
 import {useEffect,useState} from 'react';
-import {ArrowUpRight,RefreshCw} from 'lucide-react';
+import {ArrowUpRight,Copy,Mail,RefreshCw} from 'lucide-react';
+import {useEmailComercial} from '../../hooks/useEmailComercial.js';
+import {emailDoCliente} from '../../lib/calc/ContatoCliente.js';
 import {chamarComercial} from '../../services/comercial.js';
 import {resumoFinanceiroComercial} from '../../lib/calc/financeiroComercial.js';
 import {numeroWhatsApp} from '../../lib/calc/agendaCompromissos.js';
@@ -16,14 +18,36 @@ function useConsulta(action,params){
  return {d:carga?.chave===chave?carga.d:null,erro,loading,atualizar:()=>setRevision(n=>n+1)};
 }
 function Estado({consulta}){return <>{consulta.loading&&<p role="status">Consultando o registro original…</p>}{consulta.erro&&<p role="alert" className="com-alert">{consulta.erro} {consulta.d?'Última consulta válida mantida.':''}<button onClick={consulta.atualizar}>Tentar novamente</button></p>}</>;}
+function ContatoCliente({email,fechar}){
+ const caixa=useEmailComercial();
+ const [aviso,setAviso]=useState('');
+ async function copiar(){
+  try{
+   await navigator.clipboard.writeText(email.endereco);
+   setAviso('Endereço copiado.');
+  }catch{
+   setAviso('Selecione o endereço acima e use a opção Copiar do dispositivo.');
+  }
+ }
+ return <>{email.endereco}
+  <div className="com-detail-actions">
+   {caixa&&<button type="button" className="btn-outline" disabled={caixa.enviando} onClick={()=>caixa.escrever(email.endereco,fechar)}><Mail size={15} aria-hidden="true"/> Escrever e-mail</button>}
+   <button className="btn-outline" type="button" onClick={copiar}><Copy size={15} aria-hidden="true"/> Copiar endereço</button>
+  </div>
+  <small role="status">{aviso}</small>
+ </>;
+}
 export function ClienteComercial({cliente,filtro,fechar,abrirAcao,abrirOrc,abrirPedido}){
  const [pagina,setPagina]=useState(1),q=useConsulta('contextoRelacionamento',{clienteId:String(cliente.id),filtro,pagina,tamanho:30}),d=q.d,c=d?.cliente||cliente;
  const vendas=d?.vendas||[],acoes=d?.acoes||[],contatos=d?.timelineContatos||acoes.flatMap(a=>(a.contatos||[]).map(ct=>({...ct,acaoId:a.id}))),ativas=acoes.filter(a=>a.status!=='concluida').sort((a,b)=>String(a.data).localeCompare(String(b.data))),ultima=contatos.slice().sort((a,b)=>String(b.em||b.contatoEm).localeCompare(String(a.em||a.contatoEm)))[0];
+ const email=emailDoCliente(d,cliente.id);
  const fone=numeroWhatsApp(c.telefone||c.celular||''),mensagem=`Olá${c.nome?`, ${c.nome}`:''}! Aqui é da Impresilk. ${ativas[0]?.descricao?`Podemos conversar sobre ${ativas[0].descricao.toLocaleLowerCase()}?`:'Podemos conversar sobre seu projeto?'}`;
  return <Dialogo titulo={c.nome||'Histórico do cliente'} fechar={fechar}><Estado consulta={q}/>
  <div className="com-detail-actions"><button className="btn-primary" disabled={!d?.autorizado} onClick={()=>abrirAcao({...ativas[0],clienteId:c.id,registroRapido:true})}>Registrar contato</button><button className="btn-outline" disabled={!d?.autorizado} onClick={()=>abrirAcao(ativas[0]||{clienteId:c.id})}>Agendar retorno</button><button className="btn-outline" onClick={q.atualizar} aria-label="Atualizar histórico"><RefreshCw size={16}/></button></div>
  {d?.autorizado===false&&<p className="com-alert">Consulta cadastral. Histórico e contatos privados dependem da carteira autorizada.</p>}
- <dl className="com-detail-grid"><div><dt>Responsável pela carteira</dt><dd>{c.responsavel||'Não informado'}</dd></div><div><dt>Telefone / canal</dt><dd>{c.telefone||c.celular||'Não cadastrado'}</dd></div><div><dt>Última compra identificada</dt><dd>{data(cliente.ultimaCompra||vendas[0]?.data)}</dd></div><div><dt>E-mail</dt><dd>{c.email||'Não cadastrado'}</dd></div><div><dt>Último contato confirmado</dt><dd>{hora(ultima?.em||ultima?.contatoEm)}</dd></div></dl>
+ <dl className="com-detail-grid"><div><dt>Responsável pela carteira</dt><dd>{c.responsavel||'Não informado'}</dd></div><div><dt>Telefone / canal</dt><dd>{c.telefone||c.celular||'Não cadastrado'}</dd></div><div><dt>Última compra identificada</dt><dd>{data(cliente.ultimaCompra||vendas[0]?.data)}</dd></div>
+  <div><dt>E-mail</dt><dd>{email?<ContatoCliente key={email.endereco} email={email} fechar={fechar}/>:!d?'Indisponível':d.autorizado?'Sem e-mail válido':'Acesso restrito'}</dd></div>
+  <div><dt>Último contato confirmado</dt><dd>{hora(ultima?.em||ultima?.contatoEm)}</dd></div></dl>
  {fone&&d?.autorizado&&<details className="com-form-details"><summary>Preparar mensagem no WhatsApp</summary><p>{mensagem}</p><a href={`https://wa.me/${fone}?text=${encodeURIComponent(mensagem)}`} target="_blank" rel="noopener noreferrer" className="btn-outline">Revisar no WhatsApp <ArrowUpRight size={15}/></a><p className="com-muted">A abertura não confirma atendimento. Registre o resultado depois da conversa.</p></details>}
  {d?.autorizado&&cliente.frequenciaCompra&&<section className="com-client-summary"><h3>Relacionamento e recompra</h3><p>{cliente.frequenciaCompra.mensagem}</p><p>{cliente.reativacao?.motivo}</p><small>{cliente.reativacao?.criterio} {cliente.reativacao?.coberturaCompleta===false?'Sugestão baseada no histórico disponível, cuja cobertura ainda precisa ser conferida.':''}</small></section>}
  <section className="com-client-summary"><h3>Próximo passo</h3>{ativas[0]?<p>{ativas[0].descricao} · {data(ativas[0].data)} · {ativas[0].vendedorNome||ativas[0].atualizadoPor}</p>:<p>Sem próximo passo registrado. Defina um retorno para manter o acompanhamento.</p>}{c.observacao&&<p>{c.observacao}</p>}</section>

@@ -22,8 +22,12 @@ export function destinoCentralComercial(pode) {
   return secoesComerciais(pode)[0]?.caminho||null;
 }
 
+const SECAO_EMAIL=Object.freeze({id:'email',nome:'Meu e-mail',caminho:'/comercial/email',modulo:'orcamentos'});
+
 export function secaoComercialAtual(pathname='') {
   const path=pathname.replace(/\/$/,'');
+  // Entrada no cabeçalho, sem duplicar o atalho na barra de seções.
+  if(path==='/comercial/email')return SECAO_EMAIL;
   return SECOES_COMERCIAIS.find(s=>s.caminho===path)||null;
 }
 

@@ -1,0 +1,75 @@
+.aviso-email {
+  --aviso-ink:#183959;
+  --aviso-cor:#3544bb;
+  --aviso-fundo:#edf1ff;
+  --aviso-borda:#d5dcfa;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:11px 16px;
+  margin-top:18px;
+  border:1px solid var(--aviso-borda);
+  border-radius:14px;
+  color:var(--aviso-ink);
+  background:var(--surface,#fff);
+  box-shadow:0 2px 7px #112d5010;
+  line-height:1.45;
+  text-decoration:none;
+}
+.dark .aviso-email {
+  --aviso-ink:#e7f1ff;
+  --aviso-cor:#c5d3ff;
+  --aviso-fundo:#253c5e;
+  --aviso-borda:#405779;
+  background:#192a39;
+}
+.aviso-email:hover,.aviso-email[data-novo=true] {
+  background:var(--aviso-fundo);
+  border-color:var(--aviso-cor);
+}
+.aviso-email:focus-visible {outline:3px solid var(--aviso-cor);outline-offset:3px}
+.aviso-email__icone {
+  display:grid;
+  place-items:center;
+  flex:none;
+  height:38px;
+  width:38px;
+  border-radius:11px;
+  color:var(--aviso-cor);
+  background:var(--aviso-fundo);
+}
+.aviso-email[data-novo=true] .aviso-email__icone {background:#4149c5;color:white}
+.aviso-email__texto {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;font-size:14px;font-weight:600}
+.aviso-email__texto strong {color:var(--aviso-cor);font-weight:700}
+.aviso-email__acao {
+  display:flex;
+  align-items:center;
+  margin-left:auto;
+  gap:6px;
+  color:var(--aviso-cor);
+  font-weight:650;
+  font-size:13px;
+  white-space:nowrap;
+}
+.aviso-email:hover .aviso-email__acao{text-decoration:underline}
+@media (max-width:540px) {
+  .aviso-email {padding:10px;gap:8px;margin-top:12px}
+  .aviso-email__icone {width:32px;height:32px}
+  .aviso-email__texto {font-size:13px}
+  .aviso-email__acao {font-size:12px;gap:3px}
+}
+
+.aviso-email.aviso-email--vazio {
+  width:fit-content;
+  margin:10px 0 -12px auto;
+  min-height:42px;
+  gap:7px;
+  padding:8px 12px;
+  border-radius:10px;
+  background:transparent;
+  color:var(--aviso-cor);
+  font-size:13px;
+  font-weight:600;
+  box-shadow:none;
+}
+.aviso-email.aviso-email--vazio:hover {background:var(--aviso-fundo)}

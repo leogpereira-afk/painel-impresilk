@@ -86,11 +86,41 @@ export function mensagemDoStatus(status) {
 }
 
 const ouvintes = new Set();
-const avisar = () => ouvintes.forEach((fn) => fn());
+let identidadeObservada = null;
+
+// getSessao renova "visto". Uma leitura em outra aba nunca deve causar
+// nova leitura aqui, nem invalidar a caixa e os dados da própria pessoa.
+function identidadeAtual() {
+  const registro = lerSessaoArmazenada();
+  if (!registro) return null;
+  return JSON.stringify([registro.token, {...registro.sessao, visto:undefined}]);
+}
+
+function avisar() {
+  identidadeObservada = ouvintes.size ? identidadeAtual() : null;
+  ouvintes.forEach((fn) => fn());
+}
+
+function sincronizarAbas(evento) {
+  if (evento.key !== null && evento.key !== K_TOKEN && evento.key !== K_SESSAO) return;
+  // Uma entrada pode gerar vários eventos. Consulte o par atual, nunca
+  // misture valores dos eventos nem substitua uma sessão exclusiva da aba.
+  if (identidadeAtual() !== identidadeObservada) avisar();
+}
 
 export function aoMudarSessao(fn) {
+  if (!ouvintes.size && typeof window !== "undefined") {
+    identidadeObservada = identidadeAtual();
+    window.addEventListener?.("storage", sincronizarAbas);
+  }
   ouvintes.add(fn);
-  return () => ouvintes.delete(fn);
+  return () => {
+    ouvintes.delete(fn);
+    if (!ouvintes.size && typeof window !== "undefined") {
+      window.removeEventListener?.("storage", sincronizarAbas);
+      identidadeObservada = null;
+    }
+  };
 }
 
 export function getToken() {
@@ -160,6 +190,7 @@ export function senhaTrocada({ avisarTela = true } = {}) {
   const registro = lerSessaoArmazenada();
   if (registro) guardarSessao(registro.token, {...registro.sessao, trocarSenha:false});
   if (avisarTela) avisar();
+  else if (ouvintes.size) identidadeObservada = identidadeAtual();
 }
 
 // Vendedor da pessoa logada ("" = direcao ou conta sem vinculo, ve todos).
@@ -240,7 +271,8 @@ export async function comCracha(url, opcoes = {}) {
   if (resp.status === 401) {
     const corpo = await resp.clone().json().catch(() => null);
     if (corpo?.semSessao) {
-      sair("Sua sessao expirou (o cracha vale 12 horas). Entre de novo para continuar.");
+      // Uma resposta atrasada pertence ao crachá que fez o pedido.
+      if (getToken() === token) sair("Sua sessao expirou (o cracha vale 12 horas). Entre de novo para continuar.");
       throw new Error("Sua sessao expirou. Entre de novo.");
     }
   }

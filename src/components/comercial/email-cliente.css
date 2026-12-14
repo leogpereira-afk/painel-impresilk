@@ -1,0 +1,46 @@
+.email-cliente{
+  --ec-fundo:var(--at-fundo,#fff);
+  --ec-suave:var(--at-palido,#f1f2ff);
+  --ec-linha:var(--at-linha,#dfe6ee);
+  --ec-ativo:var(--at-azul,#4945ca);
+  --ec-tinta:var(--at-ink,#16375a);
+  color:var(--ec-tinta);margin:12px 0;min-width:0;overflow-wrap:anywhere;
+  font-size:13px;line-height:1.55;container-type:inline-size;
+}
+.email-cliente :is(.ec-toggle,.ec-menu>button,.ec-menu>a,.ec-tools>button,.ec-tools>a,.ec-subtitulo>button){
+  background:var(--ec-fundo);color:var(--ec-tinta);border-radius:9px;font-size:12px;line-height:1.4;
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:flex-start;text-align:left;
+  min-height:38px;gap:8px;padding:8px 10px;border:1px solid var(--ec-linha);font-weight:600;text-decoration:none;
+}
+.email-cliente .ec-toggle{background:var(--ec-suave);color:var(--ec-ativo);border:1px solid transparent;gap:6px}
+.email-cliente .ec-toggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.email-cliente .ec-corpo{margin-top:8px;padding:12px;border:1px solid var(--ec-linha);border-radius:12px;background:var(--ec-fundo)}
+.email-cliente .ec-titulo{margin:0 0 10px}
+.email-cliente .ec-menu,.email-cliente .ec-pair,.email-cliente .ec-perfil{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.email-cliente :is(.ec-menu,.ec-tools) svg{color:var(--ec-ativo);flex-shrink:0}
+.email-cliente :is(.ec-menu,.ec-tools,.ec-subtitulo)>:is(button,a):hover,.email-cliente .ec-toggle:hover{color:var(--ec-ativo);background:var(--ec-suave);border-color:var(--ec-ativo)}
+.email-cliente :is(button,a,select,input):focus-visible{outline:2px solid var(--ec-ativo);outline-offset:1px}
+.email-cliente .ec-form{display:grid;gap:9px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.email-cliente .ec-form label{display:block;font-size:12px;font-weight:600;min-width:0}
+.email-cliente .ec-form :is(input,select){
+ display:block;width:100%;border-radius:8px;min-height:38px;padding:7px 9px;font:inherit;font-weight:400;
+ margin-top:4px;color:var(--ec-tinta);background:var(--ec-fundo);border:1px solid var(--ec-linha);min-width:0
+}
+.email-cliente .ec-tools,.email-cliente .ec-subtitulo{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:9px}
+.email-cliente .ec-subtitulo{justify-content:space-between;margin:0 0 10px;border-top:1px solid var(--ec-linha);padding-top:8px}
+.email-cliente .ec-subtitulo>button{padding:6px 10px}
+.email-cliente .ec-tools .ec-primary{color:white;background:#4945ca;border-color:#4945ca}
+.email-cliente .ec-tools button:disabled{opacity:.6;cursor:default}
+.email-cliente .ec-perfil{margin:0}
+.email-cliente .ec-perfil dt{font-size:11px;font-weight:600;color:var(--ec-ativo)}
+.email-cliente .ec-perfil dd{margin:0}
+.email-cliente .ec-hist{padding:0;margin:0;list-style:none;max-height:250px;overflow-y:auto}
+.email-cliente .ec-hist li{display:grid;gap:3px;border-bottom:1px solid var(--ec-linha);padding:6px 0}
+.email-cliente .ec-hist strong{color:var(--ec-ativo)}
+.email-cliente .ec-corpo>[role=status]{display:block;padding:9px 0 0;color:var(--ec-ativo)}
+.email-cliente .ec-corpo [role=alert]{font-weight:600}
+@container(max-width:430px){
+ .email-cliente .ec-menu,.email-cliente .ec-pair,.email-cliente .ec-perfil{grid-template-columns:minmax(0,1fr)}
+ .email-cliente :is(.ec-toggle,.ec-menu>button,.ec-menu>a,.ec-tools>button,.ec-tools>a,.ec-subtitulo>button){min-height:44px}
+ .email-cliente .ec-form :is(input,select){font-size:16px;min-height:44px}
+}
