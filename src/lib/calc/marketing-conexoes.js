@@ -348,16 +348,26 @@ export function detalheDaLinha(f, papel) {
   // que a conexão não foi conferida (em vez de "falta conectar").
   if (conexaoDesconhecida(f)) return 'Não deu para conferir a conexão agora; o estado é o da última coleta.';
   const s = situacaoDaFonte(f);
-  if (s.chave === 'ok' && f.fonte === 'google' && f.dados?.perfil?.seguidores_estado === 'legado') {
+  // Conexões usa { leve: true }. Os avisos da coleta atual também vêm nessa
+  // resposta, ao contrário dos retratos detalhados da aba Dados.
+  const avisoAtual = (trecho) => !s.avisosVelhos && Array.isArray(f.avisos)
+    && f.avisos.some(a => typeof a === 'string' && a.includes(trecho));
+  if (s.chave === 'ok' && f.fonte === 'google'
+    && (f.dados?.perfil?.seguidores_estado === 'legado' || avisoAtual('O Google descontinuou o recurso Seguir.'))) {
     return 'O Google descontinuou a opção Seguir. O contador de seguidores está indisponível.';
   }
   if (s.chave === 'ok' && f.fonte === 'pinterest') {
     const video = f.dados?.top?.verificacao_video?.estado;
-    if (video === 'sem_atividade_video') return 'O ranking de vídeos está indisponível. Toda a atividade dos dias já processados veio de imagens.';
-    if (video === 'sem_videos_elegiveis') return 'O ranking de vídeos está indisponível. As listas de vídeos orgânicos e patrocinados vieram vazias.';
+    if (video === 'sem_atividade_video' || avisoAtual('Todas as impressões e interações dos dias fechados foram de imagens.')) {
+      return 'O ranking de vídeos está indisponível. Toda a atividade dos dias já processados veio de imagens.';
+    }
+    if (video === 'sem_videos_elegiveis' || avisoAtual('O Pinterest confirmou listas vazias nos formatos de vídeo orgânico e pago')) {
+      return 'O ranking de vídeos está indisponível. As listas de vídeos orgânicos e patrocinados vieram vazias.';
+    }
   }
-  if (s.chave === 'parcial' && f.fonte === 'meta' && f.partes?.instagram?.codigo === 'publico_insuficiente'
-    && f.dados?.instagram?.demografia?.engajados_restritos?.length
+  if (s.chave === 'parcial' && f.fonte === 'meta' && f.partes?.instagram?.estado === 'parcial'
+    && (f.partes.instagram.codigo === 'publico_insuficiente' || !f.partes.instagram.codigo)
+    && (f.dados?.instagram?.demografia?.engajados_restritos?.length || avisoAtual('A Meta exige pelo menos 100 interações nos últimos 30 dias'))
     && Object.entries(f.partes).every(([k, p]) => k === 'instagram' || p?.estado === 'ok')) {
     return 'O Instagram exige pelo menos 100 interações nos últimos 30 dias para detalhar o público que interagiu.';
   }

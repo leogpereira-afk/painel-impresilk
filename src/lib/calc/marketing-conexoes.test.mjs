@@ -780,3 +780,24 @@ test('a linha expõe as limitações de leitura sem abrir os avisos e sem promet
   m.partes.pagina = { estado: 'erro' };
   assert.doesNotMatch(detalheDaLinha(m, 'gestao'), /100 interações/);
 });
+
+test('Conexões usa a resposta leve, sem dados, e ignora aviso velho após trocar o acesso', () => {
+  const leve = (nome, aviso) => {
+    const f = structuredClone(CHEIAS.fontes[nome]);
+    delete f.dados;
+    f.avisos = [aviso];
+    return f;
+  };
+  const p = leve('pinterest', 'Ranking de vídeos indisponível. Todas as impressões e interações dos dias fechados foram de imagens. Não houve atividade de vídeo registrada nesse intervalo.');
+  assert.match(detalheDaLinha(p, 'gestao'), /atividade.*imagens/i);
+  const g = leve('google', 'O Google descontinuou o recurso Seguir. O total de seguidores do Perfil da Empresa está indisponível (404).');
+  assert.match(detalheDaLinha(g, 'gestao'), /Seguir/);
+  g.conexao.conectadoEm = '2026-11-30T18:00:00Z';
+  assert.doesNotMatch(detalheDaLinha(g, 'gestao') || '', /Seguir/);
+  const m = leve('meta', 'Instagram · Público insuficiente para detalhar alguns aspectos do perfil de quem interagiu. A Meta exige pelo menos 100 interações nos últimos 30 dias para exibir esses dados.');
+  m.estado = 'parcial';
+  m.partes.instagram = { estado: 'parcial', codigo: 'publico_insuficiente' };
+  assert.match(detalheDaLinha(m, 'gestao'), /100 interações.*30 dias/);
+  m.avisos = [];
+  assert.doesNotMatch(detalheDaLinha(m, 'gestao'), /100 interações/);
+});
