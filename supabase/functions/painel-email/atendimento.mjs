@@ -46,7 +46,7 @@ async function lerCorpo(req){
   }
   return JSON.parse(corpo+dec.decode());
 }
-export async function atenderEmail(req,{autenticar,configuracao=()=>'',resolver,executar,preferencias}){
+export async function atenderEmail(req,{autenticar,configuracao=()=>'',resolver,executar,preferencias,listarCaixas,consultarCaixa}){
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(req.method!=='POST')return json({erro:'Use POST.'},405);
   const token=req.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
@@ -59,18 +59,31 @@ export async function atenderEmail(req,{autenticar,configuracao=()=>'',resolver,
   try{b=await lerCorpo(req);}catch{return json({erro:'Pedido inválido ou muito grande.'},400);}
   // Um login diferente em outra aba não pode enviar o rascunho da conta anterior.
   if(b?.usuarioEsperado!==s.sub)return json({erro:'Sua conta mudou. Reabra o Painel.'},403);
+  const delegada=Object.hasOwn(b,'caixaId');
+  const negada=()=>json({erro:'Acesso a esta caixa não autorizado.',codigo:'caixa_negada'},403);
+  if(b.action==='caixas'){
+    if(delegada||Object.keys(b).some(k=>!['action','usuarioEsperado'].includes(k)))return negada();
+    if(s.master!==true||!listarCaixas)return json({caixas:[]});
+    try{return json({caixas:await listarCaixas(s)});}
+    catch{return json({erro:'Não foi possível consultar as caixas.'},503);}
+  }
+  if(delegada&&(s.master!==true||!consultarCaixa||typeof b.caixaId!=='string'||
+    !['pastas','listar','buscar','ler'].includes(b.action)))return negada();
   let conta;
-  try{conta=resolver?await resolver(s):contaDaSessao(s,configuracao());}
-  catch{return json({erro:'Não foi possível conferir o vínculo de e-mail.'},503);}
+  try{
+    conta=delegada?await consultarCaixa(s,b.caixaId,b.action):
+      resolver?await resolver(s):contaDaSessao(s,configuracao());
+  }catch{return json({erro:'Não foi possível conferir o vínculo de e-mail.'},503);}
+  if(delegada&&(!conta||(!conta.pendente&&(conta.somenteLeitura!==true||conta.vinculo!==b.caixaId))))return negada();
   if(!conta)return json({codigo:'sem_vinculo',erro:'Seu e-mail ainda não está vinculado ao Painel.'},403);
-  if(conta.pendente)return json({codigo:'ativacao_pendente',erro:'Seu e-mail está cadastrado. A conexão com a Locaweb aguarda ativação.'},403);
-  if((b.action==='preferencias'||b.action==='silk')&&typeof preferencias==='function'){
+  if(conta.pendente)return json({codigo:'ativacao_pendente',erro:'O e-mail está cadastrado. A conexão com a Locaweb aguarda ativação.'},403);
+  if(!delegada&&(b.action==='preferencias'||b.action==='silk')&&typeof preferencias==='function'){
     try{return json(await preferencias(conta.vinculo?{...s,vinculo:conta.vinculo}:s,b));}
     catch{return json({erro:'Não foi possível acessar este recurso. Tente novamente.'},503);}
   }
   let pedido;
   try{
-    const {usuarioEsperado:_usuarioEsperado,...campos}=b;
+    const {usuarioEsperado:_usuarioEsperado,caixaId:_caixaId,...campos}=b;
     pedido=validarPedidoEmail(campos);
   }catch{return json({erro:'Confira os campos, o destinatário e os anexos.'},400);}
   try{

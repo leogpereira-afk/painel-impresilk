@@ -1,3 +1,7 @@
+## Central Comercial · consulta de caixas pela Direção · 14/12/2026
+
+Seletor de caixa para o único vínculo de Direção autorizado. Consulta em modo de leitura, preservando a situação das mensagens, os acessos individuais e o aviso pessoal. O cadastro de autorização é uma operação privada separada da migração. Revisões paralelas preservadas.
+
 ## Licitações · Prontidão, Indústrias e Atas · codex · 14/12/2026
 
 Publicação da interface autorizada pelo dono após a prévia. Inclui Documentos, prontidão por edital, carteira industrial e atas. Os novos registros e anexos de Indústrias e Atas ficam na memória da aba. Sem migração, alteração de cadastros, envio de comunicações ou transferência da vez da Central Comercial.

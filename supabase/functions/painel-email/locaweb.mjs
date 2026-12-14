@@ -1,4 +1,4 @@
-// Exclusivo do servidor. A conta vem do vínculo do usuário autenticado.
+// Exclusivo do servidor. A conta e o modo de consulta vêm do vínculo autorizado.
 // Cada operação usa uma conexão própria e nunca aceita host ou remetente do navegador.
 import { Buffer } from 'node:buffer';
 import { parseDocument } from 'htmlparser2';
@@ -225,7 +225,7 @@ async function ler(imap, caixa, pedido, conta) {
       restaurarEdicao(mensagem, email);
     }
   }
-  if (pedido.pasta === 'entrada' && !mensagem.lida) {
+  if (conta.somenteLeitura !== true && pedido.pasta === 'entrada' && !mensagem.lida) {
     mensagem.lida = !!(await imap.messageFlagsAdd(uid, ['\\Seen'], { uid: true }));
   }
   return { mensagem };
@@ -373,7 +373,8 @@ async function consultar(imap, pedido, conta) {
         padrao.some(p => p[0] === pedido.pasta)) return { mensagens: [], mais: false };
     throw erro;
   }
-  const readOnly = pedido.action === 'listar' || (pedido.action === 'ler' && pedido.pasta !== 'entrada');
+  const readOnly = conta.somenteLeitura === true || pedido.action === 'listar' ||
+    (pedido.action === 'ler' && pedido.pasta !== 'entrada');
   const caixa = await imap.mailboxOpen(caminho, { readOnly });
   switch (pedido.action) {
     case 'listar': return listar(imap, caixa, pedido.pagina, pedido.pasta);
@@ -596,6 +597,9 @@ async function enviar(conta, pedido, deps) {
 
 export async function executarLocaweb(conta, pedido, deps = servicos) {
   try {
+    // A consulta delegada é restrita antes de abrir qualquer transporte.
+    if (conta.somenteLeitura === true && !['pastas', 'listar', 'buscar', 'ler'].includes(pedido.action))
+      throw new ErroCaixa('invalido');
     if (pedido.action === 'aviso') return await comImap(conta, deps, aviso);
     if (pedido.action === 'enviar') return await enviar(conta, pedido, deps);
     if (pedido.action === 'rascunho') return await comImap(conta, deps, i => salvarRascunho(i, conta, pedido));

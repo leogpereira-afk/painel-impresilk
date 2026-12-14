@@ -13,7 +13,7 @@ const escrever = {
 const ler = { action: 'ler', pasta: 'entrada', id: '73:4' };
 const listar = { action: 'listar', pasta: 'entrada', pagina: 1 };
 
-function simular() {
+function simular(contaDoServidor = conta) {
   const chamadas = [];
   const bytes = Buffer.from([
     'From: Cliente <cliente@example.org>', 'Reply-To: retorno@example.org', 'Subject: Pedido',
@@ -51,7 +51,7 @@ function simular() {
     smtp(op) { chamadas.push(['configSmtp', op]); return smtp; },
   };
   return {
-    caixa, cabecalho, imap, smtp, executar: p => executarLocaweb(conta, p, deps),
+    caixa, cabecalho, imap, smtp, executar: p => executarLocaweb(contaDoServidor, p, deps),
     atos: nome => chamadas.filter(([ato]) => ato === nome),
   };
 }
@@ -95,6 +95,35 @@ Deno.test('lê por UID, extrai somente texto e marca lida depois de converter', 
   assert.deepEqual(a.atos('marcar'), [['marcar', '4', ['\\Seen'], { uid: true }]]);
   assert.equal(a.atos('buscar')[1][2].source.maxLength, 7 * 1024 * 1024 + 1);
   assert.deepEqual(a.atos('buscar')[1][3], { uid: true });
+});
+
+Deno.test('consulta da direção abre pastas só para leitura e preserva a marca de não lida', async () => {
+  const a = simular({ ...conta, somenteLeitura: true });
+  a.imap.search = () => [4, 8];
+  const { pastas } = await a.executar({ action: 'pastas' });
+  assert.ok(pastas.some(p => p.id === 'entrada'));
+  assert.equal((await a.executar(listar)).mensagens.length, 2);
+  const busca = await a.executar({ action: 'buscar', pasta: 'enviados', busca: 'Pedido', pagina: 1 });
+  assert.equal(busca.mensagens.length, 2);
+  const { mensagem } = await a.executar({ ...ler, somenteLeitura: false });
+  assert.equal(mensagem.texto.trim(), 'Medidas da placa');
+  assert.equal(mensagem.lida, false);
+  a.cabecalho.flags.add('\\Seen');
+  assert.equal((await a.executar(ler)).mensagem.lida, true);
+  assert.deepEqual(a.atos('abrir').map(([, path, op]) => [path, op.readOnly]), [
+    ['INBOX', true], ['INBOX.Trabalho', true], ['INBOX', true], ['INBOX', true],
+  ]);
+  assert.equal(a.atos('marcar').length, 0);
+  assert.equal(a.atos('configSmtp').length, 0);
+});
+
+Deno.test('consulta da direção recusa qualquer outra ação antes de conectar a IMAP ou SMTP', async () => {
+  const a = simular({ ...conta, somenteLeitura: true });
+  for (const action of ['enviar', 'rascunho', 'criarPasta', 'mover', 'marcar', 'aviso', 'pendencias', 'preferencias', 'silk', 'nova']) {
+    await assert.rejects(a.executar({ ...escrever, ...ler, action, somenteLeitura: false }), { codigo: 'invalido' });
+  }
+  assert.equal(a.atos('configImap').length, 0);
+  assert.equal(a.atos('configSmtp').length, 0);
 });
 
 Deno.test('o UID precisa ser único e pertencer à geração atual da pasta', async () => {

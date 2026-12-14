@@ -25,7 +25,7 @@ Abra `Previa-Comercial.html` no Chrome e clique em **Abrir caixa** no aviso de e
 
 ## Operação privada
 
-A função `painel-email` valida a assinatura do crachá do Painel, a vigência e a revogação. A identificação da caixa parte de uma consulta feita no servidor à visão `painel_email_vinculos_ativos`, restrita ao serviço. O ID da conta, a ficha, o login e o eventual código de vendedor devem coincidir com o cadastro ativo. Um vínculo não concede nenhuma permissão sobre outros módulos. Cada caixa tem um identificador próprio. Nenhum usuário, inclusive a direção, escolhe o remetente ou a caixa de outra pessoa.
+A função `painel-email` valida a assinatura do crachá do Painel, a vigência e a revogação. A identificação da caixa parte de uma consulta feita no servidor à visão `painel_email_vinculos_ativos`, restrita ao serviço. O ID da conta, a ficha, o login e o eventual código de vendedor devem coincidir com o cadastro ativo. Um vínculo não concede nenhuma permissão sobre outros módulos. Cada caixa tem um identificador próprio. O remetente pertence sempre à própria sessão. A consulta de outra caixa depende da autorização de Direção descrita abaixo.
 
 A tabela `painel_email_vinculos` guarda os endereços individuais aprovados com origem e vínculo exclusivo. Pode haver um cadastro sem conexão. Vincule apenas o endereço confirmado da pessoa. Não associe contas coletivas por semelhança de nomes e não substitua um endereço conflitante. Não grave dados reais em migrações, no repositório ou na interface pública.
 
@@ -38,6 +38,19 @@ As conexões usam [os servidores de e-mail da Locaweb](https://www.locaweb.com.b
 A migração `20261214163611_email_preferencias_comercial.sql` cria uma tabela por usuário e vendedor, com versão para detectar edições simultâneas. A coluna histórica `vendedor` usa a chave do vínculo de caixa na função atual, inclusive para outros setores. Contém preferências, modelos, regras, assinatura, chaves de pendências e origens de mensagens. A função autorizada usa o serviço para leitura, inclusão e atualização. A migração foi exercitada em banco efêmero de teste.
 
 O Silk da prévia usa regras locais de texto. Para integrar um serviço aprovado, a função reconhece `SILK_EMAIL_URL`, `SILK_EMAIL_TOKEN` e `SILK_EMAIL_MODELO`. A URL deve apontar ao endpoint HTTPS completo compatível com Chat Completions. A ação exige confirmação para compartilhar até 12 mil caracteres do texto selecionado para análise. Esse texto pode conter dados de clientes. Anexos, contatos e histórico não são incluídos automaticamente. O vendedor revisa e aplica a sugestão.
+
+## Escolher caixa
+
+Na área de e-mail, o titular autorizado usa **Escolher caixa**, pesquisa pelo nome ou endereço e seleciona a conta. **Minha caixa** volta à caixa pessoal. Para consultar a equipe durante a escrita, minimize o rascunho e aguarde o salvamento. A escolha só dura enquanto a tela estiver aberta. O aviso do Início continua sendo o da própria conta.
+
+A consulta permite listar pastas, pesquisar, ler mensagens e baixar anexos. Preserva a situação de leitura da equipe. A triagem automática, a edição de rascunhos, o envio, a alteração de configurações e as ferramentas de CRM e IA ficam desativados na caixa consultada. As verificações de leitura são executadas no servidor e no transporte.
+
+### Operação da consulta
+
+1. Aplique `email_consulta_direcao` depois de `email_referencia_credencial`. A autorização começa vazia. Somente um vínculo pode estar autorizado por vez. O login precisa também de sessão assinada de direção, vigente e sem revogação. Permissões amplas de módulos não substituem essa autorização.
+2. Após aprovação, publique a função, confira o código servido e cadastre em `painel_email_direcao.vinculo_id` apenas o vínculo individual ativo do diretor confirmado. A visão privada revalida os dois vínculos a cada consulta. A lista enviada ao navegador contém somente identificador da caixa, nome, endereço e indicador de caixa própria. O histórico privado em `painel_email_consultas` guarda identificadores do leitor e da caixa, operação solicitada e data, sem conteúdo das mensagens.
+3. Para suspender a consulta, retire somente o registro de autorização de `painel_email_direcao`. A próxima requisição delegada é negada. As caixas individuais e seus históricos permanecem intactos. Antes de reverter a função, retire a permissão e reverta a tela.
+4. Confira as regras com `node --test tests/email-vinculos.test.mjs`, os testes Deno e `tests/browser/email-direcao.mjs` no servidor local em modo review. O perfil `comercial-direcao` da revisão e suas caixas usam dados fictícios.
 
 ## Verificação antes da publicação
 

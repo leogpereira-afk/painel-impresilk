@@ -5,7 +5,7 @@ const caixas=new Map(), filas=new Map();
 const tamanhoPagina = 20;
 
 function criarCaixa(usuario) {
-  const nome = usuario === 'ana-exemplo' ? 'ana' : usuario === 'beatriz-exemplo' ? 'beatriz' : usuario==='bancos-exemplo'?'administrativo':'vendas' + (caixas.size + 1);
+  const nome = usuario === 'direcao-exemplo' ? 'direcao' : usuario === 'ana-exemplo' ? 'ana' : usuario === 'beatriz-exemplo' ? 'beatriz' : usuario==='bancos-exemplo'?'administrativo':'vendas' + (caixas.size + 1);
   const email = nome + '@impresilk.example';
   const agora = Date.now();
   function mensagem(id, minutos, de, assunto, texto, lida = true, anexos = []) {
@@ -84,12 +84,23 @@ const resumo=(m,pasta)=>{
   const {id,de,para,cc,assunto,data,lida,anexos,estrela,respondida}=m;
   return {id,pasta,de,para,cc,assunto,data,lida,estrela:!!estrela,respondida:!!respondida,anexos:anexos.length>0};
 };
-export function previaEmail(pedido,usuario='ana-exemplo'){
-  const proxima=(filas.get(usuario)||Promise.resolve()).then(()=>operar(pedido,usuario));
+const diretorio=[
+  {id:'direcao-exemplo',nome:'Direção',email:'direcao@impresilk.example',propria:true},
+  {id:'ana-exemplo',nome:'Ana Exemplo',email:'ana@impresilk.example',propria:false},
+  {id:'beatriz-exemplo',nome:'Beatriz Exemplo',email:'beatriz@impresilk.example',propria:false},
+];
+export function previaEmail(pedido,usuario='ana-exemplo',caixaId){
+  if(pedido.action==='caixas')return Promise.resolve({caixas:usuario==='direcao-exemplo'?diretorio:[]});
+  if(caixaId!==undefined){
+    if(usuario!=='direcao-exemplo'||!diretorio.some(c=>!c.propria&&c.id===caixaId)||
+        !['pastas','listar','buscar','ler'].includes(pedido.action))throw Error('Consulta indisponível.');
+    usuario=caixaId;
+  }
+  const proxima=(filas.get(usuario)||Promise.resolve()).then(()=>operar(pedido,usuario,caixaId!==undefined));
   filas.set(usuario,proxima.catch(()=>{}));
   return proxima;
 }
-async function operar(dados,usuario){
+async function operar(dados,usuario,leitura=false){
   if(typeof usuario!=='string'||!usuario.trim())throw Error('Entre no Painel para consultar sua caixa.');
   const b=['preferencias','silk'].includes(dados?.action)?dados:validarPedidoEmail(dados);
   const {action,pasta,pagina=1,id}=b;
@@ -103,7 +114,7 @@ async function operar(dados,usuario){
     return m;
   }
   if(action==='aviso'){
-    if(!['ana-exemplo','beatriz-exemplo','bancos-exemplo'].includes(usuario))return {naoLidas:0,ultimaNaoLida:null};
+    if(!['ana-exemplo','beatriz-exemplo','bancos-exemplo','direcao-exemplo'].includes(usuario))return {naoLidas:0,ultimaNaoLida:null};
     const novas=c.entrada.filter(m=>!m.lida);
     return {naoLidas:novas.length,ultimaNaoLida:novas[0]?.id||null};
   }
@@ -152,6 +163,7 @@ async function operar(dados,usuario){
   }
   const m=achar(pasta,id);
   if(action==='ler'){
+    if(leitura)return {mensagem:structuredClone({...m,pasta})};
     m.lida=true;
     return salvar({mensagem:structuredClone({...m,pasta})});
   }

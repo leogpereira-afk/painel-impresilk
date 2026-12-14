@@ -34,19 +34,19 @@ function Arquivo({a}){
     {abrir&&href&&(tipo==='application/pdf'?<iframe title={a.nome} src={href}/>:<img alt={a.nome} src={href}/>)}
   </div>;
 }
-export default function LeitorEmail({comercial,m,usuario,email,voltar,compor,marcar,mover,erro,pendencia,pendente,pastas,aplicarRegra,silkLocal,perguntar,consultar,restaurar,selecionar}){
+export default function LeitorEmail({somenteLeitura=false,comercial,m,usuario,email,voltar,compor,marcar,mover,erro,pendencia,pendente,pastas,aplicarRegra,silkLocal,perguntar,consultar,restaurar,selecionar}){
   const [silkTexto,setSilk]=useState(''),[resposta,setResposta]=useState(false);
   const [destino,setDestino]=useState(''),[sempre,setSempre]=useState(false),[anteriores,setAnteriores]=useState([]);
   const [processando,setProcessando]=useState(false);
   const [pastaAberta,setPastaAberta]=useState(false);
   useEffect(()=>{
     if(!m?.assunto||!emailDe(pessoa(m))||['spam','lixeira'].includes(m.pasta))return;
-    let ativo=true;
-    consultar({action:'buscar',busca:assuntoBase(m.assunto).slice(0,180),pagina:1}).then(r=>{
-      if(ativo)setAnteriores(r.mensagens.filter(o=>!['spam','lixeira','rascunhos'].includes(o.pasta)&&chaveEmail(o)!==chaveEmail(m)&&
+    const ctl=new AbortController();
+    consultar({action:'buscar',busca:assuntoBase(m.assunto).slice(0,180),pagina:1},ctl.signal).then(r=>{
+      if(!ctl.signal.aborted)setAnteriores(r.mensagens.filter(o=>!['spam','lixeira','rascunhos'].includes(o.pasta)&&chaveEmail(o)!==chaveEmail(m)&&
         normal(assuntoBase(o.assunto))===normal(assuntoBase(m.assunto))&&emailDe(pessoa(o))===emailDe(pessoa(m))));
-    }).catch(()=>{if(ativo)setAnteriores([]);});
-    return ()=>{ativo=false;};
+    }).catch(()=>{if(!ctl.signal.aborted)setAnteriores([]);});
+    return ()=>ctl.abort();
   },[m?.id,m?.pasta,consultar,m]);
   async function ajuda(tipo){
     setProcessando(true);setResposta(false);
@@ -57,7 +57,7 @@ export default function LeitorEmail({comercial,m,usuario,email,voltar,compor,mar
   return <article className="em-leitor">
     <div className="em-tools em-leitor-tools">
       <button className="em-ico" onClick={voltar} aria-label="Voltar à lista" title="Voltar à lista"><ArrowLeft size={18}/></button>
-      {m&&<>
+      {m&&!somenteLeitura&&<>
         <button className="em-ico" onClick={()=>marcar(m,{estrela:!m.estrela})} aria-label="Favoritar mensagem" title="Favoritar" aria-pressed={m.estrela}><Star size={17} fill={m.estrela?'currentColor':'none'}/></button>
         {!spam&&!lixo&&<button className="em-ico" aria-label="Aguardando retorno" title="Aguardando retorno" aria-pressed={pendente} onClick={()=>pendencia(m)}><Clock3 size={17}/></button>}
         <button className="em-ico" aria-label={m.lida?'Marcar como não lida':'Marcar como lida'} title={m.lida?'Marcar como não lida':'Marcar como lida'} onClick={()=>marcar(m,{lida:!m.lida})}>{m.lida?<Mail size={17}/>:<MailOpen size={17}/>}</button>
@@ -68,7 +68,7 @@ export default function LeitorEmail({comercial,m,usuario,email,voltar,compor,mar
       </>}
     </div>
     {erro?<p className="em-estado" role="alert">{erro}</p>:!m?<p className="em-estado" role="status">Abrindo mensagem…</p>:<>
-      {pastaAberta&&<div className="em-mover">
+      {!somenteLeitura&&pastaAberta&&<div className="em-mover">
         <div className="em-tools"><select aria-label="Mover para" value={destino} onChange={e=>setDestino(e.target.value)}><option value="">Escolha a pasta</option>
           {Object.entries(pastas).filter(([k])=>k!==m.pasta&&!['enviados','rascunhos','lixeira'].includes(k)).map(([k,t])=><option key={k} value={k}>{t}</option>)}</select>
           <button className="em-btn prim" disabled={!destino} onClick={()=>sempre?aplicarRegra(m,destino):mover(m,destino)}>Mover</button></div>
@@ -85,7 +85,7 @@ export default function LeitorEmail({comercial,m,usuario,email,voltar,compor,mar
         {m.anexos.length>1&&<button className="em-link" onClick={()=>m.anexos.filter(a=>a.base64&&nomeAnexoValido(a.nome)).forEach(baixarAnexo)}>Baixar todos</button>}</div>
         {m.anexos.map((a,i)=><Arquivo key={i} a={a}/>)}
       </div>}
-      {!spam&&!lixo&&<>
+      {!somenteLeitura&&!spam&&!lixo&&<>
       <div className="em-tools em-respostas">
         {m.responderPara&&<button className="em-btn prim" onClick={()=>compor(prepararResposta(m,'resposta',email))}><Reply size={15}/>Responder</button>}
         {m.responderPara&&m.pasta!=='enviados'&&<button className="em-btn" onClick={()=>compor(prepararResposta(m,'todos',email))}><ReplyAll size={15}/>Responder a todos</button>}
