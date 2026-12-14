@@ -6423,7 +6423,6 @@
        "interacoes": 533
       }
      ],
-     "seguidores": 57,
      "termos": [
       {
        "mes": "2026-09",
@@ -6705,7 +6704,13 @@
         "criada_em": "2026-09-10T10:00:00Z"
        }
       ]
-     }
+     },
+     "seguidores_estado": "disponivel",
+     "seguidores_historico": {
+      "total": 57,
+      "em": "2026-10-14"
+     },
+     "seguidores": 57
     }
    },
    "avisos": [

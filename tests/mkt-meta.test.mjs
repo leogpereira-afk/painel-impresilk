@@ -551,15 +551,59 @@ test('Instagram 3006/2874010: a falta de público entre os engajados preserva a 
   const ig = r.dados.instagram;
   assert.deepEqual(ig.demografia?.seguidores.cidade, { 'Belo Horizonte, Minas Gerais': 2600, 'Contagem, Minas Gerais': 400 });
   assert.deepEqual(ig.demografia.engajados, { idade: null, cidade: null, pais: null, genero: null });
+  assert.deepEqual(ig.demografia.engajados_restritos, ['idade', 'cidade', 'pais', 'genero']);
   assert.equal(ig.por_semana.length, 8);
   assert.equal(ig.alcance_por_dia.length, 28);
   assert.deepEqual([r.estado, r.partes.instagram.estado, r.partes.instagram.codigo], ['parcial', 'parcial', 'publico_insuficiente']);
   assert.equal(r.avisos.filter(a => a.includes('perfil de quem interagiu')).length, 1);
+  assert.match(r.avisos.find(a => a.includes('perfil de quem interagiu')), /100 interações nos últimos 30 dias/);
   assert.match(r.partes.instagram.motivo, /público/i);
   assert.doesNotMatch(r.avisos.join(' '), /Not enough users|engaged_audience|não entregou os números da conta|reconectar/i);
   assert.ok(logs.some(x => x.includes('3006/2874010') && x.includes('engaged_audience_demographics')));
-  assert.ok(pedidos.filter(p => p.op.rotulo === 'meta:instagram:demografia').length <= 12);
+  const demograficos = pedidos.filter(p => p.op.rotulo === 'meta:instagram:demografia');
+  assert.ok(demograficos.length <= 12);
+  for (const { url } of demograficos) {
+    const q = new URL(url).searchParams;
+    assert.equal(q.get('timeframe'), 'this_month');
+    assert.equal(q.has('since') || q.has('until'), false);
+  }
   semToken(JSON.stringify(r) + logs.join('\n'));
+});
+
+test('Instagram: distingue o recorte restrito de quem interagiu de listas ausentes e dados disponíveis', async () => {
+  const { ctx } = montar({ rota: (u) => {
+    if (u.searchParams.get('breakdown') === 'country' && metricasDe(u.href).includes('engaged_audience_demographics')) throw publicoInsuficiente();
+  } });
+  const r = await meta.coletar(ctx);
+  const demo = r.dados.instagram.demografia;
+  assert.deepEqual(demo.engajados_restritos, ['pais']);
+  assert.deepEqual(demo.engajados.idade, { '25-34': 90 });
+  assert.equal(demo.engajados.pais, null);
+  assert.equal(demo.engajados.cidade, null);
+  assert.deepEqual(demo.seguidores.pais, { BR: 5100, PT: 20 });
+  assert.equal(r.partes.instagram.estado, 'parcial');
+});
+
+test('Instagram: o mínimo de interações não se aplica à falta de público de seguidores', async () => {
+  const { ctx } = montar({ rota: (u) => {
+    if (metricasDe(u.href).includes('follower_demographics')) throw publicoInsuficiente();
+  } });
+  const r = await meta.coletar(ctx);
+  assert.equal(r.dados.instagram.demografia.engajados_restritos, undefined);
+  assert.deepEqual(r.dados.instagram.demografia.engajados.idade, { '25-34': 90 });
+  assert.equal(r.partes.instagram.codigo, 'publico_insuficiente');
+  assert.doesNotMatch(r.avisos.join(' '), /100 interações/);
+});
+
+test('Instagram: preserva a indicação de restrição quando nenhum dado demográfico veio', async () => {
+  const { ctx } = montar({ rota: (u) => {
+    if (caminho(u.href) === `/${IG}/insights` && u.searchParams.get('timeframe') === 'this_month') throw publicoInsuficiente();
+  } });
+  const r = await meta.coletar(ctx);
+  assert.deepEqual(r.dados.instagram.demografia?.engajados_restritos, ['idade', 'cidade', 'pais', 'genero']);
+  assert.equal(r.partes.instagram.estado, 'parcial');
+  assert.match(r.avisos.join(' '), /perfil dos seguidores/);
+  assert.match(r.avisos.join(' '), /100 interações nos últimos 30 dias/);
 });
 
 test('Instagram 3006/2874010: a limitação de uma semana não elimina as demais janelas nem a leitura de alcance', async () => {

@@ -92,7 +92,8 @@
  *                visualizacoes_por_seguidor, toques_por_botao } ,   // objetos { chave: n } | null
  *     demografia: { periodo: 'this_month',
  *                   seguidores: { idade, cidade, pais, genero },  // { chave: n } | null (top 45)
- *                   engajados:  { idade, cidade, pais, genero } },
+ *                   engajados:  { idade, cidade, pais, genero },
+ *                   engajados_restritos?: [chaves dos recortes recusados por público insuficiente] },
  *     midias: [{ id, tipo, produto, data, criado_em, link, titulo, miniatura, ia,
  *                curtidas, comentarios, salvamentos, compartilhamentos, repostagens,
  *                visualizacoes, alcance, interacoes, seguiram, visitas_perfil, atividade_perfil,
@@ -1418,15 +1419,21 @@ export async function coletar(ctx) {
 
       // A demografia dos seguidores e a de quem interagiu podem ter
       // coberturas diferentes, mesmo para uma única conta.
+      // Para quem interagiu, this_month cobre os últimos 30 dias. Desde a
+      // v20 a Meta não aceita last_90_days nem um intervalo personalizado.
+      // https://developers.facebook.com/documentation/instagram-platform/api-reference/instagram-user/insights
       const demo = { periodo: 'this_month', seguidores: {}, engajados: {} };
+      const restritos = [];
       let algum = false;
       for (const [b, k] of Object.entries(DEMOGRAFIA)) {
         const d = await insights('instagram', ig.id, ['follower_demographics', 'engaged_audience_demographics'], { period: 'lifetime', timeframe: 'this_month', metric_type: 'total_value', breakdown: b }, token, 'meta:instagram:demografia', `demo:${b}`);
         demo.seguidores[k] = q(d, 'follower_demographics', b);
         demo.engajados[k] = q(d, 'engaged_audience_demographics', b);
+        if (poucoPublico.has(`demo:${b}|engaged_audience_demographics`)) restritos.push(k);
         if (demo.seguidores[k] || demo.engajados[k]) algum = true;
       }
-      conta.demografia = algum ? demo : null;
+      if (restritos.length) demo.engajados_restritos = restritos;
+      conta.demografia = algum || restritos.length ? demo : null;
     });
   }
 
@@ -1738,9 +1745,13 @@ export async function coletar(ctx) {
   // Uma falha de permissão, limite ou serviço tem precedência sobre a
   // cobertura. O aviso específico continua disponível entre os detalhes.
   if (poucoPublico.size && !tokenMorto) {
-    const nomes = [...poucoPublico].map(k => NOME_METRICA[k.split('|')[1]] ?? 'uma das métricas');
+    const metricas = new Set([...poucoPublico].map(k => k.split('|')[1]));
     marcar('instagram', 'parcial', 'publico_insuficiente');
-    avisar(`Instagram: a Meta não exibiu ${emLista(nomes)} em alguns recortes por público insuficiente.`);
+    if (metricas.delete('engaged_audience_demographics')) {
+      avisar('Instagram · Público insuficiente para detalhar alguns aspectos do perfil de quem interagiu. A Meta exige pelo menos 100 interações nos últimos 30 dias para exibir esses dados.');
+    }
+    const nomes = [...metricas].map(m => NOME_METRICA[m] ?? 'uma das métricas');
+    if (nomes.length) avisar(`Instagram: a Meta não exibiu ${emLista(nomes)} em alguns recortes por público insuficiente.`);
     log(`meta instagram: público insuficiente (código 3006/2874010) em ${[...poucoPublico].join(', ')}`);
   }
   const em = agoraIso();

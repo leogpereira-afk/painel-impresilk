@@ -1,3 +1,7 @@
+## Marketing · indicadores da Impresilk · 13/12/2026
+
+Continuação do trabalho de Marketing em paralelo. A coleta identifica o contador legado de seguidores do Google, informa a restrição de público do Instagram e verifica a disponibilidade de vídeos no Pinterest. A aba Dados separa os resultados atuais do histórico. Escopo limitado a Marketing, sem alterar contas, acessos ou campanhas.
+
 ## Marketing · leituras de Google, Instagram e Pinterest · 13/12/2026
 
 Revisão dos conectores de Marketing em paralelo com Licitações e Entrada com Google. A coleta separa os indicadores de público restrito no Instagram, verifica a cobertura das avaliações do Google e distingue uma falha do ranking de vídeos de uma lista vazia no Pinterest. Mantém as mesmas contas, permissões e regras de acesso.

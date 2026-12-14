@@ -106,6 +106,9 @@
  *   semana:  TOP,             // última semana fechada, por engajamento
  *   periodo: TOP,             // a janela inteira (8 semanas e a atual), por engajamento
  *   video:   TOP,             // Pins de vídeo na janela inteira, por visualizações (VIDEO_MRC_VIEW)
+ *   verificacao_video?: { inicio, fim, pins_so_imagem, impressoes_video, engajamento_video,
+ *     estado: 'sem_videos_elegiveis' | 'inconclusiva', observacao }
+ *   // Evidência alternativa quando o ranking falhou. Não é contagem de visualizações.
  * }
  * TOP = { inicio, fim, ordem, dados_ate: ISO | null, tempo_real: bool | null,
  *         pins: [{ id, url, pronto: bool | null, ...M }] }
@@ -875,6 +878,12 @@ async function paginar(cli, nome, caminho, params, maxPaginas) {
       falha = r.motivo;
       break;
     }
+    if (nome === 'pins' && (!Array.isArray(r.dados?.items) || (r.dados.bookmark != null && typeof r.dados.bookmark !== 'string'))) {
+      // Não tomar uma resposta quebrada como a última página de um catálogo.
+      if (!paginas) return { ok: false, motivo: 'incompleto' };
+      falha = 'incompleto';
+      break;
+    }
     paginas++;
     const pag = lerPagina(r.dados);
     itens.push(...pag.itens);
@@ -1285,12 +1294,14 @@ export async function coletar(ctx) {
   const topSemana = { inicio: semanas[0], fim: somarDias(semanas[0], 6) };
   const topPeriodo = { inicio, fim: ontem };
   const podeTop = temEscopo(ESCOPO_PINS);
-  const pedirTop = async (nome, caminho, janela, ordem, metricas) => {
-    const base = { start_date: janela.inicio, end_date: janela.fim, sort_by: ordem, num_of_pins: 50 };
+  const pedirTop = async (nome, caminho, janela, ordem, metricas, formato) => {
+    const base = { start_date: janela.inicio, end_date: janela.fim, sort_by: ordem, num_of_pins: 50, pin_format: formato };
     let r = await cli.get(nome, caminho, { ...base, metric_types: metricas });
-    // Só 400 permite pedir as métricas padrão. O buscador compartilhado já
-    // cuida de 5xx e 429, respeitando prazo, orçamento e Retry-After.
-    if (!r.ok && r.motivo === 'formato') r = await cli.get(nome, caminho, base);
+    // A API v5 entrega todas as métricas por padrão. Só inverte o pedido
+    // em 400. O buscador compartilhado cuida de 5xx e 429.
+    if (!r.ok && r.motivo === 'formato' && (metricas || nome === 'topVideo')) {
+      r = await cli.get(nome, caminho, metricas ? base : { ...base, metric_types: METRICAS_TOP_VIDEO });
+    }
     // Uma lista vazia é uma leitura válida. Um corpo sem a lista ou com
     // Pins sem identificação não pode apagar ou reordenar o ranking anterior.
     if (r.ok && (!Array.isArray(r.dados?.pins) || r.dados.pins.some((p) => !idValido(p?.pin_id ?? p?.id)))) {
@@ -1300,20 +1311,11 @@ export async function coletar(ctx) {
   };
   const rTopSemana = podeTop ? await pedirTop('topSemana', '/user_account/analytics/top_pins', topSemana, 'ENGAGEMENT', METRICAS_TOP) : { ok: false, motivo: 'sem_escopo' };
   const rTopPeriodo = podeTop ? await pedirTop('topPeriodo', '/user_account/analytics/top_pins', topPeriodo, 'ENGAGEMENT', METRICAS_TOP) : { ok: false, motivo: 'sem_escopo' };
-  const rTopVideo = podeTop ? await pedirTop('topVideo', '/user_account/analytics/top_video_pins', topPeriodo, 'VIDEO_MRC_VIEW', METRICAS_TOP_VIDEO) : { ok: false, motivo: 'sem_escopo' };
+  const rTopVideo = podeTop ? await pedirTop('topVideo', '/user_account/analytics/top_video_pins', topPeriodo, 'VIDEO_MRC_VIEW') : { ok: false, motivo: 'sem_escopo' };
   const tops = {};
   if (rTopSemana.ok) tops.semana = { ...topSemana, ...lerTop(rTopSemana.dados) };
   if (rTopPeriodo.ok) tops.periodo = { ...topPeriodo, ...lerTop(rTopPeriodo.dados) };
   if (rTopVideo.ok) tops.video = { ...topPeriodo, ...lerTop(rTopVideo.dados) };
-  let falhaTop;
-  for (const [r, oQue] of [[rTopSemana, 'o ranking de Pins da semana'], [rTopPeriodo, 'o ranking de Pins do período'], [rTopVideo, 'o ranking de vídeos']]) {
-    if (r.ok) continue;
-    const aviso = r.status >= 500 ? `O Pinterest falhou ao gerar ${oQue}. O painel tentará de novo na próxima coleta.`
-      : r.motivo === 'incompleto' ? `O Pinterest devolveu ${oQue} incompleto. O painel tentará de novo na próxima coleta.` : undefined;
-    if (aviso) avisar(aviso);
-    else avisarFalha(r, oQue);
-    falhaTop ??= { codigo: r.motivo, aviso };
-  }
 
   // 6. Os Pins que levam ao site (filtro domain=, domínio exato sem www).
   const rSite = podePins && rPins.ok
@@ -1418,12 +1420,57 @@ export async function coletar(ctx) {
   // 9. As quebras da conta (aparelho, origem, formato, conteúdo próprio).
   const quebras = {};
   let quebraFalhou = null;
+  let resumoVideo = null;
   if (rTotal.ok) {
     for (const [campo, nome] of QUEBRAS) {
       const r = await cli.get(`quebra ${nome}`, '/user_account/analytics', { ...janelaConta, metric_types: metricasAceitas, split_field: campo });
-      if (r.ok) quebras[nome] = lerQuebra(r.dados);
-      else { quebraFalhou = r.motivo; avisarFalha(r, `a quebra por ${ROTULO_QUEBRA[nome] || nome}`); }
+      if (r.ok) {
+        quebras[nome] = lerQuebra(r.dados);
+        // O resumo tem de cobrir a janela inteira. Somar dias avulsos ou
+        // presumir zero pela falta do grupo não comprova ausência de atividade.
+        if (campo === 'PIN_FORMAT') resumoVideo = traduzirMetricas(r.dados?.video?.summary_metrics ?? r.dados?.VIDEO?.summary_metrics);
+      } else { quebraFalhou = r.motivo; avisarFalha(r, `a quebra por ${ROTULO_QUEBRA[nome] || nome}`); }
     }
+  }
+
+  // Um erro 500 em top_video_pins não prova que a lista esteja vazia.
+  // A origem ALL inclui Pins de terceiros. Além do catálogo próprio e da
+  // medição explícita da conta, confira os dois formatos de vídeo em top_pins
+  // para o mesmo período. Impressões não substituem visualizações no ranking.
+  if (rTopVideo.status === 500 && resumoVideo?.impressoes === 0 && resumoVideo.engajamento === 0 &&
+      rPins.completo && pins.length && pins.length === rPins.itens.length &&
+      pins.every(p => !p.video && p.tipo_midia === 'image')) {
+    const anterior = ctx.anterior?.top?.video;
+    // Um ranking com Pins ainda dentro da janela contradiz as listas vazias.
+    const conflito = lista(anterior?.pins).length > 0 && (!dataValida(anterior.fim) || anterior.fim >= inicio);
+    let semVideos = !conflito;
+    for (const formato of ['ORGANIC_VIDEO', 'ADS_VIDEO']) {
+      if (conflito) break;
+      const r = await pedirTop('conferirVideos', '/user_account/analytics/top_pins', topPeriodo, 'IMPRESSION', null, formato);
+      if (!r.ok || r.dados.pins.length) { semVideos = false; break; }
+    }
+    const observacao = conflito
+      ? 'O ranking de vídeos falhou. Uma leitura anterior já identificou vídeos nesse intervalo. Mantivemos a lista anterior.'
+      : semVideos
+      ? 'O ranking de vídeos falhou. O Pinterest confirmou listas vazias nos formatos de vídeo orgânico e pago no período.'
+      : 'O ranking de vídeos falhou. A lista própria tem só imagens, mas a consulta por formato não confirmou a ausência de vídeos no período.';
+    tops.verificacao_video = {
+      ...topPeriodo, pins_so_imagem: pins.length, impressoes_video: resumoVideo.impressoes, engajamento_video: resumoVideo.engajamento,
+      estado: semVideos ? 'sem_videos_elegiveis' : 'inconclusiva', observacao,
+    };
+    if (semVideos) avisar(observacao);
+  } else if (ctx.anterior?.top?.verificacao_video && Object.keys(tops).length) {
+    // Em uma parte parcial juntarRetrato mescla os campos sobre os antigos.
+    tops.verificacao_video = null;
+  }
+  let falhaTop;
+  for (const [r, oQue] of [[rTopSemana, 'o ranking de Pins da semana'], [rTopPeriodo, 'o ranking de Pins do período'], [rTopVideo, 'o ranking de vídeos']]) {
+    if (r.ok || (r === rTopVideo && tops.verificacao_video?.estado === 'sem_videos_elegiveis')) continue;
+    const aviso = r.status >= 500 ? `O Pinterest falhou ao gerar ${oQue}. O painel tentará de novo na próxima coleta.`
+      : r.motivo === 'incompleto' ? `O Pinterest devolveu ${oQue} incompleto. O painel tentará de novo na próxima coleta.` : undefined;
+    if (aviso) avisar(aviso);
+    else avisarFalha(r, oQue);
+    falhaTop ??= { codigo: r.motivo, aviso };
   }
 
   // 10. A análise por Pin, com o que sobrar do orçamento. Um 403 para tudo:

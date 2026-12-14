@@ -688,18 +688,72 @@ test('o limite de 30 chamadas cobre todas as ordenações e não apaga o histór
   assert.ok(r.avisos.some(a => /18 de 999 avaliações.*limite.*páginas/i.test(a)));
 });
 
-test('seguidores indisponíveis no Google (404) mantêm o perfil parcial sem pedir nova autorização', async () => {
-  const {ctx} = montar({ hoje: '2026-10-12', anterior: { perfil: { seguidores: 43 } },
-    rotas: [[/followers\/metadata/, () => erro(404, { error: { message: 'detalhe externo' } })]] });
+const semSeguidores = [/followers\/metadata/, () => erro(404, { error: { message: 'detalhe externo' } })];
+
+test('404 apenas em seguidores, com métricas e avaliações conferidas, preserva o histórico sem anunciar um número atual', async () => {
+  const anterior = { perfil: { local: { id: 'locations/222' }, conta: { id: 'accounts/111' }, seguidores: 43 } };
+  const {ctx} = montar({ hoje: '2026-10-12', anterior, rotas: [semSeguidores] });
   const r = await G.coletar(ctx);
-  assert.equal(r.partes.perfil.estado, 'parcial');
+  assert.equal(r.partes.perfil.estado, 'ok');
+  assert.equal(r.estado, 'ok');
+  assert.equal(r.dados.perfil.seguidores_estado, 'legado');
+  assert.deepEqual(r.dados.perfil.seguidores_historico, { total: 43, em: null });
   assert.equal(r.partes.ga4.estado, 'ok');
   assert.equal(r.partes.search_console.estado, 'ok');
   assert.ok(r.avisos.some(a => /seguidores.*indisponível.*404/i.test(a)));
+  assert.ok(r.avisos.some(a => /descontinuou.*seguir/i.test(a)));
   assert.doesNotMatch(r.avisos.join(' '), /reconect|detalhe externo/i);
-  assert.ok(!('seguidores' in r.dados.perfil), 'não substitui o histórico por zero ou null');
+  assert.ok(!('seguidores' in r.dados.perfil));
   assert.equal(r.dados.perfil.avaliacoes.guardadas, 4);
   assert.ok(r.semanas.every(s => !('seguidores' in s.numeros)));
+});
+
+test('404 em seguidores não encobre métricas vazias, falhas em v4 ou avaliações incompletas mesmo com histórico', async () => {
+  for (const outra of [
+    [/fetchMultiDailyMetricsTimeSeries/, () => ok({})],
+    [/\/reviews\?/, () => erro(404, {})],
+    [/\/reviews\?/, () => ok({})],
+    [/\/reviews\?/, () => ok({ reviews: [], totalReviewCount: 1 })],
+    [/\/localPosts\?/, () => erro(500, {})],
+  ]) {
+    const anterior = { perfil: { avaliacoes: { lista: [{ id: 'anterior' }] } } };
+    const r = await G.coletar(montar({ anterior, rotas: [semSeguidores, outra] }).ctx);
+    assert.equal(r.partes.perfil.estado, 'parcial', String(outra[0]));
+    assert.equal(r.dados.perfil.seguidores_estado, 'indisponivel');
+  }
+});
+
+test('seguidores com acesso negado, erro ou contagem inválida não são tratados como indicador legado', async () => {
+  for (const resposta of [erro(403, {}), erro(500, {}), ok({}), ok({ count: '-1' }), ok({ count: ' ' })]) {
+    const r = await G.coletar(montar({ rotas: [[/followers\/metadata/, () => resposta]] }).ctx);
+    assert.equal(r.partes.perfil.estado, 'parcial');
+    assert.equal(r.dados.perfil.seguidores_estado, 'indisponivel');
+    assert.ok(r.semanas.every(s => !('seguidores' in s.numeros)));
+  }
+  const recusado = await G.coletar(montar({ rotas: [[/followers\/metadata/, () => erro(401, {})]] }).ctx);
+  assert.equal(recusado.partes.perfil.estado, 'reconectar');
+});
+
+test('cache distingue um zero informado, indisponibilidade, legado e recuperação sem carregar outra conta', async () => {
+  const {juntarRetrato, normalizarResultado} = await import(COLETORA.href);
+  const ler = async (hoje, ant, rotas) => juntarRetrato(ant,
+    normalizarResultado(await G.coletar(montar({ hoje, anterior: ant?.dados, rotas }).ctx)), hoje + 'T09:00:00.000Z');
+  const a = await ler('2026-10-10', null, [[/followers\/metadata/, () => ok({ count: '0' })]]);
+  assert.equal(a.dados.perfil.seguidores_estado, 'disponivel');
+  assert.equal(a.dados.perfil.seguidores, 0);
+  const b = await ler('2026-10-11', a, [semSeguidores]);
+  assert.equal(b.dados.perfil.seguidores_estado, 'legado');
+  assert.ok(!('seguidores' in b.dados.perfil));
+  const c = await ler('2026-10-12', b, [[/followers\/metadata/, () => erro(500, {})]]);
+  assert.equal(c.dados.perfil.seguidores_estado, 'indisponivel');
+  assert.deepEqual(c.dados.perfil.seguidores_historico, { total: 0, em: '2026-10-10' });
+  const d = await ler('2026-10-13', c, [[/\/localPosts\?/, () => erro(500, {})]]);
+  assert.equal(d.partes.perfil.estado, 'parcial');
+  assert.equal(d.dados.perfil.seguidores_estado, 'disponivel');
+  assert.equal(d.dados.perfil.seguidores, 57);
+  d.dados.perfil.conta.id = 'accounts/999';
+  const e = await ler('2026-10-14', d, [semSeguidores]);
+  assert.equal(e.dados.perfil.seguidores_historico.total, null);
 });
 
 test('avaliações: a lista do Google veio incompleta e nem em outra ordem completou: aviso, e as da coleta anterior ficam', async () => {

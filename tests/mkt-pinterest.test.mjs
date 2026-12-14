@@ -770,6 +770,91 @@ async function rankingDeVideos(responder) {
   return { resultado, pedidos, esperas, logs: t.logs };
 }
 
+test('ranking de vídeos: pede as métricas padrão como documentado, mantendo período e ordenação por visualizações', async () => {
+  const { resultado, pedidos } = await rankingDeVideos(() => Response.json(fx('top-video-pins')));
+  assert.deepEqual(parametros(pedidos[0]), { start_date: '2026-08-17', end_date: '2026-10-13', sort_by: 'VIDEO_MRC_VIEW', num_of_pins: '50' });
+  assert.equal(resultado.dados.top.video.pins[0].extras.video_visualizacoes, 60);
+});
+
+// Origem ALL inclui também Pins de outras pessoas. A lista própria, por si
+// só, não comprova a ausência de vídeos nos resultados da conta.
+function contaSoComImagens({ pago = { pins: [] }, organico = { pins: [] }, video = { IMPRESSION: 0, ENGAGEMENT: 0 },
+  pagina, erro = 500 } = {}) {
+  const imagem = { ...fx('pins-p1').items[0], creative_type: 'IDEA' };
+  return montar({ responder: (url, op, info) => {
+    const p = rota(url), q = parametros(url);
+    if (p === '/v5/pins' && !q.domain) return pagina ?? { items: [imagem], bookmark: null };
+    if (p.endsWith('/top_video_pins')) return falha(erro);
+    if (p.endsWith('/top_pins') && q.pin_format) return q.pin_format === 'ORGANIC_VIDEO' ? organico : pago;
+    if (q.split_field === 'PIN_FORMAT') return { standard: { summary_metrics: { IMPRESSION: 888, ENGAGEMENT: 12 } }, video: { summary_metrics: video } };
+    return respostaPadrao(url, op, info);
+  } });
+}
+
+test('ranking de vídeos: catálogo completo de imagens, formato vídeo medido e ambos os rankings filtrados vazios comprovam a ausência de elegíveis', async () => {
+  const t = contaSoComImagens(), r = await t.rodar();
+  const filtros = t.chamadas.filter(c => rota(c.url).endsWith('/top_pins') && parametros(c.url).pin_format).map(c => parametros(c.url));
+  assert.deepEqual(filtros.map(q => q.pin_format), ['ORGANIC_VIDEO', 'ADS_VIDEO']);
+  for (const q of filtros) {
+    assert.equal(q.start_date, '2026-08-17');
+    assert.equal(q.end_date, '2026-10-13');
+    assert.equal(q.sort_by, 'IMPRESSION');
+  }
+  assert.equal(r.estado, 'ok');
+  assert.equal(r.partes.top.estado, 'ok');
+  assert.equal(r.dados.top.video, undefined, 'a falha não gera um ranking');
+  const v = r.dados.top.verificacao_video;
+  assert.equal(v.estado, 'sem_videos_elegiveis');
+  assert.equal(v.pins_so_imagem, 1);
+  assert.equal(v.impressoes_video, 0);
+  assert.equal(v.engajamento_video, 0);
+  assert.match(v.observacao, /orgânico.*pago/i);
+  assert.match(t.logs.join(' '), /topVideo recusada \(500/);
+  assert.match(r.avisos.join(' '), /ranking de vídeos/i);
+});
+
+test('ranking de vídeos: falha, resposta inválida ou vídeo em um dos formatos deixa a coleta parcial e conserva a lista anterior', async () => {
+  for (const opcoes of [{ organico: falha(500) }, { pago: {} }, { pago: { pins: null } }, { pago: fx('top-pins') }, { organico: fx('top-pins') }]) {
+    const t = contaSoComImagens(opcoes), r = await t.rodar();
+    assert.equal(r.estado, 'parcial');
+    assert.equal(r.partes.top.estado, 'parcial');
+    assert.equal(r.dados.top.verificacao_video.estado, 'inconclusiva');
+    assert.equal(r.dados.top.verificacao_video.pins_so_imagem, 1);
+    assert.equal(r.dados.top.video, undefined);
+    const antes = { dados: { top: { video: { inicio: '2026-08-10', pins: [{ id: B }] } } } };
+    assert.deepEqual(juntarRetrato(antes, r, new Date().toISOString()).dados.top.video, antes.dados.top.video);
+  }
+});
+
+test('ranking de vídeos: sem cobertura integral, com dado ausente ou com restrição de acesso não estima a elegibilidade', async () => {
+  const imagem = fx('pins-p1').items[0];
+  for (const opcoes of [
+    { video: { IMPRESSION: 0 } }, { video: { IMPRESSION: 1, ENGAGEMENT: 0 } }, { video: {} },
+    { pagina: { items: [imagem], bookmark: 'repete' } }, { pagina: { items: [{ ...imagem, media: {} }] } },
+    { pagina: { items: [imagem, {}] } }, { pagina: { items: [{ ...imagem, creative_type: 'VIDEO' }] } },
+    { pagina: { items: [imagem], bookmark: 123 } },
+    { erro: 403 },
+  ]) {
+    const t = contaSoComImagens(opcoes), r = await t.rodar();
+    assert.equal(r.estado, 'parcial');
+    assert.equal(r.dados.top.verificacao_video, undefined);
+    assert.equal(t.chamadas.some(c => parametros(c.url).pin_format), false);
+  }
+});
+
+test('ranking de vídeos: conserva o ranking anterior se a própria janela já continha vídeos e elimina evidências desatualizadas', async () => {
+  const t = contaSoComImagens();
+  t.ctx.anterior = { top: { video: { inicio: '2026-08-17', fim: '2026-10-13', pins: [{ id: B }] } } };
+  const r = await t.rodar();
+  assert.equal(r.partes.top.estado, 'parcial');
+  assert.equal(r.dados.top.verificacao_video.estado, 'inconclusiva');
+  assert.deepEqual(juntarRetrato({ dados: t.ctx.anterior }, r, new Date().toISOString()).dados.top.video, t.ctx.anterior.top.video);
+  const semMedicao = contaSoComImagens({ video: {} });
+  semMedicao.ctx.anterior = { top: { verificacao_video: { estado: 'sem_videos_elegiveis' } } };
+  const depois = juntarRetrato({ dados: semMedicao.ctx.anterior }, await semMedicao.rodar(), new Date().toISOString());
+  assert.equal(depois.dados.top.verificacao_video, null);
+});
+
 test('ranking de vídeos: uma falha 500 transitória se recupera na repetição da coletora, com o mesmo pedido', async () => {
   const { resultado, pedidos, esperas } = await rankingDeVideos((n) =>
     n === 1 ? new Response(null, { status: 500 }) : Response.json(fx('top-video-pins')));

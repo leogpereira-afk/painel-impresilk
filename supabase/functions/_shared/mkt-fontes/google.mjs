@@ -116,7 +116,9 @@
  *         Cada soma só sai com os 7 dias com número; um dia null deixa a soma null (nunca uma
  *         semana pela metade, que pareceria queda). fechada = passou 3 dias do domingo (o
  *         Google não documenta o atraso); a semana não fechada costuma vir com as somas null.
- *     seguidores: null | n,                  // total de hoje (a API não tem histórico)
+ *     seguidores: n,                         // só é atual se seguidores_estado for disponivel
+ *     seguidores_estado: 'disponivel' | 'indisponivel' | 'legado',
+ *     seguidores_historico: { total: null | n, em: null | 'AAAA-MM-DD' }, // última leitura válida do mesmo perfil
  *     termos: null | [{ mes: 'AAAA-MM', completo, termos: [{ termo, usuarios, abaixo_de }] }],
  *         usuarios = número exato; abaixo_de = o Google só diz "menos que N".
  *     avaliacoes: null | { media, total, guardadas, completas, distribuicao: {1..5}, sem_resposta,
@@ -1426,7 +1428,23 @@ export function postParaPublicacao(post) {
   return fora;
 }
 
-export const lerSeguidores = (resp) => inteiroApi(resp?.count);
+export function lerSeguidores(resp) {
+  const v = resp?.count;
+  const n = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v;
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+
+function ultimoTotalSeguidores(perfil, conta, local) {
+  if (perfil?.conta?.id === conta.id && perfil?.local?.id === local.id) {
+    const h = perfil.seguidores_historico;
+    const total = lerSeguidores({ count: h?.total });
+    if (total != null) return { total, em: /^\d{4}-\d{2}-\d{2}$/.test(h.em) ? h.em : null };
+    // Retratos antigos não datavam o contador. A data da coleta do perfil
+    // pode ser mais recente que o próprio número se houve falha parcial.
+    if (!perfil.seguidores_estado) return { total: lerSeguidores({ count: perfil.seguidores }), em: null };
+  }
+  return { total: null, em: null };
+}
 export const lerMidias = (resp) => ({
   total: inteiroApi(resp?.totalMediaItemCount),
   itens: lista(resp?.mediaItems).map((m) => ({
@@ -1497,7 +1515,8 @@ async function coletarPerfil(ctx, chamar, j, { host, urlCanal, anterior }) {
     contas: contas.length, conta,
     local: { ...local, situacao: null, atributos: null, alteracoes_google: null },
     outros_locais: locais.filter((l) => l.id !== local.id).map((l) => ({ id: l.id, nome: l.nome })),
-    metricas_recusadas: [], dias: null, dias_ate: null, semanas: null, seguidores: null, termos: null, avaliacoes: null, posts: null, fotos: null,
+    metricas_recusadas: [], dias: null, dias_ate: null, semanas: null, termos: null, avaliacoes: null, posts: null, fotos: null,
+    seguidores_estado: 'indisponivel', seguidores_historico: ultimoTotalSeguidores(anterior?.perfil, conta, local),
   };
   delete dados.local.conta;
   // Erro de um bloco: 401 para tudo; cota/tempo para o resto; o resto vira aviso.
@@ -1580,7 +1599,7 @@ async function coletarPerfil(ctx, chamar, j, { host, urlCanal, anterior }) {
   // 5. API v4 (avaliações, posts, fotos, seguidores). Ela só aparece para
   //    ativar no Google Cloud DEPOIS da aprovação: desligada vira um aviso só.
   const v4 = `${GBP_V4}/${conta.id}/${local.id}`;
-  let v4Desligada = false;
+  let v4Desligada = false, avaliacoesConfirmadas = false;
   const tratarV4 = (r, bloco) => {
     if (!r.ok && !r.semTempo && classificarErro('perfil', r, { servico: SERVICO_PERFIL_V4 }).estado === 'aguardando_aprovacao') {
       v4Desligada = true; estado = 'parcial';
@@ -1626,6 +1645,7 @@ async function coletarPerfil(ctx, chamar, j, { host, urlCanal, anterior }) {
     else {
       if (falha) tratar(falha, 'todas as avaliações');
       const incompleta = total == null ? !!(interrupcao || falha) : ids.size < total;
+      avaliacoesConfirmadas = !falha && !interrupcao && ids.size === total;
       if (incompleta) {
         estado = 'parcial';
         const quantidade = total == null ? 'A lista de avaliações do Perfil da Empresa veio incompleta.'
@@ -1654,10 +1674,30 @@ async function coletarPerfil(ctx, chamar, j, { host, urlCanal, anterior }) {
   if (!parada && !v4Desligada) {
     const r = await chamar(`${v4}/followers/metadata`, { rotulo: 'perfil seguidores' });
     if (r.status === 404) {
-      estado = 'parcial';
-      avisos.push('O total de seguidores do Perfil da Empresa está indisponível no Google (404).');
+      // O recurso Seguir foi descontinuado, mas getMetadata ainda existe no
+      // catálogo v4. Um 404 também pode indicar conta ou local inexistente.
+      // Só isole o legado após confirmar o mesmo caminho v4 nesta coleta.
+      // https://support.google.com/business/thread/466020814?hl=en
+      const desempenho = dados.dias?.some(d => IMPRESSOES_PERFIL.every(c => Number.isFinite(d[c])));
+      if (estado === 'ok' && avaliacoesConfirmadas && desempenho && !dados.metricas_recusadas.length) {
+        dados.seguidores_estado = 'legado';
+        avisos.push('O Google descontinuou o recurso Seguir. O total de seguidores do Perfil da Empresa está indisponível (404).');
+      } else {
+        estado = 'parcial';
+        avisos.push('O total de seguidores do Perfil da Empresa está indisponível no Google (404).');
+      }
       anotar(ctx, 'google perfil: seguidores indisponíveis (404)');
-    } else if (!tratarV4(r, 'os seguidores')) dados.seguidores = lerSeguidores(r.dados);
+    } else if (!tratarV4(r, 'os seguidores')) {
+      const total = lerSeguidores(r.dados);
+      if (total == null) {
+        estado = 'parcial';
+        avisos.push('O Google não informou um total válido de seguidores do Perfil da Empresa.');
+      } else {
+        dados.seguidores = total;
+        dados.seguidores_estado = 'disponivel';
+        dados.seguidores_historico = { total, em: j.hoje };
+      }
+    }
   }
 
   if (parada) {
@@ -1731,7 +1771,8 @@ export function semanasDoGoogle(perfil, j) {
       comNumero(numeros, 'impressoes', p.impressoes);
       comNumero(numeros, 'cliques', p.cliques);
     }
-    if (s === ultima && perfil?.seguidores != null && j.hoje === somarDias(s.domingo, 1)) comNumero(numeros, 'seguidores', perfil.seguidores);
+    if (s === ultima && perfil?.seguidores != null && (!perfil.seguidores_estado || perfil.seguidores_estado === 'disponivel')
+      && j.hoje === somarDias(s.domingo, 1)) comNumero(numeros, 'seguidores', perfil.seguidores);
     if (Object.keys(numeros).length) fora.push({ canal: 'google', semana: s.segunda, numeros });
   }
   return fora;
