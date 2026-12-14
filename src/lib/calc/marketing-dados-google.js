@@ -629,7 +629,17 @@ function corpoPerfilDesempenho(p, hoje) {
       )
     );
   } else topo.push(blocoTexto('Nenhuma semana fechada medida ainda (a semana fecha 3 dias depois do domingo).'));
-  topo.push(blocoNumeros([numero({ id: 'seguidores', rotulo: 'Seguidores', valor: p.seguidores, titulo: 'Total de hoje: a API do Google não tem o histórico.' })], 'Agora'));
+  if (p.seguidores_estado === 'legado' || p.seguidores_estado === 'indisponivel') {
+    const h = p.seguidores_historico;
+    const quando = rotuloDia(h?.em, hoje);
+    const aviso = p.seguidores_estado === 'legado'
+      ? 'O Google descontinuou a opção Seguir no Perfil da Empresa. O contador de seguidores está indisponível.'
+      : 'O Google não informou o total de seguidores nesta coleta.';
+    const anterior = medida(h?.total) === null ? '' : ` Histórico${quando ? ` de ${quando}` : ''} · ${formatar('int', h.total)} seguidores.`;
+    topo.push(blocoTexto(aviso + anterior));
+  } else {
+    topo.push(blocoNumeros([numero({ id: 'seguidores', rotulo: 'Seguidores', valor: p.seguidores, titulo: 'Total de hoje: a API do Google não tem o histórico.' })], 'Agora'));
+  }
   topo.push(blocoGrafico(p.dias, { x: 'data', y: (d) => somaEstrita(VISUALIZACOES.map((k) => d[k])), titulo: 'Visualizações do perfil por dia', unidade: 'visualizações', hoje }));
   // O nome da métrica recusada vem da API (BUSINESS_IMPRESSIONS_...): vai o
   // nome de gente, e a que o mapa não conhece vira "outra métrica diária".

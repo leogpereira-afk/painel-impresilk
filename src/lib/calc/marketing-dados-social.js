@@ -555,7 +555,17 @@ function corpoPinterestTop(d, hoje) {
     topo: [blocoTexto('Os 50 melhores Pins por engajamento (vídeo: por visualizações). Orgânico e pago juntos.')],
     secoes: lista3.map(([k, titulo, aberta]) => {
       const t = objeto(top[k]) ? top[k] : null;
-      return secaoTabela(`top-${k}`, titulo, t ? lista(t.pins).filter(objeto) : null, [
+      const v = k === 'video' ? top.verificacao_video : null;
+      if (v?.estado === 'sem_videos_elegiveis') {
+        const periodo = rotuloPeriodo(v.inicio, v.fim, hoje);
+        return secao('top-video', titulo, [
+          blocoTexto('O ranking geral falhou. As consultas de vídeos orgânicos e patrocinados não encontraram vídeos elegíveis.'),
+          periodo && blocoTexto(periodo),
+        ].filter(Boolean), { resumo: 'Sem vídeos elegíveis' });
+      }
+      const falhou = v?.estado === 'inconclusiva';
+      const historico = falhou && lista(t?.pins).length > 0;
+      return secaoTabela(`top-${k}`, titulo, t && (!falhou || historico) ? lista(t.pins).filter(objeto) : null, [
         col('pin', 'Pin', 'texto', { valor: (x) => nome(x.id), link: (x) => x.url }),
         col('pronto', 'Dados prontos', 'sim', { tom: (x) => (x.pronto === false ? 'warn' : null) }),
         ...COLS_M,
@@ -565,7 +575,10 @@ function corpoPinterestTop(d, hoje) {
           : []),
         col('extras', 'Outras métricas', 'texto', { valor: (x) => textoExtras(x.extras, { sem: k === 'video' ? ['video_visualizacoes', 'video_tempo_medio'] : [] }), max: 300 }),
       ], {
-        aberta, unidade: ['Pin', 'Pins'], semDado: 'Não veio nesta coleta.', vazio: 'Nenhum Pin nesta lista.',
+        aberta, unidade: ['Pin', 'Pins'], vazio: 'Nenhum Pin nesta lista.',
+        resumo: falhou ? 'Ranking indisponível' : undefined,
+        semDado: falhou ? 'O Pinterest não confirmou o ranking de vídeos neste período.' : 'Não veio nesta coleta.',
+        antes: historico ? [blocoTexto('O ranking atual está indisponível. Estes dados são da coleta anterior.', 'warn')] : [],
         nota: t
           ? [
             rotuloPeriodo(t.inicio, t.fim, hoje),

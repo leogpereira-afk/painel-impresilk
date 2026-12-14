@@ -840,22 +840,27 @@ function corpoInstagramPublico(ig, hoje) {
     return itens ? blocoBarras(itens.slice(0, limite), { titulo, total: somaDisponivel(itens.map((x) => x.valor)) }) : blocoTexto(`${titulo}: a Meta não mandou nesta coleta.`);
   };
   const quebra = (k) => traduzir(QUEBRAS_IG, k, 'outros');
+  const recortes = [
+    ['idade', 'Idade', (k) => k],
+    ['genero', 'Gênero', (k) => traduzir(GENERO_IG, k, 'outro')],
+    ['cidade', 'Cidade', (k) => k],
+    ['pais', 'País', (k) => nomeDoPais(k)],
+  ];
+  const restritos = new Set(lista(demo.engajados_restritos));
+  const bloqueados = recortes.filter(([k]) => restritos.has(k)).map(([, nome]) => nome.toLowerCase()).sort();
+  const publico = recortes.filter(([k]) => !restritos.has(k)).map(([k, titulo, rotulo]) => barras(eng[k], rotulo, titulo));
+  if (bloqueados.length) {
+    const campos = new Intl.ListFormat('pt-BR').format(bloqueados);
+    const periodo = demo.periodo === 'this_month' ? 'nos últimos 30 dias' : 'no período';
+    publico.unshift(blocoTexto(`A Meta exige pelo menos 100 interações ${periodo} para detalhar quem interagiu. Faltou público para exibir ${campos}.`));
+  }
+  const janela = demo.periodo === 'this_month' ? 'Últimos 30 dias' : demo.periodo === 'this_week' ? 'Últimos 7 dias' : 'Público do período';
   return {
     destaque: null,
-    topo: [blocoTexto(`Retrato do mês corrente${demo.periodo && demo.periodo !== 'this_month' ? ` (${texto(demo.periodo, 30)})` : ''}, nos 45 maiores de cada lista.`)],
+    topo: [blocoTexto(`${janela} · Até 45 resultados por lista.`)],
     secoes: [
-      secao('seguidores', 'Quem segue', [
-        barras(seg.idade, (k) => k, 'Idade'),
-        barras(seg.genero, (k) => traduzir(GENERO_IG, k, 'outro'), 'Gênero'),
-        barras(seg.cidade, (k) => k, 'Cidade'),
-        barras(seg.pais, (k) => nomeDoPais(k), 'País'),
-      ], { aberta: true }),
-      secao('engajados', 'Quem interagiu', [
-        barras(eng.idade, (k) => k, 'Idade'),
-        barras(eng.genero, (k) => traduzir(GENERO_IG, k, 'outro'), 'Gênero'),
-        barras(eng.cidade, (k) => k, 'Cidade'),
-        barras(eng.pais, (k) => nomeDoPais(k), 'País'),
-      ]),
+      secao('seguidores', 'Quem segue', recortes.map(([k, titulo, rotulo]) => barras(seg[k], rotulo, titulo)), { aberta: true }),
+      secao('engajados', 'Quem interagiu', publico, { resumo: bloqueados.length ? 'Público insuficiente' : null }),
       secao('quebras', `De onde veio o alcance${rotuloDia(q.semana, hoje) ? ` (semana de ${rotuloDia(q.semana, hoje)})` : ''}`, [
         barras(q.alcance_por_tipo, quebra, 'Alcance por tipo de publicação'),
         barras(q.alcance_por_seguidor, quebra, 'Alcance entre seguidores e não seguidores'),
