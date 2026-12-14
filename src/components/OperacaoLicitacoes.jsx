@@ -4,6 +4,7 @@ import {
   ATALHOS_DRIVE_LICITACOES, CONTA_LICITACOES, RESPONSAVEIS_KIT,
   montarKitHabilitacao, textoContaLicitacoes,
 } from '../lib/licitacoes-kit-habilitacao.mjs';
+import { linkExibivelDocumento, rotuloLinkDocumento, rotuloSituacaoKit, textoValidadeKit } from '../lib/calc/documentos-licitacoes.js';
 import './licitacoes-operacao.css';
 
 const CAMPOS_CONTA = [
@@ -103,7 +104,7 @@ export default function OperacaoLicitacoes({ documentos = [], hoje }) {
             if (recorte === 'ok' && item.situacao.grupo !== 'ok') return false;
             if (recorte === 'acervo' && item.situacao.grupo !== 'acervo') return false;
             if (!termo) return true;
-            return `${item.nome} ${item.situacao.rotulo} ${item.documento?.categoria || ''}`.toLocaleLowerCase('pt-BR').includes(termo);
+            return `${item.nome} ${item.documento?.nome || ''} ${item.situacao.rotulo} ${rotuloSituacaoKit(item)} ${textoValidadeKit(item.documento)} ${item.documento?.categoria || ''} ${item.documento?.observacao || ''}`.toLocaleLowerCase('pt-BR').includes(termo);
           });
           return <section key={grupo.id} aria-labelledby={`lic-op-${grupo.id}`}>
             <header>
@@ -111,17 +112,24 @@ export default function OperacaoLicitacoes({ documentos = [], hoje }) {
               <p>{grupo.descricao}</p>
               <span>{linhas.length} {linhas.length === 1 ? 'item' : 'itens'}</span>
             </header>
-            {linhas.length ? <ul>{linhas.map(item => <li key={item.id}>
-              <div>
-                <strong>{item.nome}</strong>
-                <small>{item.documento?.categoria || (item.fixo === 'conta' ? 'Conta do painel' : item.extra ? 'Incluído pelo responsável informado no acervo' : 'Catálogo do kit')}</small>
-              </div>
-              <span className={`lac-badge is-${tomSituacao(item.situacao.grupo)}`}>{item.situacao.rotulo}</span>
-              <button type="button" className="btn-ghost" onClick={() => copiar(item.nome, item.id)} aria-label={`Copiar ${item.nome}`}>
-                {copiado === item.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                {copiado === item.id ? 'Copiado' : 'Copiar'}
-              </button>
-            </li>)}</ul> : <p className="lic-op-vazio">Nenhum item deste responsável no recorte.</p>}
+            {linhas.length ? <ul>{linhas.map(item => {
+              const titulo = item.documento?.nome || item.nome;
+              const complemento = item.documento && item.documento.nome !== item.nome ? item.nome : (item.documento?.categoria || (item.fixo === 'conta' ? 'Conta do painel' : item.extra ? 'Incluído pelo responsável informado no acervo' : 'Catálogo do kit'));
+              const link = linkExibivelDocumento(item.documento?.linkOficial);
+              return <li key={item.id}>
+                <div>
+                  <strong>{titulo}</strong>
+                  <small>{complemento}{item.documento ? ` · ${textoValidadeKit(item.documento)}` : ''}</small>
+                  {item.documento?.observacao && <small>{item.documento.observacao}</small>}
+                  {link && <a href={link} target="_blank" rel="noopener noreferrer">{rotuloLinkDocumento(link)}</a>}
+                </div>
+                <span className={`lac-badge is-${tomSituacao(item.situacao.grupo)}`}>{rotuloSituacaoKit(item)}</span>
+                <button type="button" className="btn-ghost" onClick={() => copiar(titulo, item.id)} aria-label={`Copiar ${titulo}`}>
+                  {copiado === item.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  {copiado === item.id ? 'Copiado' : 'Copiar'}
+                </button>
+              </li>;
+            })}</ul> : <p className="lic-op-vazio">Nenhum item deste responsável no recorte.</p>}
           </section>;
         })}
       </div>

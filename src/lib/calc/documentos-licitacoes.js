@@ -9,11 +9,63 @@ export function hojeBrasilia(instante = new Date()) {
 export const documentoEmpresa = item => item?.tipo === 'documento' && item.titularTipo === 'empresa' && item.origem !== 'incendio';
 export const documentoLicitacoes = item => documentoEmpresa(item) && item.usoLicitacoes === true;
 
+// A pasta interna do kit não entra na tela, mesmo que um registro antigo a cite.
+const PASTA_INTERNA_KIT = '1iCRf9_BT7QcTp8TcMQ0Szv8lcgpbl96O';
+
+export function linkExibivelDocumento(url) {
+  const texto = String(url || '').trim();
+  if (!/^https:\/\/[^\s]+$/i.test(texto) || texto.includes(PASTA_INTERNA_KIT)) return '';
+  try {
+    const alvo = new URL(texto);
+    if (alvo.username || alvo.password) return '';
+  } catch { return ''; }
+  return texto;
+}
+
+export function rotuloLinkDocumento(url) {
+  const texto = linkExibivelDocumento(url);
+  if (!texto) return '';
+  if (/drive\.google\.com\/drive\/folders\//.test(texto)) return 'Abrir pasta no Drive';
+  if (/drive\.google\.com|docs\.google\.com/.test(texto)) return 'Abrir arquivo no Drive';
+  return 'Consulta no órgão emissor';
+}
+
+const MESES_VALIDADE = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+export function rotuloValidadeDocumento(documento) {
+  if (!documento || documento.semVencimento) return '';
+  if (!dataValida(documento.validade)) return '';
+  if (/dia a confirmar/i.test(String(documento.observacao || ''))) {
+    const [ano, mes] = documento.validade.split('-');
+    return `${MESES_VALIDADE[Number(mes) - 1]}/${ano} (dia a confirmar)`;
+  }
+  return documento.validade.split('-').reverse().join('/');
+}
+
+export function textoValidadeKit(documento) {
+  if (!documento) return '';
+  if (documento.semVencimento) return 'Sem validade';
+  const rotulo = rotuloValidadeDocumento(documento);
+  return rotulo ? `Validade ${rotulo}` : 'Validade não informada';
+}
+
+// O acervo guarda o motivo na observação. A data continua mandando no grupo.
+export function rotuloSituacaoKit(item) {
+  const obs = String(item?.documento?.observacao || item?.observacao || '');
+  if (item?.situacao?.grupo === 'conferir' || item?.sit?.grupo === 'conferir') {
+    if (/^Pendente\b/.test(obs)) return 'Pendente';
+    if (/^Parcial\b/i.test(obs)) return 'Parcial';
+    if (/assinatura/i.test(obs)) return 'Aguardando assinatura';
+  }
+  return item?.situacao?.rotulo || item?.sit?.rotulo || '';
+}
+
 // A situação descreve o arquivo cadastrado; a habilitação depende do edital.
+// Um link HTTPS do Drive conta como o arquivo localizado fora do armazenamento do painel.
 export function situacaoArquivoLicitacoes(item, hoje) {
   const prazo = situacaoDocumento(item, hoje);
   if (prazo.nivel === 'encerrado') return { ...prazo, grupo: 'encerrado' };
-  if (!item.temArquivo) return { nivel: 'sem', grupo: 'conferir', rotulo: 'Arquivo pendente', dias: prazo.dias };
+  if (!item.temArquivo && !linkExibivelDocumento(item.linkOficial)) return { nivel: 'sem', grupo: 'conferir', rotulo: 'Arquivo pendente', dias: prazo.dias };
   if (!dataValida(hoje)) return { nivel: 'sem', grupo: 'conferir', rotulo: 'Data de referência inválida', dias: null };
   if (item.semVencimento && item.validade) return { nivel: 'sem', grupo: 'conferir', rotulo: 'Conferir validade', dias: null };
   if (!dataValida(item.emissao)) return { nivel: 'sem', grupo: 'conferir', rotulo: item.emissao ? 'Emissão inválida' : 'Emissão não informada', dias: prazo.dias };
@@ -32,7 +84,7 @@ export function resumirDocumentosLicitacoes(itens, hoje) {
 
 // Busca consistente com e sem acentos, incluindo razão social e responsável.
 export const textoBuscaDocumento = valor => String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
-export const correspondeBuscaDocumento = (item, busca) => !textoBuscaDocumento(busca) || textoBuscaDocumento([item.nome, item.categoria, item.titularNome, item.orgaoEmissor, item.responsavel].join(' ')).includes(textoBuscaDocumento(busca));
+export const correspondeBuscaDocumento = (item, busca) => !textoBuscaDocumento(busca) || textoBuscaDocumento([item.nome, item.categoria, item.titularNome, item.orgaoEmissor, item.responsavel, item.observacao].join(' ')).includes(textoBuscaDocumento(busca));
 
 const igualMescla = (a, b) => {
   if (Object.is(a, b)) return true;

@@ -16,6 +16,8 @@ import { IDS_ITENS_KIT } from '../supabase/functions/_shared/licitacoes-kit-habi
 import {
   CONTA_LICITACOES, ITENS_KIT_HABILITACAO, montarKitHabilitacao, textoContaLicitacoes,
 } from '../src/lib/licitacoes-kit-habilitacao.mjs';
+import { DOCUMENTOS_KIT_HABILITACAO } from '../src/review/documentos.mjs';
+import { rotuloLinkDocumento, rotuloSituacaoKit, textoValidadeKit } from '../src/lib/calc/documentos-licitacoes.js';
 import { filtrarOportunidades } from '../src/lib/licitacoes-pesquisa.mjs';
 
 const hoje = '2026-12-13';
@@ -86,6 +88,72 @@ test('projeção pública do documento não espalha vínculo desconhecido', () =
   assert.equal(publico.kitItemId, 'cnd-federal');
   assert.equal(publico.responsavelKit, 'comercial');
   assert.equal(publico.extra, undefined);
+});
+
+test('kit de 14/12/2026 mostra validade, link e pendência sem a pasta interna', () => {
+  const hojeKit = '2026-12-14';
+  const documentos = DOCUMENTOS_KIT_HABILITACAO.map(item => ({ ...item, titularTipo: 'empresa' }));
+  assert.equal(JSON.stringify(documentos).includes('1iCRf9_BT7QcTp8TcMQ0Szv8lcgpbl96O'), false);
+  const grupos = montarKitHabilitacao(documentos, hojeKit);
+  const item = id => grupos.flatMap(grupo => [...grupo.itens, ...grupo.extras]).find(entrada => entrada.id === id);
+  const federal = item('cnd-federal');
+  assert.equal(federal.situacao.grupo, 'ok');
+  assert.equal(federal.documento.validade, '2027-04-04');
+  assert.equal(federal.documento.linkOficial, 'https://drive.google.com/drive/folders/1vhP4QOGZwDSbO_xEtaPVuWG5Dr5mMJ6Y');
+  assert.equal(rotuloLinkDocumento(federal.documento.linkOficial), 'Abrir pasta no Drive');
+  for (const id of ['cnd-municipal', 'cndt', 'cgu', 'tcu']) assert.equal(item(id).documento.linkOficial, federal.documento.linkOficial, id);
+  assert.equal(item('cnd-estadual').documento.linkOficial, 'https://drive.google.com/file/d/1LTOuRK4CKbdc3pQjfCje15KV74zKEHvz/view');
+  assert.equal(item('cnd-estadual').documento.validade, '2027-03-14');
+  assert.equal(item('cnd-estadual').situacao.grupo, 'ok');
+  assert.equal(item('falencia').documento.validade, '2027-03-14');
+  assert.equal(item('falencia').documento.linkOficial, 'https://drive.google.com/file/d/1NWopmply3aSAgw2m-c71jM2U3dqO64XI/view');
+  assert.equal(item('cnd-municipal').situacao.rotulo, 'Vence em 30 dias');
+  assert.equal(item('cgu').situacao.rotulo, 'Vence em 30 dias');
+  assert.equal(item('cndt').documento.validade, '2027-06-12');
+  assert.equal(item('cndt').situacao.grupo, 'ok');
+  assert.equal(rotuloSituacaoKit(item('tcu')), 'Parcial');
+  assert.match(item('tcu').documento.observacao, /consulta CNJ/);
+  assert.equal(item('cartao-cnpj').situacao.rotulo, 'Sem vencimento');
+  assert.match(item('cartao-cnpj').documento.observacao, /18\.13-0-01/);
+  assert.match(item('cartao-cnpj').documento.observacao, /\bME\b/);
+  assert.equal(item('cartao-cnpj').documento.linkOficial, 'https://drive.google.com/file/d/1espnUzlE0a6lyPrqzIme982dB8sHbG2p/view');
+  assert.match(item('inscricao-estadual').documento.observacao, /4334814200050/);
+  assert.match(item('inscricao-estadual').documento.observacao, /Simples Nacional/);
+  assert.equal(item('inscricao-estadual').situacao.rotulo, 'Sem vencimento');
+  for (const id of ['crf-fgts', 'balanco-dre', 'regime-tributario', 'alvara', 'pgr', 'pcmso', 'aso', 'nr-35', 'nr-06', 'nr-10', 'nr-12', 'nr-18']) {
+    assert.equal(rotuloSituacaoKit(item(id)), 'Pendente', id);
+    assert.equal(item(id).documento.linkOficial, '', id);
+  }
+  const certificado = item('certificado-digital');
+  assert.equal(certificado.situacao.grupo, 'ok');
+  assert.equal(certificado.documento.validade, '2027-09-30');
+  assert.equal(certificado.documento.linkOficial, 'https://drive.google.com/file/d/1XpK0iEMJxUbBVGI43y5W5WwqatHVp9o_/view');
+  assert.equal(textoValidadeKit(certificado.documento), 'Validade set/2027 (dia a confirmar)');
+  assert.equal(rotuloSituacaoKit(certificado), certificado.situacao.rotulo);
+  assert.doesNotMatch(certificado.documento.observacao, /17\/11\/2026|Safeweb/);
+  const publicado = documentoPublico(certificado.documento.id, certificado.documento, new Map([[certificado.documento.titularId, { tipo: 'empresa', nome: 'Impresilk' }]]));
+  assert.match(publicado.versoes[0].observacao, /e-CNPJ Safeweb venceu em 17\/11\/2026/);
+  assert.equal(JSON.stringify(publicado).includes('"snapshot"'), false);
+  const contrato = item('contrato-social');
+  assert.equal(contrato.situacao.rotulo, 'Sem vencimento');
+  assert.equal(contrato.documento.emissao, '2018-04-13');
+  assert.equal(contrato.documento.linkOficial, 'https://drive.google.com/file/d/1AKaV1_CdH2GZdWnjWcpcgpvoxhG0-8xy/view');
+  assert.match(contrato.documento.observacao, /11ª alteração/);
+  assert.match(contrato.documento.observacao, /JUCEMG em 13\/04\/2018/);
+  assert.match(contrato.documento.observacao, /Olis confirmar que não houve alteração posterior/);
+  assert.match(item('crf-fgts').documento.observacao, /agência da Caixa/);
+  const atestados = ['atestado-empominas', 'atestado-acelen', 'atestado-montes-claros', 'atestado-novo-nordisk', 'atestado-sicoob', 'atestado-santa-casa'];
+  for (const id of atestados) {
+    assert.equal(rotuloSituacaoKit(item(id)), 'Aguardando assinatura', id);
+    assert.equal(rotuloLinkDocumento(item(id).documento.linkOficial), 'Abrir arquivo no Drive', id);
+  }
+  assert.match(item('atestado-empominas').documento.observacao, /350\.000,00/);
+  assert.match(item('atestado-empominas').documento.observacao, /800 m²/);
+  assert.match(item('atestado-acelen').documento.observacao, /184\.904,05/);
+  assert.match(item('atestado-montes-claros').documento.observacao, /182\.510,24/);
+  assert.match(item('atestado-novo-nordisk').documento.observacao, /64\.650,05/);
+  assert.match(item('atestado-sicoob').documento.observacao, /187\.534,63/);
+  assert.match(item('atestado-santa-casa').documento.observacao, /168\.147,76/);
 });
 
 test('painel operacional copia a conta e abre o Drive em nova aba', () => {

@@ -1,3 +1,7 @@
+## Licitações · kit de habilitação de 14/12/2026 · cursor · 14/12/2026
+
+Trabalho em paralelo, pedido pelo dono, sem tomar a vez da Central Comercial. A visão de documentos passa a refletir o kit atualizado no Drive: certidões, cadastrais, pendências e atestados para assinatura. O acervo publicado no Supabase foi atualizado no lugar; a prévia local espelha os mesmos campos. O certificado digital renovado em set/2026 vale até set/2027, com o dia estimado, e o contrato vigente é a 11ª alteração registrada na JUCEMG em 13/04/2018. Sem merge e sem deploy do Pages. Dados pessoais de signatários e a pasta interna ficam de fora.
+
 ## Central Comercial · comunicação e organização · codex · 14/12/2026
 
 Desenvolvimento em paralelo autorizado pelo dono, preservando as revisões de Licitações, Marketing e Entrada com Google. Escopo na Central Comercial, com acesso ao WhatsApp Web, e-mail individual da Locaweb, organização da rotina e ações do CRM para vendedores autorizados. A tela inicial recebeu o contador privado com atalho para a caixa. A área individual de outros setores não consulta o Comercial. O piloto da função protegida confirmou o envio, a entrega, o aviso, o rascunho e o anexo pelo Painel. Publicação autorizada após os testes. Dados de cadastro, credenciais e evidências operacionais ficam fora do repositório.

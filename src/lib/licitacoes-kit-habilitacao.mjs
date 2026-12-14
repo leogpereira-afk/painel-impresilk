@@ -15,6 +15,7 @@ export const CONTA_LICITACOES = Object.freeze({
 
 export const ATALHOS_DRIVE_LICITACOES = Object.freeze([
   { id: 'pasta', rotulo: 'Pasta 08_Licitações', url: 'https://drive.google.com/drive/folders/1C4URRv8zCIadgLW8ZaJxdaYExGeckuwD' },
+  { id: 'kit', rotulo: 'Kit de habilitação', url: 'https://drive.google.com/drive/folders/1vhP4QOGZwDSbO_xEtaPVuWG5Dr5mMJ6Y' },
   { id: 'inventario', rotulo: 'Inventário Fase 1 v2', url: 'https://docs.google.com/document/d/15BtFDMj-jTOGAK_XYubpnV8FWPlQezZ47kV29ABUN34/edit' },
   { id: 'ficha', rotulo: 'Ficha de Pré-Cadastro v2', url: 'https://docs.google.com/document/d/1BTLwChqoFs4Ip2h6ZUFWQsBZh3DOWsL5-ti6JCokzsU/edit' },
 ]);
@@ -31,8 +32,10 @@ export const ITENS_KIT_HABILITACAO = Object.freeze([
   { id: 'cnd-municipal', responsavel: 'olis', nome: 'CND Municipal (Montes Claros)', aliases: ['cnd municipal', 'certidao municipal'] },
   { id: 'crf-fgts', responsavel: 'olis', nome: 'CRF / FGTS', aliases: ['crf', 'fgts'] },
   { id: 'cndt', responsavel: 'olis', nome: 'CNDT (Trabalhista)', aliases: ['cndt', 'certidao trabalhista'] },
+  { id: 'cgu', responsavel: 'olis', nome: 'CND Correcional CGU', aliases: ['cgu', 'cnd correcional'] },
+  { id: 'tcu', responsavel: 'olis', nome: 'Consulta consolidada TCU', aliases: ['tcu'] },
   { id: 'falencia', responsavel: 'olis', nome: 'Certidão de falência e concordata', aliases: ['falencia', 'concordata'] },
-  { id: 'balanco-dre', responsavel: 'olis', nome: 'Balanço patrimonial e DRE', aliases: ['balanco', 'dre'] },
+  { id: 'balanco-dre', responsavel: 'olis', nome: 'Balanço, DRE e ECD 2025', aliases: ['balanco', 'dre', 'ecd'] },
   { id: 'contrato-social', responsavel: 'olis', nome: 'Contrato social e alterações', aliases: ['contrato social', 'alteracao contratual'] },
   { id: 'cartao-cnpj', responsavel: 'olis', nome: 'Cartão CNPJ', aliases: ['cartao cnpj'] },
   { id: 'inscricao-estadual', responsavel: 'olis', nome: 'Inscrição estadual', aliases: ['inscricao estadual', 'sintegra', 'siare'] },
@@ -48,7 +51,14 @@ export const ITENS_KIT_HABILITACAO = Object.freeze([
   { id: 'nr-35', responsavel: 'sst', nome: 'NR-35 (trabalho em altura)', aliases: ['nr-35', 'nr 35', 'trabalho em altura'] },
   { id: 'nr-06', responsavel: 'sst', nome: 'NR-06 (EPI)', aliases: ['nr-06', 'nr 06', 'epi'] },
   { id: 'nr-10', responsavel: 'sst', nome: 'NR-10', aliases: ['nr-10', 'nr 10'] },
-  { id: 'atestados', responsavel: 'comercial', nome: 'Atestados de capacidade técnica', aliases: ['atestado'] },
+  { id: 'nr-12', responsavel: 'sst', nome: 'NR-12', aliases: ['nr-12', 'nr 12'] },
+  { id: 'nr-18', responsavel: 'sst', nome: 'NR-18', aliases: ['nr-18', 'nr 18'] },
+  { id: 'atestado-empominas', responsavel: 'comercial', nome: 'Atestado Empominas', aliases: ['empominas'] },
+  { id: 'atestado-acelen', responsavel: 'comercial', nome: 'Atestado Acelen', aliases: ['acelen'] },
+  { id: 'atestado-montes-claros', responsavel: 'comercial', nome: 'Atestado Prefeitura de Montes Claros', aliases: ['montes claros'] },
+  { id: 'atestado-novo-nordisk', responsavel: 'comercial', nome: 'Atestado Novo Nordisk', aliases: ['novo nordisk', 'nordisk'] },
+  { id: 'atestado-sicoob', responsavel: 'comercial', nome: 'Atestado Sicoob Credinor', aliases: ['sicoob', 'credinor'] },
+  { id: 'atestado-santa-casa', responsavel: 'comercial', nome: 'Atestado Santa Casa', aliases: ['santa casa'] },
   { id: 'declaracoes', responsavel: 'comercial', nome: 'Declarações do edital', aliases: ['declaracao'] },
 ]);
 

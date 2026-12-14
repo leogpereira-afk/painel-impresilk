@@ -5,7 +5,7 @@ import { atenderDocumentos } from '../supabase/functions/_shared/documentos-hand
 import { atenderCadastrosLicitacoes } from '../supabase/functions/_shared/licitacoes-cadastros-handler.mjs';
 import { bancoDocumentosDemo, prepararDocumentosDemo } from '../src/review/documentos.mjs';
 import { controleEditavel } from '../src/lib/calc/documentos.js';
-import { hojeBrasilia, documentoEmpresa, resumirDocumentosLicitacoes, situacaoArquivoLicitacoes } from '../src/lib/calc/documentos-licitacoes.js';
+import { hojeBrasilia, documentoEmpresa, linkExibivelDocumento, resumirDocumentosLicitacoes, rotuloLinkDocumento, rotuloSituacaoKit, situacaoArquivoLicitacoes } from '../src/lib/calc/documentos-licitacoes.js';
 
 const titulares = new Map([['empresa', { tipo: 'empresa', nome: 'Empresa fictícia' }], ['pessoa', { tipo: 'pessoa', nome: 'Pessoa fictícia' }]]);
 const sessao = { perms: ['documentos', 'licitacoes'] };
@@ -61,6 +61,13 @@ test('arquivo ausente, datas inválidas, emissão futura e prazo vazio nunca fic
   }
   assert.equal(situacaoArquivoLicitacoes({ ...base, validade: '', semVencimento: true }, hoje).grupo, 'ok');
   assert.equal(situacaoArquivoLicitacoes({ ...base, validade: '', semVencimento: true, temArquivo: false }, hoje).grupo, 'conferir');
+  assert.equal(situacaoArquivoLicitacoes({ ...base, temArquivo: false, linkOficial: 'https://drive.google.com/file/d/abc/view', validade: '2026-12-31' }, hoje).grupo, 'ok');
+  assert.equal(situacaoArquivoLicitacoes({ ...base, temArquivo: false, linkOficial: 'https://drive.google.com/drive/folders/1iCRf9_BT7QcTp8TcMQ0Szv8lcgpbl96O' }, hoje).rotulo, 'Arquivo pendente');
+  assert.equal(linkExibivelDocumento('https://drive.google.com/drive/folders/1iCRf9_BT7QcTp8TcMQ0Szv8lcgpbl96O'), '');
+  assert.equal(rotuloLinkDocumento('https://drive.google.com/drive/folders/1vhP4QOGZwDSbO_xEtaPVuWG5Dr5mMJ6Y'), 'Abrir pasta no Drive');
+  assert.equal(rotuloLinkDocumento('https://drive.google.com/file/d/abc/view'), 'Abrir arquivo no Drive');
+  assert.equal(rotuloSituacaoKit({ situacao: { grupo: 'conferir', rotulo: 'Arquivo pendente' }, documento: { observacao: 'Pendente. Falta o alvará 2026.' } }), 'Pendente');
+  assert.equal(rotuloSituacaoKit({ situacao: { grupo: 'ok', rotulo: 'Vence em 90 dias' }, documento: { observacao: 'Negativa.' } }), 'Vence em 90 dias');
   assert.equal(situacaoArquivoLicitacoes(base, '2026-02-30').grupo, 'conferir');
 });
 
