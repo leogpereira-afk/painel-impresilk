@@ -51,7 +51,7 @@ function Confirmacao({ pedido, fechar, confirmar, salvando, erro }) {
   );
 }
 
-function Matriz({ setor, estado, editar, aoSalvar, salvando }) {
+function Matriz({ setor, estado, editar, aoSalvar, salvando, somenteRH }) {
   const { equipe, colunas, lacunas, extras } = matrizDoSetor(setor);
   const ideias = sugestoesDoSetor(setor, extras);
   const ausentes = equipe.filter((p) => p.ausente).length;
@@ -274,14 +274,16 @@ function Matriz({ setor, estado, editar, aoSalvar, salvando }) {
       {!equipe.length && <p>Nenhuma pessoa ativa neste setor.</p>}
       {editar && (
         <div className="ov-actions">
-          <button
-            className="ov-btn"
-            disabled={salvando}
-            onClick={() => editar('pessoas', { setorId: setor.id })}
-          >
-            <Plus />
-            Nova pessoa
-          </button>
+          {!somenteRH && (
+            <button
+              className="ov-btn"
+              disabled={salvando}
+              onClick={() => editar('pessoas', { setorId: setor.id })}
+            >
+              <Plus />
+              Nova pessoa
+            </button>
+          )}
           <button className="ov-btn" disabled={salvando} onClick={() => editar('setores', { id: setor.id })}>
             <Pencil />
             Editar setor
@@ -304,7 +306,7 @@ function Matriz({ setor, estado, editar, aoSalvar, salvando }) {
   );
 }
 
-export default function Competencias({ estado, setores, editar, aoSalvar, salvando }) {
+export default function Competencias({ estado, setores, editar, aoSalvar, salvando, somenteRH }) {
   const [atual, ir] = useState(
     () => (setores.find((s) => s.skills.length) || setores.find((s) => s.equipe.length > 1) || setores[0])?.id
   );
@@ -346,7 +348,7 @@ export default function Competencias({ estado, setores, editar, aoSalvar, salvan
           </button>
         </div>
       </div>
-      <Matriz key={setor.id} {...{ setor, estado, editar, aoSalvar, salvando }} />
+      <Matriz key={setor.id} {...{ setor, estado, editar, aoSalvar, salvando, somenteRH }} />
     </section>
   );
 }

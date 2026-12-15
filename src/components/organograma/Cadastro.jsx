@@ -261,10 +261,11 @@ export function Cadastro({ cadastro, retratos }) {
   const [visao, mudar] = useState('org');
   const [escopo, filtrar] = useState('rh');
   const [busca, buscar] = useState('');
-  const [atual, abrir] = useState(null);
-  if (!cadastro?.pessoas?.length)
-    return <p className="ov-sheet">Este arquivo não contém o cadastro do RH.</p>;
+  const [idAtual, selecionar] = useState(null);
+  const abrir = (p) => selecionar(p?.id || null);
+  if (!cadastro?.pessoas?.length) return <p className="ov-sheet">Cadastro do RH indisponível.</p>;
   const { pessoas, data } = cadastro;
+  const atual = pessoas.find((p) => p.id === idAtual);
   const porId = new Map(pessoas.map((p) => [p.uid, p]));
   const areas = [...new Set([...(cadastro.areas || []), ...pessoas.map((p) => p.area)])];
   const empresas = [...new Set(pessoas.map((p) => p.empresa).filter(Boolean))];
@@ -357,8 +358,8 @@ export function Cadastro({ cadastro, retratos }) {
         )}
       </div>
       <p className="rh-aviso">
-        Uso interno · Os nomes e vínculos desta aba refletem o arquivo de RH. Ajustes nos cartões ficam apenas
-        no organograma.
+        Uso interno · Os nomes e vínculos desta aba refletem a consulta ao RH. Ajustes nos cartões ficam
+        apenas no organograma.
       </p>
       {atual && <Ficha pessoa={atual} contexto={contexto} pessoas={pessoas} fechar={() => abrir(null)} />}
     </section>

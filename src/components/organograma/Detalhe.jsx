@@ -311,7 +311,7 @@ function Medidas({ s, metricas, dia, fontes }) {
     </>
   );
 }
-export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar, cadastro }) {
+export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar, cadastro, somenteRH }) {
   const ficha = (p) => cadastro?.pessoas.find((v) => v.id === p.rhId);
   const [aba, setAba] = useState(cadastro ? 'Pessoas' : 'Indicadores');
   const [idPessoa, setPessoa] = useState('');
@@ -462,7 +462,7 @@ export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar, cada
         <>
           <div className="ov-spread">
             <b>Equipe · {s.efetivo}</b>
-            {editar && (
+            {editar && !somenteRH && (
               <button className="ov-btn" onClick={() => editar('pessoas', { setorId: s.id })}>
                 <UserPlus />
                 Nova pessoa

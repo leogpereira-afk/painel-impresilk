@@ -499,7 +499,7 @@ function membrosVisiveis(s, busca) {
     );
 }
 
-function Distribuicao({ estado, setores, aoSalvar, editar, salvando }) {
+function Distribuicao({ estado, setores, aoSalvar, editar, salvando, somenteRH }) {
   const [escolha, marcar] = useState(''),
     [q, busca] = useState(''),
     [destino, definir] = useState(''),
@@ -552,10 +552,12 @@ function Distribuicao({ estado, setores, aoSalvar, editar, salvando }) {
             <Plus />
             Novo setor
           </button>
-          <button className="ov-primary" onClick={() => editar('pessoas')}>
-            <Plus />
-            Nova pessoa
-          </button>
+          {!somenteRH && (
+            <button className="ov-primary" onClick={() => editar('pessoas')}>
+              <Plus />
+              Nova pessoa
+            </button>
+          )}
         </div>
       </div>
       <div className="ov-hint">
@@ -584,8 +586,8 @@ function Distribuicao({ estado, setores, aoSalvar, editar, salvando }) {
           </>
         ) : (
           <>
-            Arraste pessoas entre setores ou selecione uma pessoa para escolher o destino. Use o lápis para
-            editar cargo e competências.
+            Arraste pessoas entre setores ou selecione uma pessoa para escolher o destino.{' '}
+            {somenteRH ? 'Cadastre novas pessoas no RH.' : 'Use o lápis para editar cargo e competências.'}
           </>
         )}
       </div>
@@ -661,10 +663,12 @@ function Distribuicao({ estado, setores, aoSalvar, editar, salvando }) {
                 </button>
               </div>
             ))}
-            <button className="ov-add" onClick={() => editar('pessoas', { setorId: s.id })}>
-              <Plus />
-              Adicionar
-            </button>
+            {!somenteRH && (
+              <button className="ov-add" onClick={() => editar('pessoas', { setorId: s.id })}>
+                <Plus />
+                Adicionar
+              </button>
+            )}
           </section>
         ))}
       </div>
@@ -672,12 +676,14 @@ function Distribuicao({ estado, setores, aoSalvar, editar, salvando }) {
   );
 }
 export function Organizar({ secao, mudar, ...props }) {
+  const somenteRH = props.servico?.somenteRH;
   const secoes = {
     Posições: LayoutGrid,
     Equipes: UsersRound,
-    'Fotos do RH': Camera,
+    ...(!somenteRH && { 'Fotos do RH': Camera }),
     Competências: GraduationCap,
   };
+  const atual = somenteRH && !Object.hasOwn(secoes, secao) ? 'Equipes' : secao;
   return (
     <section className="ov-canvas ov-estudio">
       <div className="ov-mapbar">
@@ -687,21 +693,21 @@ export function Organizar({ secao, mudar, ...props }) {
         </div>
         <div className="ov-seg">
           {Object.entries(secoes).map(([nome, Icon]) => (
-            <button key={nome} aria-pressed={secao === nome} onClick={() => mudar(nome)}>
+            <button key={nome} aria-pressed={atual === nome} onClick={() => mudar(nome)}>
               <Icon />
               {nome}
             </button>
           ))}
         </div>
       </div>
-      {secao === 'Posições' ? (
+      {atual === 'Posições' ? (
         <Mapa {...props} />
-      ) : secao === 'Equipes' ? (
-        <Distribuicao {...props} />
-      ) : secao === 'Competências' ? (
-        <Competencias {...props} />
+      ) : atual === 'Equipes' ? (
+        <Distribuicao {...props} somenteRH={somenteRH} />
+      ) : atual === 'Competências' ? (
+        <Competencias {...props} somenteRH={somenteRH} />
       ) : (
-        <FotosRH {...props} />
+        !somenteRH && <FotosRH {...props} />
       )}
     </section>
   );

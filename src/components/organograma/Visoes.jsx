@@ -712,22 +712,26 @@ export function Assistente({ setores, detalhar, memoria }) {
     </div>
   );
 }
-export function Estrutura({ editar, setores }) {
+export function Estrutura({ editar, setores, somenteRH }) {
   return (
     <div className="ov-form">
       <div className="ov-columns">
-        <button className="ov-btn ov-primary" onClick={() => editar('pessoas')}>
-          <Plus />
-          Nova pessoa
-        </button>
+        {!somenteRH && (
+          <button className="ov-btn ov-primary" onClick={() => editar('pessoas')}>
+            <Plus />
+            Nova pessoa
+          </button>
+        )}
         <button className="ov-btn" onClick={() => editar('setores')}>
           <Plus />
           Novo setor
         </button>
       </div>
       <p>
-        Selecione o setor para ajustar a hierarquia, o quadro previsto e as competências necessárias.
-        Selecione a pessoa para definir cargo, competências, presença e transferência.
+        Selecione o setor para ajustar a hierarquia, o quadro previsto e as competências necessárias.{' '}
+        {somenteRH
+          ? 'A equipe vem do RH. Selecione uma pessoa para ajustar setor, competências e presença.'
+          : 'Selecione a pessoa para definir cargo, competências, presença e transferência.'}
       </p>
       {setores.map((s) => (
         <div key={s.id}>

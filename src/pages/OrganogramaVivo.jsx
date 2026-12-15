@@ -19,9 +19,12 @@ import {
   LayoutGrid,
 } from 'lucide-react';
 import { avaliar, brasilia, atrasada } from '../components/organograma/organograma-motor.mjs';
-import AbrirQuadro from '../components/organograma/AbrirQuadro.jsx';
+import '../components/organograma/arquivo.css';
 import { arquivoPrivado } from '../components/organograma/arquivo.mjs';
-import { ambiente, local } from '../components/organograma/dados.js';
+import { ambiente } from '../components/organograma/dados.js';
+import { diretoRH } from '../components/organograma/rh-direto.mjs';
+import { API } from '../lib/api.js';
+import { comCracha } from '../lib/sessao.js';
 import { registrar, revalidarAtribuicoes } from '../components/organograma/estrutura.mjs';
 import {
   Arvore,
@@ -93,15 +96,16 @@ function baixar(estado, prefixo = 'estrutura-organograma') {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 export default function OrganogramaVivo({ adaptador, usuario }) {
-  const [servico, iniciar] = useState(() => adaptador || ambiente());
-  if (!servico) return <AbrirQuadro abrir={(base) => iniciar({ ...local(base, null), arquivo: true })} />;
-  return <Quadro servico={servico} usuario={usuario} fecharArquivo={() => iniciar(null)} />;
+  const [servico] = useState(
+    () => adaptador || ambiente() || diretoRH((opcoes) => comCracha(API + '/painel-organograma', opcoes))
+  );
+  return <Quadro servico={servico} usuario={usuario} />;
 }
-function Quadro({ servico, usuario, fecharArquivo }) {
+function Quadro({ servico, usuario }) {
   const [reuniao, apresentar] = useState(false);
   const [alterado, alterou] = useState(false);
   useEffect(() => {
-    if (!servico.arquivo || !alterado) return;
+    if (!servico.somenteRH || !alterado) return;
     function avisarSaida(e) {
       e.preventDefault();
       e.returnValue = '';
@@ -117,7 +121,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
         e.shiftKey
       )
         return;
-      if (!window.confirm('Sair sem baixar as mudanças no organograma?')) {
+      if (!window.confirm('Sair e descartar a simulação desta aba?')) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -176,6 +180,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
         const r = await servico.consultar(ctrl.signal);
         if (!cancelado) {
           carregar(r);
+          if (!r.simulacao) alterou(false);
           falha('');
           marcar(agora());
         }
@@ -184,6 +189,8 @@ function Quadro({ servico, usuario, fecharArquivo }) {
           if ([401, 403].includes(e.status)) {
             carregar(null);
             exibir(null);
+            alterou(false);
+            apresentar(false);
           }
           falha(
             e.status
@@ -271,9 +278,16 @@ function Quadro({ servico, usuario, fecharArquivo }) {
     gravar(true);
     try {
       const r = await servico.salvar(novo, base.versao);
-      if (servico.arquivo) alterou(true);
+      if (servico.somenteRH) alterou(true);
       const dados = revalidarAtribuicoes(base.dados, base.estado, r.estado);
-      carregar({ ...base, dados, estado: r.estado, versao: r.versao, aviso: r.aviso });
+      carregar({
+        ...base,
+        dados,
+        estado: r.estado,
+        versao: r.versao,
+        aviso: r.aviso,
+        simulacao: r.simulacao,
+      });
       marcar(agora());
       form(null);
       if (painel?.id && !r.estado.setores.some((s) => s.ativo && s.id === painel.id)) exibir(null);
@@ -407,13 +421,16 @@ function Quadro({ servico, usuario, fecharArquivo }) {
       </div>
       {erro && (
         <div className="ov-warn" role="alert">
-          {erro}{' '}
+          {erro}
+          {base && servico.somenteRH ? ' Exibindo a última leitura desta aba.' : ''}{' '}
           <button className="ov-btn" onClick={() => reler(versao + 1)}>
             Tentar de novo
           </button>
         </div>
       )}
-      {!base && !erro && <p role="status">Carregando setores…</p>}
+      {!base && !erro && (
+        <p role="status">{servico.somenteRH ? 'Consultando equipe e fotos no RH…' : 'Carregando setores…'}</p>
+      )}
 
       {estado && (
         <>
@@ -421,7 +438,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
             {cadastro && (
               <details className="rh-contexto">
                 <summary>
-                  <Clock3 /> RH · {cadastro.data}{' '}
+                  <Clock3 /> {servico.somenteRH ? 'Consulta ao RH' : 'RH'} · {cadastro.data}{' '}
                   <span>
                     <i className="rh-sugestao" />
                     {propostas ? propostas + ' sugestões de setor' : 'Origem dos setores'}
@@ -432,10 +449,11 @@ function Quadro({ servico, usuario, fecharArquivo }) {
                   subárea. Abra um cartão para conferir os vínculos de cada pessoa.
                 </p>
                 <p>
-                  Cadastro RH mostra a referência do arquivo. O quadro previsto começou igual à lotação. As
-                  edições ficam nesta aba e não alteram o RH. Use Salvar arquivo para guardar as mudanças.
+                  O quadro previsto começa igual à lotação do RH. Novas pessoas, nomes, cargos e fotos vêm do
+                  RH. Os ajustes de organização são simulações nesta aba e não alteram o cadastro. Uma mudança
+                  na composição do RH reinicia a simulação.
                 </p>
-                {!dados.fontes.length && <p>Este arquivo não traz indicadores do ERP.</p>}
+                {!dados.fontes.length && <p>Esta consulta traz apenas os dados da equipe.</p>}
               </details>
             )}
             {(!cadastro || dados.fontes.length > 0) && (
@@ -465,34 +483,45 @@ function Quadro({ servico, usuario, fecharArquivo }) {
             )}
             <div className="ov-sync-acoes">
               <Imprimir setores={setores} dataRH={cadastro?.data} />
-              {servico.arquivo ? (
+              {servico.somenteRH ? (
                 <div className="ov-privada">
-                  <span role="status">
-                    {alterado ? 'Alterações só nesta aba' : 'Arquivo privado · dados locais'}
-                  </span>
-                  <button
-                    className="ov-btn ov-primary"
-                    disabled={salvando || pendente}
-                    onClick={() => {
-                      baixar(arquivoPrivado(base), 'Organograma-Impresilk');
-                      alterou(false);
-                    }}
-                  >
-                    <Download />
-                    Salvar arquivo
-                  </button>
+                  {base.simulacao && (
+                    <>
+                      <span role="status">Simulação nesta aba</span>
+                      <button
+                        className="ov-btn"
+                        disabled={emEdicao || ocupado}
+                        onClick={() => {
+                          baixar(arquivoPrivado(base), 'Organograma-Impresilk');
+                          alterou(false);
+                        }}
+                      >
+                        <Download /> Exportar cópia
+                      </button>
+                      <button
+                        className="ov-btn"
+                        disabled={emEdicao || ocupado}
+                        onClick={() => {
+                          if (
+                            alterado &&
+                            !window.confirm('Descartar os ajustes desta aba e voltar ao quadro do RH?')
+                          )
+                            return;
+                          carregar({ ...base, ...servico.descartar() });
+                          alterou(false);
+                          reler((v) => v + 1);
+                        }}
+                      >
+                        Voltar ao RH
+                      </button>
+                    </>
+                  )}
                   <button
                     className="ov-btn"
-                    disabled={salvando}
-                    onClick={() => {
-                      if (
-                        !(pendente || alterado) ||
-                        window.confirm('Fechar sem baixar as mudanças no organograma?')
-                      )
-                        fecharArquivo();
-                    }}
+                    disabled={emEdicao || ocupado}
+                    onClick={() => reler((v) => v + 1)}
                   >
-                    Fechar arquivo
+                    <RefreshCw /> {ocupado ? 'Atualizando…' : 'Atualizar RH'}
                   </button>
                 </div>
               ) : servico.local ? (
@@ -612,6 +641,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
               {editor ? (
                 <Editores
                   {...editor}
+                  somenteRH={servico.somenteRH}
                   marcarEquipes={marcarEquipes}
                   retratos={base.retratos}
                   estado={estado}
@@ -621,6 +651,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
                 />
               ) : atual ? (
                 <Detalhe
+                  somenteRH={servico.somenteRH}
                   cadastro={cadastro}
                   setores={setores}
                   detalhar={detalhar}
@@ -661,10 +692,10 @@ function Quadro({ servico, usuario, fecharArquivo }) {
                 <Assistente
                   setores={setores}
                   detalhar={detalhar}
-                  memoria={servico.arquivo ? null : 'impresilk:ov:ia:' + (usuario || 'privado')}
+                  memoria={servico.somenteRH ? null : 'impresilk:ov:ia:' + (usuario || 'privado')}
                 />
               ) : (
-                <Estrutura setores={setores} editar={editar} />
+                <Estrutura somenteRH={servico.somenteRH} setores={setores} editar={editar} />
               )}
             </Lateral>
           )}

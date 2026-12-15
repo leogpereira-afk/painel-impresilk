@@ -1,3 +1,7 @@
+## Organograma Vivo com leitura direta do RH · codex · 15/12/2026
+
+Escopo da Direção para abrir o organograma com setores e retratos do RH sem exigir arquivo. Consulta restrita ao perfil de Direção, arquivo privado opcional, edição isolada na aba. Sem alterações nos registros, no ERP, nos acessos ou nas tabelas.
+
 ## Organograma Vivo por setores · codex · 15/12/2026
 
 Publicação da interface por setores autorizada pela Direção. Manter o cadastro de referência e os retratos somente no arquivo privado aberto na aba. Destacar os agrupamentos sugeridos, preservar os arquivos antigos, a edição de equipes e o relatório de lotação. Sem mudanças de acesso, integrações, ERP ou banco de produção.

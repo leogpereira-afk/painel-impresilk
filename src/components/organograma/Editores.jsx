@@ -113,9 +113,15 @@ function Limites({ estado, dados }) {
 }
 export default function Editores(props) {
   if (props.tipo === 'equipes') return <EquipesSetor {...props} />;
+  if (props.somenteRH && props.tipo === 'pessoas') {
+    const ficha = props.estado.pessoas.find((p) => p.ativo && p.rhId && p.id === props.obj?.id);
+    if (!ficha) return <p role="alert">Escolha uma pessoa ativa do RH.</p>;
+    return <Formulario {...props} obj={ficha} />;
+  }
   return <Formulario {...props} />;
 }
-function Formulario({ tipo, obj = {}, estado, dados, aoSalvar, salvando, retratos }) {
+function Formulario({ tipo, obj = {}, estado, dados, aoSalvar, salvando, retratos, somenteRH }) {
+  const pessoaRH = somenteRH && tipo === 'pessoas';
   const [lideres, definirLideres] = useState(() => idsLideres(obj));
   const [gerentes, definirGerentes] = useState(() => obj.gerentes || []);
   const [alvo, prever] = useState(String(obj.alvo ?? 1));
@@ -161,7 +167,7 @@ function Formulario({ tipo, obj = {}, estado, dados, aoSalvar, salvando, retrato
     const f = new FormData(ev.currentTarget);
     const dadosForm = Object.fromEntries([...f].map(([k, v]) => [k, v.trim()]));
     const id = obj.id || '';
-    const ativo = !desativar;
+    const ativo = pessoaRH || !desativar;
     let x;
     if (tipo === 'setores')
       x = {
@@ -178,13 +184,15 @@ function Formulario({ tipo, obj = {}, estado, dados, aoSalvar, salvando, retrato
     if (tipo === 'pessoas')
       x = {
         id,
-        nome: dadosForm.nome,
+        nome: pessoaRH ? obj.nome : dadosForm.nome,
         setorId: setor,
-        cargo: dadosForm.cargo,
+        cargo: pessoaRH ? obj.cargo : dadosForm.cargo,
         skills: separar(dadosForm.skills),
         ativo,
         ausente: ativo && f.has('ausente'),
-        vinculo: dadosForm.vinculo ?? (setor === obj.setorId ? obj.vinculo || '' : ''),
+        vinculo: pessoaRH
+          ? obj.vinculo
+          : (dadosForm.vinculo ?? (setor === obj.setorId ? obj.vinculo || '' : '')),
       };
     if (tipo === 'vagas')
       x = {
@@ -262,7 +270,11 @@ function Formulario({ tipo, obj = {}, estado, dados, aoSalvar, salvando, retrato
               <Crown /> Liderança do setor <small>Opcional</small>
             </legend>
             {!equipe.length ? (
-              <p>Adicione pessoas ao setor para escolher a liderança.</p>
+              <p>
+                {somenteRH
+                  ? 'Mova alguém do quadro do RH para este setor antes de escolher a liderança.'
+                  : 'Adicione pessoas ao setor para escolher a liderança.'}
+              </p>
             ) : (
               <>
                 <p>Escolha a função de cada pessoa neste setor. O cargo no RH permanece igual.</p>
@@ -339,11 +351,20 @@ function Formulario({ tipo, obj = {}, estado, dados, aoSalvar, salvando, retrato
       )}
       {tipo === 'pessoas' && (
         <>
-          {nome}
+          {pessoaRH ? (
+            <div className="ov-box">
+              <b>
+                {obj.nome} · {obj.cargo}
+              </b>
+              <p>Nome, cargo e foto vêm do cadastro do RH.</p>
+            </div>
+          ) : (
+            nome
+          )}
           {selectSetor}
-          {cargo}
+          {!pessoaRH && cargo}
           {skills}
-          {setor === 'comercial' && (
+          {!pessoaRH && setor === 'comercial' && (
             <Campo
               nome="ID de vendedor no catálogo"
               ajuda="Informe apenas o identificador confirmado para vincular os indicadores individuais."
@@ -437,7 +458,7 @@ function Formulario({ tipo, obj = {}, estado, dados, aoSalvar, salvando, retrato
         </>
       )}
       {tipo === 'parametros' && <Limites estado={estado} dados={dados} />}
-      {obj.id && ['pessoas', 'setores', 'vagas'].includes(tipo) && (
+      {obj.id && !pessoaRH && ['pessoas', 'setores', 'vagas'].includes(tipo) && (
         <label className="ov-check ov-danger">
           <input type="checkbox" checked={desativar} onChange={(e) => setDesativar(e.target.checked)} />
           {tipo === 'vagas'
