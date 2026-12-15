@@ -1,3 +1,7 @@
+## Central Comercial · mapas e procedimentos · codex · 15/12/2026
+
+Publicação autorizada em paralelo, preservando as demais revisões. Consulta de treinamento protegida pelo acesso comercial, apresentação no cabeçalho, materiais por etapa e teste. Sem mudança nas permissões, nas rotinas do ERP ou na caixa de e-mail.
+
 ## Desempenho por módulo · codex · 15/12/2026
 
 Separar as marcações por tela e sessão, reunir leituras simultâneas de Patrimônio e reduzir solicitações na troca de rota e na volta à aba. Sem mudanças de permissão. Revisões paralelas preservadas.

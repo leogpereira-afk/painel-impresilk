@@ -67,6 +67,15 @@ Deno.serve(async(req:Request)=>{
  if(!sessao.master && !(sessao.perms||[]).includes('*') && !(sessao.perms||[]).includes('orcamentos'))return json({erro:'Seu acesso não inclui o Comercial.'},403);
  try{
   const b=await req.json();if(!b||typeof b!=='object')return json({erro:'Solicitação inválida.'},400);const filtro=b.filtro||{},hoje=hojeLocal();
+  // O treinamento também atende quem tem acesso comercial e ainda não tem carteira.
+  // O cliente não escolhe a coleção, a edição ou o documento no banco.
+  if(b.action==='mapasMentais'){
+    const {data,error}=await sb.from('painel_registros').select('registro')
+      .eq('colecao','comercial_atalhos').eq('id','mapas-v1').maybeSingle();
+    if(error) return json({erro:'Não foi possível consultar o treinamento.'},503);
+    if(!data?.registro) return json({erro:'O treinamento ainda não está disponível.'},404);
+    return json(data.registro);
+  }
   if(b.action==='atalhosNf')return json(await consultarAtalhosNf());
   if(b.action==='dashboard'||b.action==='dashboardDetalhe')return json(await consultarDashboard(sb,sessao,b,hoje));
   if(b.action==='apoioComercial')return json(await consultarApoioComercial(sb,sessao,filtro));

@@ -256,3 +256,22 @@ test('contatos exigem sessão ativa, não confiam em nomes de caixas do corpo e 
  assert.deepEqual(r.contatos.map(c=>c.id),['c1']);
  t.revoke();assert.equal((await t.call(req)).status,401);
 });
+
+test('mapas do Comercial exigem sessão ativa e devolvem apenas a edição do treinamento',async()=>{
+ const t=setup();
+ const req={action:'mapasMentais',id:'nf',colecao:'comercial_config'};
+ const edicao={versao:1,mapas:[{titulo:'Exemplo'}],questoes:[],links:{}};
+ t.db.painel_registros.push({colecao:'comercial_atalhos',id:'nf',registro:{sigilo:true}});
+ assert.equal((await t.call(req,false)).status,401);
+ t.session({sub:'outra',perms:['agenda']});
+ assert.equal((await t.call(req)).status,403);
+ t.session({sub:'novato',perms:['orcamentos']});
+ assert.equal((await t.call(req)).status,404);
+ t.db.painel_registros.push({colecao:'comercial_atalhos',id:'mapas-v1',registro:edicao});
+ assert.deepEqual(await t.call(req),{status:200,...edicao});
+ assert.equal(t.writes,0);
+ t.fail();
+ assert.equal((await t.call(req)).status,503);
+ t.revoke();
+ assert.equal((await t.call(req)).status,401);
+});
