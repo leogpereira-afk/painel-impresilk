@@ -3,7 +3,7 @@ import {ArrowDownToLine,BookOpen,Building2,ChevronDown,ChevronRight,FileText,Fol
 import {agruparDiarios,buscarNoDiario,diasDoDiario,diaUtilAtual,documentoDiario} from '../lib/diario-rotinas.mjs';
 import {gerarPdfDiario,nomePdfDiario} from '../lib/diario-pdf.mjs';
 import {baixar,baixarPainel,montarPainel} from './diario-arquivos.js';
-import {loadPDFLogo} from '../lib/chapas-vendas/pdf.mjs';
+import {loadPDFLogo} from '../lib/pdf-logo.mjs';
 import logoImpresilk from '../assets/brand/logo-color.png';
 
 const setorId=grupo=>'setor:'+grupo.id;

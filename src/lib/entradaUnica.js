@@ -116,19 +116,16 @@ export async function entradaUnica(usuario, senha) {
 }
 
 /** Entrada pelo Google. Não cai na porta da senha: sem token válido, a frase do servidor sobe. */
-export async function entradaGoogle(idToken) {
-  let resp;
-  try {
-    resp = await fetch(`${API}/acesso-entrar`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "entrarGoogle", idToken }),
-    });
-  } catch (e) {
-    if (e instanceof TypeError) throw e;
-    throw e;
-  }
+export async function entradaGoogle(idToken, signal) {
+  const resp = await fetch(`${API}/acesso-entrar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "entrarGoogle", idToken }),
+    signal,
+  });
   const corpo = await resp.json().catch(() => null);
+  // Se a pessoa já escolheu a senha, nem uma resposta tardia pode iniciar sessão.
+  if (signal?.aborted) throw new Error("Entrada automática cancelada.");
   if (!resp.ok || !corpo?.ok) {
     const erro = new Error(corpo?.erro || "Não consegui entrar com o Google.");
     erro.motivo = corpo?.motivo || "";

@@ -1,5 +1,5 @@
 import SilkHeader from '../components/SilkHeader.jsx';
-import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useState,useRef} from 'react';
 import {useSearchParams,Link} from 'react-router-dom';
 import {RefreshCw,BarChart3,Package,Users,Wallet,Target,ArrowUpRight,X,LayoutDashboard,ReceiptText,UserRound,AlarmClock,ChartNoAxesCombined,History,BadgePercent,Lightbulb,Receipt,Percent} from 'lucide-react';
 import {consultarDashboard,invalidarDashboard} from '../services/dashboardComercial.js';
@@ -65,6 +65,14 @@ export default function DashboardComercial({sessao}) {
  return <Dashboard key={sessaoChave} sessao={sessao} sessaoChave={sessaoChave}/>;
 }
 function Dashboard({sessao,sessaoChave}) {
+ const area=useRef(null);
+ const irAoGrafico=()=>{
+  const destino=area.current?.querySelector('.analytic-chart');
+  if(!destino)return;
+  destino.setAttribute('tabindex','-1');
+  destino.focus({preventScroll:true});
+  destino.scrollIntoView({block:'start',behavior:'instant'});
+ };
  const [params,setParams]=useSearchParams(),hoje=hojeSP();
  const filtro=useMemo(()=>({modo:params.get('modo')||'mes',mes:params.get('mes')||hoje.slice(0,7),ano:params.get('ano')||hoje.slice(0,4),de:params.get('de')||hoje.slice(0,7)+'-01',ate:params.get('ate')||hoje,vendedor:params.get('vendedor')||'',cliente:params.get('cliente')||'',produto:params.get('produto')||'',categoria:params.get('categoria')||'',campanha:params.get('campanha')||'',equipe:params.get('equipe')||'',abcA:Number(params.get('abcA')||80),abcB:Number(params.get('abcB')||95)}),[params,hoje]);
  const aba=ABAS.some(([a])=>a===params.get('analise'))?params.get('analise'):'resumo';
@@ -95,8 +103,12 @@ function Dashboard({sessao,sessaoChave}) {
  const alertas=avisos.filter(a=>typeof a!=='string'||!(/^(Quantidades|Devoluções)/.test(a)));
  const resultadosProps={sessao,filtroInicial:filtro,periodo:dados?.periodo,dashboardDados:dados,onAtualizado:atualizar};
  const rankingCompleto=(tipo,abc=false)=><details className="dash-card dash-ranking-detail"><summary>Ranking completo e evolução por período</summary><Ranking key={`${chave}-${tipo}`} cobertura={dados.rankingsCobertura?.[tipo]} linhas={rankings[tipo]} dimensao={DIMENSOES[tipo]} abrir={abrir} abc={abc}/></details>;
- return <div className={`commercial-dashboard dash-${densidade}`} aria-busy={carregando}>
-  <SilkHeader titulo="Dashboard" descricao="Impresilk + Universo · Resultados, metas e oportunidades da sua carteira." contexto="INTELIGÊNCIA COMERCIAL" tom="ardosia" acao={<div className="dash-header-actions"><label className="sr-only" htmlFor="dash-densidade">Densidade da tela</label><select id="dash-densidade" value={densidade} onChange={e=>setDensidade(e.target.value)}><option value="compacta">Compacto</option><option value="confortavel">Confortável</option></select><button className="btn-outline" onClick={atualizar} disabled={carregando}><RefreshCw size={16}/>{carregando?'Atualizando…':'Atualizar'}</button></div>}/>
+ const acoes=<div className="dash-header-actions"><label className="sr-only" htmlFor="dash-densidade">Densidade da tela</label><select id="dash-densidade" value={densidade} onChange={e=>setDensidade(e.target.value)}><option value="compacta">Compacto</option><option value="confortavel">Confortável</option></select><button className="btn-outline" onClick={atualizar} disabled={carregando}><RefreshCw size={16}/>{carregando?'Atualizando…':'Atualizar'}</button></div>;
+ return <div ref={area} className={`commercial-dashboard dash-${densidade}`} aria-busy={carregando}>
+  {densidade==='compacta'
+   ? <header className="dash-heading-compact"><div><h1>Dashboard</h1><span>Impresilk + Universo</span>
+      {aba==='resumo'&&dados&&<button type="button" className="dash-go-chart" onClick={irAoGrafico}><BarChart3 size={14} aria-hidden="true"/>Ver gráfico</button>}</div>{acoes}</header>
+   : <SilkHeader titulo="Dashboard" descricao="Impresilk + Universo · Resultados, metas e oportunidades da sua carteira." contexto="INTELIGÊNCIA COMERCIAL" tom="ardosia" acao={acoes}/>}
   <Filtros filtro={filtro} alterar={alterar} catalogo={dados?.catalogo||carga?.dados?.catalogo} abc={aba==='abc'}/>
   <ChipsSelecao filtro={filtro} catalogo={dados?.catalogo||carga?.dados?.catalogo} alterar={alterar}/>
   <nav className="dash-tabs" aria-label="Análises comerciais">{ABAS.map(([a,n])=>{const[Icone,acento]=ICONES_ANALISES[a];return <button key={a} data-acento={acento} aria-current={aba===a?'page':undefined} onClick={()=>alterar({analise:a})}><Icone size={15} aria-hidden="true"/><span>{n}</span></button>;})}</nav>

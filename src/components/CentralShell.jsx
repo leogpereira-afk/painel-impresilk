@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Link,NavLink,useLocation} from 'react-router-dom';
 import {Menu,X,LogOut,ChevronRight,ArrowUpRight,Settings,ArrowLeft,Network} from 'lucide-react';
 import {podeAbrir,ehDirecao} from '../lib/sessao.js';
-import {SISTEMAS} from '../lib/sistemas.js';
+import {SISTEMAS,ENDERECO_DIRETO} from '../lib/sistemas.js';
 import {destinoPatrimonio} from '../lib/calc/navegacao-patrimonio.js';
 import {MODULOS} from '../lib/modulos.js';
 import {destinoCentralComercial,ehRotaComercial} from '../lib/calc/navegacao-comercial.js';
@@ -21,7 +21,7 @@ export default function CentralShell({children,sessao,aoSair,controles}) {
   const abrirRef = useRef(null);
   const lateralRef = useRef(null);
   const conteudoRef = useRef(null);
-  const naCentral = ['/acessos','/minha-conta','/backups','/configuracoes'].includes(location.pathname);
+  const naCentral = ['/acessos','/minha-conta','/armazenamento','/backups','/configuracoes'].includes(location.pathname);
   // `documentos` agora e um modulo como os outros (src/lib/modulos.js): sai
   // do acrescimo a mao, que o punha no menu de TODA sessao, e entra no filtro.
   const modulos = MODULOS.filter(m=>!['orcamentos','bancos','glossario','contas-atrasadas','configuracoes','agenda','calendario-empresa','compromissos','reunioes','demandas','manutencoes','inventario-valores','seguranca','documentos-pessoais'].includes(m.id) && (m.id==='patrimonio' ? !!destinoPatrimonio((podeAbrir('patrimonio',sessao)||podeAbrir('inventario-valores',sessao)||podeAbrir('seguranca',sessao)),podeAbrir('manutencoes',sessao)) : podeAbrir(m.id,sessao)));
@@ -80,7 +80,7 @@ export default function CentralShell({children,sessao,aoSair,controles}) {
             <NavLink to="/layout"><span className="review-link-emoji" aria-hidden="true">🗂️</span><span>Layout</span></NavLink>
           </nav>
         </details>
-        {gruposAcesso.map(g=><details key={`${g.nome}-${location.pathname}`} open><summary>{g.nome}<ChevronRight size={15}/></summary><nav aria-label={`Acessos ${g.nome}`}>{g.links.map(s=>{return <a key={s.id} href={s.url} target="_blank" rel="noopener noreferrer"><span className="review-link-emoji" aria-hidden="true">{EMOJIS_SISTEMAS[s.id]||"💻"}</span><span>{s.nomeCompleto || s.nome}</span><ArrowUpRight size={15} aria-hidden="true"/></a>;})}</nav></details>)}
+        {gruposAcesso.map(g=><details key={`${g.nome}-${location.pathname}`} open><summary>{g.nome}<ChevronRight size={15}/></summary><nav aria-label={`Acessos ${g.nome}`}>{g.links.map(s=>{return <a key={s.id} href={ENDERECO_DIRETO[s.id] || s.url} target="_blank" rel="noopener noreferrer"><span className="review-link-emoji" aria-hidden="true">{EMOJIS_SISTEMAS[s.id]||"💻"}</span><span>{s.nomeCompleto || s.nome}</span><ArrowUpRight size={15} aria-hidden="true"/></a>;})}</nav></details>)}
       </div>
 
     </aside>

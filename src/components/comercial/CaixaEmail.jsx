@@ -7,6 +7,7 @@ import EditorEmail from './EditorEmail.jsx';
 import PreferenciasEmail,{assinaturaInicial,assinaturaPara,carregarMarca} from './PreferenciasEmail.jsx';
 import LeitorEmail,{Avatar,horario} from './LeitorEmail.jsx';
 import SeletorCaixa from './SeletorCaixa.jsx';
+import ConferirRascunho from './ConferirRascunho.jsx';
 import './caixa-email.css';
 
 const previa=import.meta.env.MODE==='review';
@@ -76,7 +77,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
   const somenteLeitura=!!caixa;
   const [avisoLocal,setAvisoLocal]=useState('');
   const kpis=comercial?indicadoresComerciais:indicadoresGerais;
-  const {rascunho:rascunhoProprio,abrirRascunho,salvarRascunho,fecharRascunho,alterarRascunho,descartar,salvamento,enviando,setEnviando,avisoEmail:avisoProprio,setAvisoEmail}=useEmailComercial();
+  const {rascunho:rascunhoProprio,abrirRascunho,salvarRascunho,fecharRascunho,alterarRascunho,descartar,salvamento,pendenciaRascunho,retomarRascunho,enviando,setEnviando,avisoEmail:avisoProprio,setAvisoEmail}=useEmailComercial();
   const rascunho=somenteLeitura?null:rascunhoProprio;
   const avisoEmail=somenteLeitura?avisoLocal:avisoProprio;
   const aviso=somenteLeitura?setAvisoLocal:setAvisoEmail;
@@ -381,8 +382,9 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
     config?<PreferenciasEmail comercial={comercial} aba={config} logo={logo} valor={{...prefs,modelos}} padrao={padrao} pastas={pastas} voltar={()=>setConfig(null)}
       salvar={async v=>{await mudanca(v);aviso('Preferências salvas.');if(rota==='entrada')setTriagemPendente(true);}}/>:
     telaEditor?<EditorEmail preparandoMarca={prepararMarca} rascunho={rascunho} onChange={alterarRascunho} onEnviar={enviar} enviando={enviando} previa={previa}
+      conferencia={pendenciaRascunho&&<ConferirRascunho falha={pendenciaRascunho} consultar={consultar} email={email} retomar={retomarRascunho}/>}
       onMinimizar={()=>tarefa(async()=>{await salvarRascunho();setEditor(false);refresh();})}
-      onDescartar={()=>{if(confirm('Descartar a mensagem e mover o rascunho salvo para a Lixeira?'))tarefa(async()=>{await descartar();setEditor(false);refresh();});}}
+      onDescartar={()=>{if(confirm(pendenciaRascunho?'Descartar as alterações desta tela? As cópias da caixa serão mantidas.':'Descartar a mensagem e mover o rascunho salvo para a Lixeira?'))tarefa(async()=>{await descartar();setEditor(false);refresh();});}}
       contatos={contatos} modelos={completarModelos(modelos,contatos,rascunho.para,assinatura.nome)} assinatura={assinaturaPara(assinatura,logo,rascunho.tipo)}
       silkLocal={!pref.silk} onSilk={perguntar} onConfigurar={()=>setConfig('assinatura')} salvamento={salvamento}/>:
     <>

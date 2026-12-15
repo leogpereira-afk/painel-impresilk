@@ -17,11 +17,15 @@ export { CLIENT_ID_GOOGLE_PADRAO };
 const FORMATO = /^[0-9A-Za-z_-]{8,}\.apps\.googleusercontent\.com$/;
 
 export async function clientIdDoGoogle() {
+  // Consulta pública. Sem resposta, continua com o mesmo ID padrão do servidor.
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), 2200);
   try {
     const resp = await fetch(`${API}/acesso-entrar`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "configGoogle" }),
+      signal: controle.signal,
     });
     if (!resp.ok) return CLIENT_ID_GOOGLE_PADRAO;
     const corpo = await resp.json().catch(() => null);
@@ -29,6 +33,8 @@ export async function clientIdDoGoogle() {
     return FORMATO.test(id) ? id : CLIENT_ID_GOOGLE_PADRAO;
   } catch {
     return CLIENT_ID_GOOGLE_PADRAO;
+  } finally {
+    clearTimeout(limite);
   }
 }
 
@@ -76,7 +82,10 @@ export async function tentarEntradaSilenciosa(clientId, { gis, esperarMs = ESPER
       cancelarSilencio = () => {};
       resolve(valor);
     };
-    const timer = setTimeout(() => fim({ cair: true, motivo: "timeout", expandirSenha: false, aviso: "" }), esperarMs);
+    const timer = setTimeout(() => {
+      fim({ cair: true, motivo: "timeout", expandirSenha: false, aviso: "" });
+      try { api.cancel?.(); } catch { /* já encerrado */ }
+    }, esperarMs);
     cancelarSilencio = () => {
       try { api.cancel?.(); } catch { /* já cancelado */ }
       fim({ cair: true, motivo: "cancelado", expandirSenha: false, aviso: "" });
@@ -117,14 +126,20 @@ export function scriptDoGoogle() {
     const tag = document.createElement("script");
     tag.src = "https://accounts.google.com/gsi/client?hl=pt-BR";
     tag.async = true;
-    tag.onload = () => {
-      if (window.google?.accounts?.id) resolve(window.google.accounts.id);
-      else reject(new Error("sem google"));
-    };
-    tag.onerror = () => {
+    const falhou = () => {
+      clearTimeout(limite);
+      tag.onerror = tag.onload = null;
+      tag.remove();
       script = null;
       reject(new Error("falha ao carregar"));
     };
+    const limite = setTimeout(falhou, 4000);
+    tag.onload = () => {
+      clearTimeout(limite);
+      if (window.google?.accounts?.id) resolve(window.google.accounts.id);
+      else falhou();
+    };
+    tag.onerror = falhou;
     document.head.appendChild(tag);
   });
   return script;

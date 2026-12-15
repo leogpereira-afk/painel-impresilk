@@ -122,3 +122,8 @@
  .db-shell .db-horarios li{grid-template-columns:79px minmax(0,1fr);gap:6px}
  .db-shell .db-periodo{flex-wrap:wrap}.db-leitura-nav{gap:7px}
 }
+.db-revisao{background:var(--db-soft);border-radius:12px;padding:12px;margin:14px 0;font-size:14px}
+.db-revisao summary{font-weight:650;cursor:pointer}
+.db-revisao ul{margin-top:10px;max-height:35vh;overflow:auto}
+.db-revisao li{display:grid;gap:4px;border-top:1px solid var(--db-stroke);padding:9px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.db-revisao b{color:var(--db-muted);font-size:12px;margin-right:4px}

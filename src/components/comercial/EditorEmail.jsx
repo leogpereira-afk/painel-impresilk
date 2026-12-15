@@ -80,7 +80,7 @@ const comandos=[
 ];
 
 export default function EditorEmail({
-  rascunho,onChange,onEnviar,onDescartar,onMinimizar,salvamento,enviando,previa,
+  rascunho,onChange,onEnviar,onDescartar,onMinimizar,salvamento,enviando,previa,conferencia,
   contatos=[],modelos=[],assinatura,preparandoMarca=false,onConfigurar,onSilk,silkLocal=previa
 }){
   const r=rascunho;
@@ -239,8 +239,9 @@ export default function EditorEmail({
     <header className="ime-barra">
       <span className="ime-ic"><PenLine size={17}/></span><h2>{revisao?'Revisar mensagem':titulo}</h2>
       <small role="status"><Cloud size={15}/>{salvamento||'Rascunho'}</small>
-      <Botao titulo="Minimizar rascunho" acao={()=>onMinimizar()} disabled={bloqueado}><Minus size={18}/></Botao>
+      <Botao titulo="Minimizar rascunho" acao={()=>onMinimizar()} disabled={bloqueado||!!conferencia}><Minus size={18}/></Botao>
     </header>
+    {conferencia}
     <div hidden={!!revisao}>
       <div className="ime-linha">
         <Enderecos nome="Para" valor={r.para} contatos={contatos} onChange={para=>alterar({para})}/>
@@ -325,10 +326,10 @@ export default function EditorEmail({
     {previsualizar&&<Visualizar anexo={previsualizar} fechar={()=>setPrevisualizar(null)}/>}
     {erro&&<div role="alert" className="ime-alerta"><TriangleAlert size={16}/>{erro}</div>}
     <footer className="ime-wrap">
-      {revisao?<><button type="button" className="ime-btn ime-primario" disabled={bloqueado||(mostrarAviso&&!semAnexo)} onClick={enviar}>
+      {revisao?<><button type="button" className="ime-btn ime-primario" disabled={bloqueado||!!conferencia||(mostrarAviso&&!semAnexo)} onClick={enviar}>
         <Send size={16}/>{enviando?'Enviando…':previa?'Simular envio':'Confirmar envio'}</button>
         <button type="button" className="ime-btn" disabled={enviando} onClick={()=>setRevisao(null)}><ArrowLeft size={16}/>Voltar à edição</button></>:
-        <><button type="button" className="ime-btn ime-primario" disabled={bloqueado||preparandoMarca} onClick={revisar}><Check size={17}/>Revisar envio</button>
+        <><button type="button" className="ime-btn ime-primario" disabled={bloqueado||!!conferencia||preparandoMarca} onClick={revisar}><Check size={17}/>Revisar envio</button>
         <Botao titulo="Descartar" classe="ime-excluir" acao={()=>onDescartar()} disabled={bloqueado}><Trash2 size={16}/>Descartar</Botao></>}
     </footer>
     {arrastando&&<div className="ime-arrastar"><UploadCloud size={30}/>Solte para anexar</div>}

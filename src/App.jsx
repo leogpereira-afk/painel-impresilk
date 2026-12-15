@@ -31,6 +31,7 @@ const FerramentaBrief = lazy(() => import("./pages/FerramentaBrief.jsx"));
 const Orcamentos = lazy(() => import("./pages/Orcamentos.jsx"));
 const Configuracoes = lazy(() => import("./pages/Configuracoes.jsx"));
 const Acessos = lazy(() => import("./pages/Acessos.jsx"));
+const Armazenamento = lazy(() => import("./pages/Armazenamento.jsx"));
 const Backups = lazy(() => import("./pages/Backups.jsx"));
 const Ativos = lazy(() => import("./pages/Ativos.jsx"));
 const Planilhas = lazy(() => import("./pages/Planilhas.jsx"));
@@ -268,6 +269,7 @@ export default function App() {
         <Route path="/organograma" element={ehDirecao(sessao) ? <OrganogramaVivo key={sessao.usuario} usuario={sessao.usuario}/> : <SemAcesso/>} />
         <Route path="/acessos" element={<Acessos />} />
         <Route path="/minha-conta" element={<Acessos minhaConta />} />
+        <Route path="/armazenamento" element={ehDirecao(sessao) ? <Armazenamento key={sessao.usuario} sessao={sessao}/> : <Navigate to="/minha-conta" replace/>} />
         <Route path="/backups" element={ehDirecao(sessao) ? <Backups/> : <Navigate to="/minha-conta" replace/>} />
         {/* Documentos e ativos passa a exigir o modulo `documentos`, como
             qualquer outra tela. Ate 14/09/2026 esta rota abria sem `Restrito`

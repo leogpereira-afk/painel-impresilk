@@ -196,7 +196,7 @@ export default function Configuracoes() {
   ) : erroSync ? (
     <>
       <AlertCircle size={16} aria-hidden="true" className="shrink-0 text-bad-700" />
-      <span className="text-sm text-bad-700">Alterações não salvas. {syncConfig.erro}</span>
+      <span className="text-sm text-bad-700">{syncConfig.conflito ? 'Conflito de edição.' : 'Falha ao salvar.'} {syncConfig.erro}</span>
       <button type="button" className="btn-outline h-10" onClick={tentarSalvarConfig}>Tentar salvar</button>
       <button type="button" className="btn-ghost h-10" onClick={() => { if (window.confirm("Descartar as alterações não salvas e carregar as regras atuais?")) recarregarMarcacoes(); }}>
         Recarregar regras
@@ -207,7 +207,7 @@ export default function Configuracoes() {
   ) : syncConfig.status === "pendente" ? (
     <><Loader2 size={16} aria-hidden="true" className="shrink-0 text-slate-500" /><span className="text-sm text-slate-600">Aguardando gravação…</span></>
   ) : (
-    <><Check size={16} aria-hidden="true" className="shrink-0 text-ok-700" /><span className="text-sm text-slate-700">Regras salvas</span></>
+    <><Check size={16} aria-hidden="true" className="shrink-0 text-ok-700" /><span className="text-sm text-slate-700">{syncConfig.confirmadoEm ? 'Salvo na nuvem às ' + new Date(syncConfig.confirmadoEm).toLocaleTimeString('pt-BR') : 'Regras carregadas'}</span></>
   );
   const botaoTodos = GRUPOS.length > 1 && (
     <button type="button" className="btn-ghost h-10" onClick={alternarTodos}>

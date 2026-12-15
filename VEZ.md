@@ -1,3 +1,15 @@
+## Publicação da Central e dos salvamentos · codex · 15/12/2026
+
+Publicação autorizada pelo dono, preservando o Organograma Vivo e os mapas. A consulta agregada e a função de backup foram publicadas e conferidas antes da interface. Em Sistemas e configurações, a Direção pode consultar o armazenamento e registrar uma medição diária. A leitura não grava histórico. A equipe continua com os acessos dos próprios módulos. Sem restauração, troca de credenciais, limpeza de filas ou alteração no ERP.
+
+## Armazenamento, salvamentos e desempenho · codex · 15/12/2026
+
+Revisão local em paralelo. Central de capacidade e pendências para a Direção, confirmação de gravações, retomada de edições, atalhos diretos e gráficos do Comercial. Integração com os mapas e com a entrada que estava em revisão. Sem implantação, mudança de acesso ou gravações nos serviços reais. A função e a consulta de capacidade precisam ser validadas antes de liberar a tela.
+
+## Abertura do Painel · codex · 15/12/2026
+
+Diminuir o tempo de espera na entrada com Google, manter o acesso por senha disponível e evitar downloads de imagens ocultas. Verificar o comportamento com a rede lenta, após sair e em telas de diferentes larguras. Sem alteração nas permissões ou no servidor.
+
 ## Organograma Vivo · codex · 15/12/2026
 
 Publicação da interface autorizada pelo dono em paralelo às demais revisões. Direção organiza gerentes, líderes, equipes e quadro no arquivo privado aberto na aba. Inclui leitura de indicadores do arquivo, vagas, cobertura, simulação de alertas e PDF. Sem incluir cadastros, publicar servidor, aplicar esquema, agendar envios ou alterar o ERP.

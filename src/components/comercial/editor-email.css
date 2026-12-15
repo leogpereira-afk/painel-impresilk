@@ -113,3 +113,8 @@
   .im-editor-raiz .ime-arquivos .ime-arquivo{width:100%}
   .im-editor-raiz .ime-revisao .ime-btn{padding-inline:10px}
 }
+.im-editor-raiz .ime-conferencia{padding:14px var(--ime-espaco);background:var(--ime-apoio);border-bottom:1px solid var(--ime-linha);font-size:14px}
+.ime-conferencia p{margin:5px 0}
+.ime-conferencia ul{list-style:none;max-height:28vh;overflow:auto}
+.ime-conferencia li{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--ime-linha);padding:6px 0}
+.ime-conferencia .ime-btn{margin:4px 6px 4px 0}

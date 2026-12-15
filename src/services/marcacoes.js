@@ -1,3 +1,4 @@
+import { confirmarGravacao } from '../lib/config-sincronizacao.js';
 import { comCracha, mensagemDoStatus, podeAbrir } from "../lib/sessao.js";
 
 import { API } from "../lib/api.js";
@@ -15,14 +16,14 @@ async function chamar(action, corpo) {
     body: JSON.stringify({ action, ...corpo }),
   });
   const body = await resp.json().catch(() => null);
-  if (!resp.ok) throw new Error(body?.erro || mensagemDoStatus(resp.status));
+  if (!resp.ok) throw Object.assign(new Error(body?.erro || mensagemDoStatus(resp.status)), {status: resp.status});
   return body;
 }
 
 // A configuração é compartilhada. As marcações só acompanham quem precisa delas.
 async function ler(chave) {
   const resposta = await chamar('get', {chave});
-  if (!resposta || !Object.hasOwn(resposta, 'valor')) throw new Error('Resposta de configuração incompleta.');
+  if (!resposta || !Object.hasOwn(resposta, 'valor') || (chave==='config' && resposta.ok!==true)) throw new Error('Resposta de configuração incompleta.');
   return resposta.valor;
 }
 export const carregarConfig = () => ler('config');
@@ -34,7 +35,7 @@ export async function carregarMarcacao(fonte) {
 }
 
 export function salvarConfig(patch, antes) {
-  return chamar("merge", { chave: "config", patch, antes });
+  return confirmarGravacao(patch, () => chamar("merge", { chave: "config", patch, antes }), carregarConfig);
 }
 
 // patch = { [id]: {campos} } -- funde campo a campo por id no servidor.

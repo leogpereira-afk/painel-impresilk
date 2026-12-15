@@ -64,7 +64,8 @@ function rodar(opcoes = {}) {
       return Response.json({data,pagination:{current_page:1,last_page:1}});
     };
     if (opcoes.completo) process.argv.push('--completo');
-    process.on('beforeExit', () => console.log('RESULTADO_TESTE:'+JSON.stringify({cache,gravacoes,consultas,tabela})));
+    // Ao drenar a saída, o Node pode disparar beforeExit outra vez. Emitir só um retrato.
+    process.once('beforeExit', () => console.log('RESULTADO_TESTE:'+JSON.stringify({cache,gravacoes,consultas,tabela})));
     await import(${JSON.stringify(script)});
   `;
   const resultado = spawnSync(process.execPath, ['--input-type=module', '-e', programa], {

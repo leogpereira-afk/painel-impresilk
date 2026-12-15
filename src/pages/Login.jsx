@@ -2,11 +2,11 @@
 // marca a esquerda, formulario a direita) para os dois sistemas da Impresilk
 // parecerem a mesma casa.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LogIn, User, Eye, EyeOff, AlertTriangle } from "lucide-react";
 import { login, loginComGoogle, motivoSaida } from "../lib/sessao.js";
-import { CLIENT_ID_GOOGLE_PADRAO, clientIdDoGoogle, tentarEntradaSilenciosa, cancelarEntradaSilenciosa, marcouSemAuto } from "../lib/googleLogin.js";
-import { deveTentarSilencio, aposFalhaDeRedeOuServidor } from "../lib/entradaGoogleAuto.mjs";
+import { CLIENT_ID_GOOGLE_PADRAO, clientIdDoGoogle, scriptDoGoogle, tentarEntradaSilenciosa, cancelarEntradaSilenciosa, marcouSemAuto } from "../lib/googleLogin.js";
+import { ESPERA_SILENCIO_MS, deveTentarSilencio, aposFalhaDeRedeOuServidor } from "../lib/entradaGoogleAuto.mjs";
 import BotaoGoogle from "../components/BotaoGoogle.jsx";
 import logoColor from "../assets/brand/logo-color.png";
 import logoWhite from "../assets/brand/logo-white.png";
@@ -45,40 +45,78 @@ export default function Login({ aoEntrar }) {
   ));
   const [senhaAberta, setSenhaAberta] = useState(revisao || !CLIENT_ID_GOOGLE_PADRAO);
 
+  const configGoogle = useRef(null);
+  const tentativa = useRef(null);
+  const aoConfirmar = useRef(aoEntrar);
+  aoConfirmar.current = aoEntrar;
+
+  function usarSenha() {
+    tentativa.current?.abort();
+    cancelarEntradaSilenciosa();
+    setSenhaAberta(true);
+    setFase("formulario");
+  }
+
   useEffect(() => {
     if (revisao) return undefined;
-    let vivo = true;
+    const controle = new AbortController();
+    const { signal } = controle;
+    tentativa.current = controle;
+    const inicio = Date.now();
+    // Uma consulta por montagem, mesmo quando a tentativa silenciosa vira formulário.
+    configGoogle.current ??= clientIdDoGoogle();
+    const script = fase === "silencio" ? scriptDoGoogle().catch(() => null) : null;
     (async () => {
-      const id = await clientIdDoGoogle();
-      if (!vivo) return;
+      const id = await configGoogle.current;
+      if (signal.aborted) return;
+      setClientId(id);
       if (!id) {
-        setClientId("");
         setSenhaAberta(true);
         setFase("formulario");
         return;
       }
-      setClientId(id);
-      if (fase !== "silencio") return;
-      const r = await tentarEntradaSilenciosa(id);
-      if (!vivo) return;
+      if (!script) return;
+      const gis = await script;
+      if (signal.aborted) return;
+      if (!gis) {
+        setSenhaAberta(true);
+        setFase("formulario");
+        return;
+      }
+      const esperarMs = Math.max(0, ESPERA_SILENCIO_MS - (Date.now() - inicio));
+      const r = await tentarEntradaSilenciosa(id, { gis, esperarMs });
+      if (signal.aborted) return;
       if (r.credential) {
+        // A validação da credencial já obtida tem um prazo próprio.
+        const limite = setTimeout(() => {
+          controle.abort();
+          setErro("A confirmação do Google demorou. Tente novamente ou use sua senha.");
+          setSenhaAberta(true);
+          setFase("formulario");
+        }, 15000);
+        signal.addEventListener("abort", () => clearTimeout(limite), { once: true });
         try {
-          const s = await loginComGoogle(r.credential);
-          if (vivo) aoEntrar?.(s);
-          return;
+          const s = await loginComGoogle(r.credential, signal);
+          if (!signal.aborted) aoConfirmar.current?.(s);
         } catch (err) {
+          if (signal.aborted) return;
           setErro(err.message || "Não consegui entrar com o Google.");
           if (aposFalhaDeRedeOuServidor(err.motivo).expandirSenha) setSenhaAberta(true);
           setFase("formulario");
-          return;
+        } finally {
+          clearTimeout(limite);
         }
+        return;
       }
       if (r.expandirSenha) setSenhaAberta(true);
       if (r.aviso) setErro(r.aviso);
       setFase("formulario");
     })();
-    return () => { vivo = false; cancelarEntradaSilenciosa(); };
-  }, [revisao, fase, aoEntrar]);
+    return () => {
+      controle.abort();
+      cancelarEntradaSilenciosa();
+    };
+  }, [revisao, fase]);
 
   function googleFalhou() {
     setSenhaAberta(true);
@@ -124,11 +162,14 @@ export default function Login({ aoEntrar }) {
 
   if (fase === "silencio") {
     return (
-      <div className="login-revisado grid min-h-screen place-items-center bg-canvas px-5">
-        <div className="card w-full max-w-sm p-8 text-center" role="status" aria-live="polite" aria-busy="true">
-          <img src={logoColor} alt="Impresilk" className="mx-auto h-9 w-auto dark:hidden" />
-          <img src={logoWhite} alt="" className="mx-auto hidden h-9 w-auto dark:block" />
-          <p className="mt-6 text-sm text-slate-600">Entrando…</p>
+      <div key="verificando" className="login-revisado grid min-h-screen place-items-center bg-canvas px-5">
+        <div className="card w-full max-w-sm p-8 text-center">
+          <img loading="lazy" src={logoColor} alt="Impresilk" className="mx-auto h-9 w-auto dark:hidden" />
+          <img loading="lazy" src={logoWhite} alt="" className="mx-auto hidden h-9 w-auto dark:block" />
+          <p className="mt-6 text-sm text-slate-600" role="status">Entrando com Google…</p>
+          <button className="login-senha-link" type="button" onClick={usarSenha}>
+            Entrar com usuário e senha
+          </button>
         </div>
       </div>
     );
@@ -143,7 +184,7 @@ export default function Login({ aoEntrar }) {
       >
         {/* max-w impede a logo de esticar na coluna larga: `w-auto` sozinho
             deixa a imagem assumir a largura do flex e ela borra. */}
-        <img src={logoWhite} alt="Impresilk" className="h-9 w-auto max-w-[190px] object-contain" />
+        <img loading="lazy" src={logoWhite} alt="Impresilk" className="h-9 w-auto max-w-[190px] object-contain" />
         <div className="silk-login-scene">
           <div>
           <h1 className="max-w-md font-display text-4xl font-bold leading-tight tracking-tight">
@@ -155,7 +196,7 @@ export default function Login({ aoEntrar }) {
           </p>
           <p className="silk-login-name">Silk, o mascote da Impresilk.</p>
           </div>
-          <Silk/>
+          <Silk loading="lazy"/>
         </div>
         <p className="text-sm text-white/50">Impresilk Soluções Visuais · Montes Claros/MG</p>
       </div>
@@ -164,10 +205,10 @@ export default function Login({ aoEntrar }) {
       <div className="flex items-center justify-center bg-canvas px-5 py-12">
         <div className="w-full max-w-sm">
           <div className="card p-7 sm:p-8">
-            <img src={logoColor} alt="Impresilk" className="mx-auto h-9 w-auto dark:hidden" />
-            <img src={logoWhite} alt="Impresilk" className="mx-auto hidden h-9 w-auto dark:block" />
+            <img loading="lazy" src={logoColor} alt="Impresilk" className="mx-auto h-9 w-auto dark:hidden" />
+            <img loading="lazy" src={logoWhite} alt="Impresilk" className="mx-auto hidden h-9 w-auto dark:block" />
 
-            <div className="silk-login-mobile"><Silk portrait decorative/><h2 className="font-display text-xl font-semibold text-slate-900">
+            <div className="silk-login-mobile"><Silk portrait decorative loading="lazy"/><h2 className="font-display text-xl font-semibold text-slate-900">
               Acessar o painel
             </h2></div>
             <p className="mt-1 text-sm text-slate-500">

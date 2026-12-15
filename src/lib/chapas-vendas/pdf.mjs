@@ -205,6 +205,4 @@ export function purchasePDF(input,plan,{logo,date=new Date(),confirmed=false}={}
  file+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n${offsets.map(p=>`${String(p).padStart(10,'0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
  return Uint8Array.from(file,c=>c.charCodeAt(0)&255);
 }
-export async function loadPDFLogo(url){
- const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=360;canvas.height=Math.round(360*image.naturalHeight/image.naturalWidth);const context=canvas.getContext('2d');context.fillStyle='#ffffff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);const bytes=Uint8Array.from(atob(canvas.toDataURL('image/jpeg',.92).split(',')[1]),c=>c.charCodeAt(0));return {bytes,width:canvas.width,height:canvas.height};
-}
+export {loadPDFLogo} from '../pdf-logo.mjs';

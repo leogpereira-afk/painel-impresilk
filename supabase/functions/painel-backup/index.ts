@@ -13,13 +13,14 @@
 // DISPARO: pg_cron chama {action:"auto"} com o x-token. A trava e por dia:
 // rodar duas vezes no mesmo dia nao repete.
 //
-// Acoes: status (qualquer sessao) | auto (x-token, um por dia) |
+// Acoes: status / armazenamento (direção) | auto (x-token, um por dia) |
 //        exportar / registrarManual / backupAgora / restaurar (so a direcao).
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { verificarJwt, crachaRevogado } from "../_shared/cripto.ts";
 
+import { criarConsultaArmazenamento } from "../_shared/armazenamento.mjs";
 import {copiarArquivosPainel} from "../_shared/backup-painel.mjs";
 import {capturarArquivos,prepararArquivos,resumo} from "../_shared/arquivos-backup.ts";
 import {conferirBackupCompras, verificarPartesCompras, recuperarPartesCompras, resumoCompras} from "../_shared/backup-compras.mjs";
@@ -72,6 +73,8 @@ const TABELAS_GESTAO = [
 ];
 
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+
+const medirArmazenamento = criarConsultaArmazenamento();
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -838,6 +841,7 @@ Deno.serve(async (req: Request) => {
       return resposta({ erro: "Seu acesso foi encerrado.", semSessao: true }, 401);
     }
     if (!s) return resposta({ erro: "Entre no sistema.", semSessao: true }, 401);
+    if (s.master !== true) return resposta({ erro: "Apenas a Direção pode consultar as cópias." }, 403);
     return resposta({ ok: true, status: {...(await lerStatus() || {}),capacidades:{restauroAtomico:true,arquivos:true,individual:true,recuperarCompras:true,sistemas:['painel','fortemais',...sistemasExternos().map(s=>s.key)]}} });
   }
 
@@ -900,6 +904,20 @@ Deno.serve(async (req: Request) => {
 
   try {
     switch (corpo.action) {
+      case "armazenamento":
+      case "registrarMedicao": {
+        // A validação de sessão, revogação estrita e Direção ocorre antes deste switch, inclusive no cache.
+        try {
+          const medicao = await medirArmazenamento({
+            sb, url: SUPABASE_URL, segredo: SERVICE_KEY,
+            plano: Deno.env.get("PAINEL_FRANQUIA_ARQUIVOS"),
+            registrar: corpo.action === "registrarMedicao", atualizar: corpo.atualizar === true
+          });
+          return resposta({ ok:true, medicao });
+        } catch {
+          return resposta({erro:"Não foi possível consultar o armazenamento. Tente novamente em instantes."},503);
+        }
+      }
       case "exportar":
         return resposta({ ok: true, backup: await montarBackupPainel() });
 

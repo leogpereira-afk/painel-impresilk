@@ -49,6 +49,7 @@ const ABAS = [
   { id: "sistemas", nome: "Sistemas", para: "/acessos?visao=sistemas", quem: "direcao" },
   { id: "pessoas", nome: "Pessoas", para: "/acessos?visao=pessoas", quem: "direcao" },
   { id: "conta", nome: "Minha conta", para: "/minha-conta", quem: "todos" },
+  { id: "armazenamento", nome: "Armazenamento e salvamentos", para: "/armazenamento", quem: "direcao" },
   { id: "backup", nome: "Backups", para: "/backups", quem: "direcao" },
   { id: "configuracoes", nome: "Configurações", para: "/configuracoes", quem: "configurar" },
 ];
@@ -58,6 +59,7 @@ const DESCRICAO_DIRECAO = {
   sistemas: "Quem entra em cada sistema, e com que login.",
   pessoas: "O que cada pessoa acessa, e a senha dela.",
   conta: "A sua senha, a mesma em todos os sistemas.",
+  armazenamento: "Veja o que falta salvar, acompanhe as cópias e confira o espaço disponível.",
   backup: "As cópias de segurança de cada sistema.",
   configuracoes: "Regras de cada módulo do Painel. As gerais salvam sozinhas; as outras têm botão Salvar.",
 };

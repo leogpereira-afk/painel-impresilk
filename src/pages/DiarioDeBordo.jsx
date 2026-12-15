@@ -26,16 +26,28 @@ export default function DiarioDeBordo(){
   async function abrirEditor(pessoa=null){
     if(trava.current)return;
     trava.current=true;ocupar(true);avisar('');
-    try{const r=await chamarVirada('pessoas');setCadastros(r.pessoas);editar({pessoa,versao:dados.versao});}
+    try{const r=await chamarVirada('pessoas');setCadastros(r.pessoas);editar({pessoa});}
     catch(e){avisar(e.message);}finally{trava.current=false;ocupar(false);}
   }
-  async function salvar(form){
+  function concluir(r,id,mensagem){
+    setDados(r);selecionar(id||'');editar(null);abrir('rotina');avisar(mensagem);
+  }
+  async function conferir(){
+    if(trava.current)return;
+    trava.current=true;ocupar(true);
+    try{return await chamarVirada('diarioListar');}
+    finally{trava.current=false;ocupar(false);}
+  }
+  async function salvar(form,base){
     if(trava.current)return;
     trava.current=true;ocupar(true);
     try{
-      const r=await chamarVirada('diarioSalvar',{...form,idCiclo:dados.idCiclo,versao:editor.versao});
-      const alvo=form.id||r.pessoas.find(p=>!perfis.some(atual=>atual.id===p.id))?.id;
-      setDados(r);selecionar(alvo||'');editar(null);abrir('rotina');avisar('Rotina salva.');
+      const r=await chamarVirada('diarioSalvar',{...form,idCiclo:dados.idCiclo,versao:base.versao});
+      const alvo=form.id||r.pessoas.find(p=>!base.pessoas.some(atual=>atual.id===p.id))?.id;
+      if(!alvo||!r.direcao||r.idCiclo!==dados.idCiclo||r.versao!==base.versao+1||!r.pessoas.some(p=>p.id===alvo)){
+        throw Error('Não foi possível confirmar a versão salva.');
+      }
+      concluir(r,alvo,'Rotina salva.');
     }finally{trava.current=false;ocupar(false);}
   }
   async function baixarItem(funcao,nome){
@@ -52,7 +64,7 @@ export default function DiarioDeBordo(){
     </header>
     {status&&<p role="status" className="db-status">{status}</p>}
     {!dados&&!status&&<p role="status">Carregando o diário…</p>}
-    {editor?<EditorDiario key={editor.pessoa?.id||'nova'} pessoa={editor.pessoa} cadastros={cadastros} perfis={perfis} busy={busy} salvar={salvar} cancelar={()=>editar(null)}/>:dados&&<>
+    {editor?<EditorDiario key={editor.pessoa?.id||'nova'} pessoa={editor.pessoa} cadastros={cadastros} dados={dados} busy={busy} salvar={salvar} conferir={conferir} concluir={concluir} cancelar={()=>editar(null)}/>:dados&&<>
       <nav aria-label="Seções do diário" className="db-tabs"><button aria-pressed={aba==='rotina'} onClick={()=>abrir('rotina')}><CalendarDays size={17}/> Rotinas</button>
       <button aria-pressed={aba==='materiais'} onClick={()=>abrir('materiais')}><FolderOpen size={17}/> Materiais da Virada</button></nav>
       {aba==='rotina'?<RotinasDiario dados={dados} id={id} selecionar={selecionar} busy={busy} editar={abrirEditor} baixarItem={baixarItem}/>:<section className="db-material">

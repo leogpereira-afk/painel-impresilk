@@ -320,10 +320,10 @@ export async function login(usuario, senha) {
 }
 
 /** Entrar com o ID token do Google. Não tenta a senha se o Google recusar. */
-export async function loginComGoogle(idToken) {
+export async function loginComGoogle(idToken, signal) {
   let doPainel;
   try {
-    doPainel = await entradaGoogle(idToken);
+    doPainel = await entradaGoogle(idToken, signal);
   } catch (e) {
     if (e instanceof TypeError) throw new Error(SEM_REDE);
     throw e;

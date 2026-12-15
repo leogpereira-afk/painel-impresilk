@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import "./planilhas.css";
+import { useProtegerEdicao } from "../hooks/useProtegerEdicao.js";
 import { ehDirecao } from "../lib/sessao.js";
 import { lerSetores } from "../services/patrimonio.js";
 import {
@@ -41,6 +42,9 @@ function Formulario({ inicial, setores, aoSalvar, aoFechar, aoRemover, salvando 
   const [setor, setSetor] = useState(inicial?.setor || "");
   const [link, setLink] = useState(inicial ? urlNoGoogle(inicial) : "");
   const [aviso, setAviso] = useState("");
+  const alterado = nome !== (inicial?.nome || "") || setor !== (inicial?.setor || "") ||
+    link !== (inicial ? urlNoGoogle(inicial) : "");
+  useProtegerEdicao(alterado || salvando, "As alterações da planilha ainda não foram confirmadas. Sair mesmo assim?");
 
   const enviar = (e) => {
     e.preventDefault();
@@ -83,7 +87,9 @@ function Formulario({ inicial, setores, aoSalvar, aoFechar, aoRemover, salvando 
         {aviso && <p role="alert" className="text-sm text-rose-700">{aviso}</p>}
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</button>
-          <button type="button" className="btn-ghost" onClick={aoFechar} disabled={salvando}>Cancelar</button>
+          <button type="button" className="btn-ghost" onClick={() => {
+            if (!alterado || window.confirm("Descartar as alterações da planilha?")) aoFechar();
+          }} disabled={salvando}>Cancelar</button>
           {!novo && (
             <button type="button" className="btn-ghost text-rose-700" disabled={salvando} onClick={aoRemover}>
               <Trash2 size={16} aria-hidden /> Tirar da lista
@@ -99,7 +105,8 @@ export default function Planilhas({ sessao }) {
   const [mapa, setMapa] = useState(null);
   const [setoresMapa, setSetoresMapa] = useState(null);
   const [erro, setErro] = useState(null);
-  const [form, setForm] = useState(null);       // {id} | {novo:true} | null
+  const [form, setForm] = useState(null);
+  const gravando = useRef(false);
   const [salvando, setSalvando] = useState(false);
   // `ehDirecao` e master-only (sessao.js:138) -- e e exatamente o que a porta
   // exige para cadastrar planilha e conceder setor. As duas reguas batem.
@@ -148,13 +155,16 @@ export default function Planilhas({ sessao }) {
   }, [lista, nomeDoSetor]);
 
   async function gravar(dados) {
+    if (!form || gravando.current) return;
+    gravando.current = true;
     setSalvando(true);
     try {
-      const id = form?.id || `pl-${crypto.randomUUID()}`;
-      setMapa(await salvarPlanilha(id, dados));
+      // O mapa é atualizado por chave. Uma nova tentativa no mesmo formulário
+      // precisa do mesmo UUID inclusive quando só a resposta se perdeu.
+      setMapa(await salvarPlanilha(form.id, dados));
       setForm(null); setErro(null);
     } catch (e) { setErro(e.message); }
-    finally { setSalvando(false); }
+    finally { gravando.current = false; setSalvando(false); }
   }
 
   async function tirar(id, nome) {
@@ -187,14 +197,14 @@ export default function Planilhas({ sessao }) {
           setores={setores}
           salvando={salvando}
           aoSalvar={gravar}
-          aoFechar={() => setForm(null)}
+          aoFechar={() => { setForm(null); setErro(null); }}
           aoRemover={() => tirar(emEdicao.id, emEdicao.nome)}
         />
       ) : (
         <>
           {direcao && (
             <div>
-              <button className="btn-primary" onClick={() => setForm({ novo: true })}>
+              <button className="btn-primary" onClick={() => setForm({ id: `pl-${crypto.randomUUID()}` })}>
                 <Plus size={16} aria-hidden /> Planilha
               </button>
             </div>

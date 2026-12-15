@@ -6,8 +6,16 @@ const incerto='O envio não foi confirmado. Confira a pasta Enviados antes de te
 export async function solicitarEmail(usuario,dados,signal,caixaId){
   if(Object.hasOwn(dados,'caixaId')||(caixaId!==undefined&&
     (!caixaId||!['pastas','listar','buscar','ler'].includes(dados.action))))throw Error('Caixa disponível somente para leitura.');
-  const pedido=dados.action==='caixas'?{action:'caixas'}:
-    ['preferencias','silk'].includes(dados.action)?dados:validarPedidoEmail(dados);
+  let pedido;
+  try{
+    pedido=dados.action==='caixas'?{action:'caixas'}:
+      ['preferencias','silk'].includes(dados.action)?dados:validarPedidoEmail(dados);
+  }catch(e){
+    // A validação local acontece antes da rede. Corrigir o formulário é seguro
+    // sem procurar uma gravação que não chegou a ser enviada.
+    if(dados.action==='rascunho')e.pedidoInvalido=true;
+    throw e;
+  }
   if(import.meta.env.MODE==='review'){
     if(!['ana-exemplo','beatriz-exemplo','bancos-exemplo','direcao-exemplo'].includes(usuario))throw Object.assign(new Error('Seu e-mail ainda não está vinculado ao Painel.'),{codigo:'sem_vinculo'});
     const {previaEmail}=await import('../review/email-comercial.mjs');
