@@ -245,3 +245,14 @@ test('rota Meu dia inclui cadastro antigo aprovado agora, deduplica e mantém ou
  assert.equal(r.relatorio.criterioVendas,'aprovacao');assert.equal(r.relatorio.completo,true);assert.equal(r.relatorio.vendas.find(o=>o.id==='aprovada-agora').dataCadastro,'2021-03-10');assert.equal(t.writes,0);
  assert.equal(JSON.stringify(r.relatorio.vendas).includes('Loja B'),false);
 });
+
+test('contatos exigem sessão ativa, não confiam em nomes de caixas do corpo e exigem período válido',async()=>{
+ const t=setup(),req={action:'contatosEmail'};
+ const clientes=t.cache.find(c=>c.chave==='crm_clientes').valor.clientes;
+ clientes.c1.email='um@example.org';clientes.c2.email='dois@example.org';
+ assert.equal((await t.call(req,false)).status,401);
+ assert.equal((await t.call({...req,filtro:{de:'inválido'}})).status,400);
+ const r=await t.call({...req,usuario:'bia',vendedor:'2',caixa:'dois@example.org'});
+ assert.deepEqual(r.contatos.map(c=>c.id),['c1']);
+ t.revoke();assert.equal((await t.call(req)).status,401);
+});

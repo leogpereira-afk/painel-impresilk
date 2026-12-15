@@ -137,8 +137,9 @@ export const resumoSha256 = async (bytes) =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((n) => n.toString(16).padStart(2, "0")).join("");
 
 // Todos os arquivos de um bucket, só os metadados (nada é baixado aqui).
-async function listarBucket(bucket) {
-  const out = [];
+async function listarBucket(bucket, concorrencia) {
+  if (!Number.isInteger(concorrencia) || concorrencia < 1 || concorrencia > 8) throw new Error("Limite de listagens inválido.");
+  const out = [], pastas = [{ prefixo: "", nivel: 0 }];
   const visitar = async (prefixo, nivel) => {
     if (nivel > 5) throw new Error("Pastas demais no bucket.");
     for (let offset = 0; ; offset += 100) {
@@ -146,7 +147,7 @@ async function listarBucket(bucket) {
       if (error) throw new Error("Não foi possível listar os arquivos: " + error.message);
       for (const item of data || []) {
         const caminho = [prefixo, item.name].filter(Boolean).join("/");
-        if (!item.id) { await visitar(caminho, nivel + 1); continue; }
+        if (!item.id) { pastas.push({ prefixo: caminho, nivel: nivel + 1 }); continue; }
         const m = item.metadata || {};
         out.push({ caminho, bytes: Number(m.size ?? -1), tipo: m.mimetype || "application/octet-stream",
           marca: [m.eTag ?? "", m.size ?? "", item.updated_at ?? m.lastModified ?? ""].join("|") });
@@ -154,7 +155,11 @@ async function listarBucket(bucket) {
       if (!data || data.length < 100) break;
     }
   };
-  await visitar("", 0);
+  // Só as listagens podem correr em paralelo. Uma foto de cada vez continua
+  // sendo baixada e enviada, mesmo em acervos com centenas de diretórios.
+  while (pastas.length) {
+    await Promise.all(pastas.splice(0, concorrencia).map(({prefixo,nivel}) => visitar(prefixo,nivel)));
+  }
   return out.sort((a, b) => (a.caminho < b.caminho ? -1 : a.caminho > b.caminho ? 1 : 0));
 }
 
@@ -165,13 +170,13 @@ async function listarBucket(bucket) {
    falha fica pendente e a rodada segue com os outros; a falha e dita.
    Arquivo que saiu do bucket sai do estado (a copia por sha256 continua no
    destino, e os arquivos de dias anteriores ainda a citam). */
-export async function copiarArquivosIncremental({ buckets = BUCKETS_PCP, estado, bucketDe, guardar, teto = TETO_RODADA, relogio = () => Date.now() }) {
+export async function copiarArquivosIncremental({ buckets = BUCKETS_PCP, estado, bucketDe, guardar, teto = TETO_RODADA, concorrencia = 1, relogio = () => Date.now() }) {
   const inicio = relogio();
   const novo = { buckets: {} }, porBucket = {}, pendentes = [], falhas = [];
   for (const nome of buckets) {
     const antes = estado?.buckets?.[nome] ?? {};
-    const atual = (novo.buckets[nome] = {});
-    const lista = await listarBucket(bucketDe(nome));
+    const atual = (novo.buckets[nome] = Object.create(null));
+    const lista = await listarBucket(bucketDe(nome), concorrencia);
     porBucket[nome] = { existem: lista.length, comCopia: 0, copiadosNaRodada: 0, pendentes: 0 };
     for (const a of lista) {
       const e = antes[a.caminho];
@@ -182,16 +187,20 @@ export async function copiarArquivosIncremental({ buckets = BUCKETS_PCP, estado,
   let copiados = 0, bytes = 0, pausou = false;
   for (const p of pendentes) {
     // O primeiro da rodada sempre vai: a rodada nunca termina sem andar.
-    if (copiados + falhas.length > 0 && (copiados + falhas.length >= teto.arquivos || bytes >= teto.bytes || relogio() - inicio >= teto.ms)) break;
+    if (copiados + falhas.length > 0 && (copiados + falhas.length >= teto.arquivos ||
+        bytes >= teto.bytes || bytes + p.bytes > teto.bytes || relogio() - inicio >= teto.ms)) break;
     try {
       const { data, error } = await bucketDe(p.nome).download(p.caminho);
       if (error || !data) throw new Error("download recusado");
       const conteudo = new Uint8Array(await data.arrayBuffer());
+      // Mesmo um envio recusado já consumiu o orçamento de leitura.
+      bytes += conteudo.length;
+      if (p.bytes >= 0 && p.bytes !== conteudo.length) throw new Error("Arquivo alterado durante a cópia.");
       const sha256 = await resumoSha256(conteudo);
       await guardar(p.nome, sha256, conteudo, p.tipo);
       novo.buckets[p.nome][p.caminho] = { sha256, bytes: conteudo.length, tipo: data.type || p.tipo, marca: p.marca };
       porBucket[p.nome].comCopia++;porBucket[p.nome].copiadosNaRodada++;
-      copiados++;bytes += conteudo.length;
+      copiados++;
     } catch (e) {
       // O destino pediu pausa (limite de gravações do GitHub): não é falha do
       // arquivo; a rodada para e a seguinte continua dele.
@@ -247,7 +256,7 @@ const horaSP = (iso) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sa
 /* O que a tela mostra do PCP. ok so com as tres coisas: contagem que bate,
    arquivo do dia gravado e todos os arquivos com copia. Copia de arquivo
    pela metade e "copiando" (o agendador continua em 5 minutos), nunca ok. */
-export function statusPCP({ nome, em, copia, registros, gravado, erroGravacao, novaTentativaEm = null }) {
+export function statusPCP({ nome, em, copia, registros, gravado, erroGravacao, novaTentativaEm }) {
   const divergencias = registros?.divergencias ?? [];
   const falhaArq = copia.falhas.length
     ? `${copia.falhas.length} ${copia.falhas.length === 1 ? "arquivo não copiado" : "arquivos não copiados"} (${copia.falhas[0].bucket}/${copia.falhas[0].caminho}: ${copia.falhas[0].erro})`

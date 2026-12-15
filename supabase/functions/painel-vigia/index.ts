@@ -1,4 +1,4 @@
-// Supervisor independente: consulta o frescor e solicita a carga existente.
+// O cron interno e o carregador autenticado verificam as mesmas seis fontes.
 // Não escreve nem remove registros de ordens, títulos ou cadastros.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import {vigiarCache} from "../_shared/vigia-cache.ts";

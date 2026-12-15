@@ -20,7 +20,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { verificarJwt, crachaRevogado } from "../_shared/cripto.ts";
 
-import {capturarArquivos,prepararArquivos} from "../_shared/arquivos-backup.ts";
+import {copiarArquivosPainel} from "../_shared/backup-painel.mjs";
+import {capturarArquivos,prepararArquivos,resumo} from "../_shared/arquivos-backup.ts";
 import {conferirBackupCompras, verificarPartesCompras, recuperarPartesCompras, resumoCompras} from "../_shared/backup-compras.mjs";
 import {conferirCopiaVirada} from "../_shared/virada-backup.mjs";
 import {buscarComRetentativa} from "../_shared/repetir-http.ts";
@@ -129,7 +130,7 @@ async function linhasDe(colecao: string): Promise<Record<string, unknown>> {
   return out;
 }
 
-async function montarBackupPainel() {
+async function montarBackupPainel(manifesto?: {bucket:string,caminho:string,tipo:string,bytes:number,sha256:string}[]) {
   const { data: cfg, error: erroConfig } = await sb.from("painel_config_global").select("config").eq("id", true).maybeSingle();
   if (erroConfig) throw new Error(erroConfig.message);
   const { data: contasRaw, error } = await sb.from("painel_contas").select("*");
@@ -216,7 +217,9 @@ async function montarBackupPainel() {
      publico (logos das campanhas, que antes viajavam em base64 dentro do
      registro). Cada entrada leva o nome do bucket; copia antiga sem o campo e
      do privado. O conteudo e guardado por sha256, igual para os dois. */
-  const arquivos = [
+  // O download manual inclui o conteúdo. No Hub, os bytes já foram
+  // conferidos e ficam no repositório privado, fora do JSON diário.
+  const arquivos = manifesto ?? [
     ...(await capturarArquivos(sb.storage.from("painel-arquivos"))).map((a: any) => ({ ...a, bucket: "painel-arquivos" })),
     ...(await capturarArquivos(sb.storage.from("painel-publico"))).map((a: any) => ({ ...a, bucket: "painel-publico" })),
     ...(await capturarArquivos(sb.storage.from("virada-evidencias"))).map((a: any) => ({ ...a, bucket: "virada-evidencias" })),
@@ -326,7 +329,7 @@ async function puxarSistema(sys: any) {
 // Conferido a CADA envio: repositorio aprovado e privado. Devolve o motivo
 // quando o GitHub nao esta configurado; null quando pode enviar.
 async function conferirDestino() {
-  if (!GH_TOKEN || !GH_REPO) return { ok: false, motivo: "GitHub nao configurado (falta GITHUB_TOKEN/GITHUB_REPO)" };
+  if (!GH_TOKEN || !GH_REPO) return { ok: false as const, motivo: "GitHub nao configurado (falta GITHUB_TOKEN/GITHUB_REPO)" };
   if(GH_REPO !== 'leogpereira-afk/backups-impresilk') throw new Error('Destino de backup diferente do repositório privado aprovado.');
   const destino=await buscarComRetentativa(`https://api.github.com/repos/${GH_REPO}`,{headers:{Authorization:`Bearer ${GH_TOKEN}`,Accept:'application/vnd.github+json','User-Agent':'impresilk-painel-backup'}});
   if(!destino.ok || (await destino.json()).private !== true) throw new Error('Não foi possível confirmar que o repositório de backup é privado.');
@@ -336,25 +339,22 @@ async function conferirDestino() {
 async function enviarParaGithub(chaveSistema: string, backup: any) {
   const semDestino = await conferirDestino();
   if (semDestino) return semDestino;
-  if(chaveSistema==='painel' && backup.arquivos?.length) {
-    const manifesto=[];
-    for(const arquivo of backup.arquivos) {
-      const caminhoArquivo=`arquivos/painel/${arquivo.sha256}`;
-      const urlArquivo=`https://api.github.com/repos/${GH_REPO}/contents/${caminhoArquivo}`;
-      const headers={Authorization:`Bearer ${GH_TOKEN}`,Accept:'application/vnd.github+json','User-Agent':'impresilk-painel-backup'};
-      const existe=await buscarComRetentativa(urlArquivo,{headers});
-      if(existe.status===404){
-        const enviado=await buscarComRetentativa(urlArquivo,{method:'PUT',headers,body:JSON.stringify({message:'backup de arquivo do painel',content:arquivo.base64})});
-        if(!enviado.ok) throw new Error('Falha ao guardar arquivo no repositório privado: '+enviado.status);
-      } else if(!existe.ok) throw new Error('Falha ao conferir cópia do arquivo: '+existe.status);
-      const {base64:conteudo,...metadados}=arquivo;
-      manifesto.push(metadados);
-    }
-    backup={...backup,arquivos:manifesto};
+  if (chaveSistema === 'painel' && backup.arquivos?.some((a:any) => 'base64' in a)) {
+    throw new Error('Anexo indevido no manifesto do Painel.');
   }
   const dia = diaSP(backup.exportadoEm);
-  return gravarNoGithub(`${chaveSistema}/${dia}.json`, new TextEncoder().encode(JSON.stringify(backup)),
-    `backup ${chaveSistema} ${backup.exportadoEm}`);
+  const caminho = `${chaveSistema}/${dia}.json`;
+  const bytes = new TextEncoder().encode(JSON.stringify(backup));
+  const envio = await gravarNoGithub(caminho, bytes, `backup ${chaveSistema} ${backup.exportadoEm}`);
+  if (envio.ok && chaveSistema === 'painel') {
+    const salvo = await buscarComRetentativa(`https://api.github.com/repos/${GH_REPO}/contents/${caminho}`, {
+      headers:{Authorization:`Bearer ${GH_TOKEN}`,Accept:'application/vnd.github.raw+json','User-Agent':'impresilk-painel-backup'},
+    });
+    if (!salvo.ok || await resumo(new Uint8Array(await salvo.arrayBuffer())) !== await resumo(bytes)) {
+      throw new Error('Não foi possível confirmar a integridade do manifesto do Painel.');
+    }
+  }
+  return envio;
 }
 
 // As partes da copia particionada chegam prontas em bytes: o sha256 do
@@ -389,9 +389,9 @@ async function gravarNoGithub(caminho: string, bytes: Uint8Array, mensagem: stri
   });
   if (!r.ok) {
     const t = await r.text().catch(() => "");
-    return { ok: false, motivo: `GitHub ${r.status}: ${t.slice(0, 100)}` };
+    return { ok: false as const, motivo: `GitHub ${r.status}: ${t.slice(0, 100)}` };
   }
-  return { ok: true, caminho };
+  return { ok: true as const, caminho };
 }
 
 // Bosques excede 100 MB: nunca acumula a base inteira dentro da função.
@@ -535,10 +535,9 @@ async function copiarCompras(sys: any) {
       !copia.completo ? "Cópia dos anexos em andamento." : null,
   };
   if (!copia.completo) return status;
-  const atual = await puxarSistema(sys);
+  const {fotos: _fotos, ...atual} = await puxarSistema(sys);
   const backup = {...atual,formato:"compras-backup-1",seq:await sequenciasCompras(),
     arquivos:copia.manifesto["compras-arquivos"],arquivosCompletos:true};
-  delete backup.fotos;
   const conferencia = conferirBackupCompras(backup);
   await verificarPartesCompras(backup.arquivos,lerParteCompras);
   const envio = await enviarParaGithub("compras",backup);
@@ -548,7 +547,8 @@ async function copiarCompras(sys: any) {
   if (salvo.length !== original.length || await resumoCompras(salvo) !== await resumoCompras(original))
     throw new Error("A cópia dos dados do Compras não passou na conferência.");
   const porColecao: Record<string,number> = {};
-  for (const registro of backup.registros) porColecao[registro._col] = (porColecao[registro._col] || 0) + 1;
+  // conferirBackupCompras já validou a coleção de cada registro.
+  for (const { _col } of backup.registros as { _col:string }[]) porColecao[_col] = (porColecao[_col] || 0) + 1;
   return {...status,ok:true,emAndamento:false,erro:null,registros:conferencia.registros,
     anexos:conferencia.anexos,porColecao,caminho:envio.caminho};
 }
@@ -598,6 +598,85 @@ async function copiarPCP(sys: any, { forcar = false }: { forcar?: boolean } = {}
   return statusPCP({ nome: sys.nome, em: agora, copia, registros, gravado, erroGravacao, novaTentativaEm });
 }
 
+// A fila existente retoma pela quantidade de anexos confirmados. Entre
+// chamadas, persistir apenas metadados no painel_meta privado. Não substituir
+// o último arquivo válido do dia enquanto ainda houver anexos pendentes.
+async function copiarPainel(agora: string) {
+    const semDestino = await conferirDestino();
+    if (semDestino) throw new Error(semDestino.motivo);
+    const chave = "backup_arquivos_painel";
+    const {data,error} = await sb.from("painel_meta").select("valor").eq("chave",chave).maybeSingle();
+    if (error) throw new Error("Não foi possível consultar o progresso dos anexos do Painel.");
+    const etapa = await copiarArquivosPainel({
+      anterior:data?.valor, bucketDe:(bucket:string) => sb.storage.from(bucket),
+      pedir:(caminho:string, opcoes:RequestInit = {}) => fetch(`https://api.github.com/repos/${GH_REPO}/${caminho}`, {
+        ...opcoes, signal:AbortSignal.timeout(20_000),
+        headers:{Authorization:`Bearer ${GH_TOKEN}`,Accept:'application/vnd.github+json','User-Agent':'impresilk-painel-backup'},
+      }),
+    });
+    const progresso = await sb.from("painel_meta").upsert({chave,valor:etapa.estado,atualizado_em:new Date().toISOString()},{onConflict:"chave"});
+    if (progresso.error) throw new Error("Não foi possível confirmar o progresso dos anexos do Painel.");
+    if (etapa.continuar) return {
+      em:agora, ok:false, arquivos:etapa.arquivos.length, arquivosExistentes:etapa.total,
+      partes:etapa.arquivos.length, emAndamento:!etapa.falha,
+      erro:etapa.falha ? "Não foi possível conferir todos os arquivos do Painel." : null,
+    };
+    const bkp = await montarBackupPainel(etapa.arquivos);
+    /* Confere o backup contra o banco ANTES de reportar sucesso: um backup que
+       nao copiou tudo nao e um backup bom com um detalhe, e a diferenca precisa
+       aparecer para alguem. `config` nao mora em painel_registros, entao nao
+       entra na comparacao. */
+    const copiadas = new Set(Object.keys(bkp.painel));
+    const naoCopiadas = (await colecoesNoBanco()).filter((c) => {
+      // os nomes no backup nem sempre sao iguais aos do banco (ativo -> ativos,
+      // arquivo -> arquivosMeta): confere pelos dois jeitos.
+      return !copiadas.has(c) && !copiadas.has(`${c}s`) && !copiadas.has(`${c}sMeta`);
+    });
+    if(naoCopiadas.length) throw new Error('Há coleções fora da cópia.');
+    /* As tabelas do Marketing não são coleções: toda painel_mkt_* que
+       existe no banco tem de estar na lista copiada. */
+    const noBancoMkt = (bkp.painel as any).tabelasMarketingNoBanco;
+    if (!Array.isArray(noBancoMkt)) throw new Error('A cópia do Marketing não respondeu.');
+    const foraMkt = noBancoMkt.filter((t: string) => !TABELAS_MARKETING.includes(t));
+    if (foraMkt.length) throw new Error(`Tabela fora da cópia: ${foraMkt.join(", ")}.`);
+    delete (bkp.painel as any).tabelasMarketingNoBanco;
+    const gh = await enviarParaGithub("painel", bkp);
+    return {
+      em: agora, ok: gh.ok, arquivos: bkp.arquivos.length, bytesArquivos: bkp.arquivos.reduce((n,a)=>n+a.bytes,0),
+      // Conta TUDO o que foi salvo. Ficou parado nas quatro colecoes originais
+      // enquanto o backup ja levava mais quatro: a direcao abria a tela, via
+      // "132 registros" e nao tinha como saber se as abas novas entraram.
+      /* Contagem DERIVADA do que foi salvo, nao de uma lista a mao. A lista
+         anterior ficou parada nas quatro colecoes originais enquanto o backup
+         ja levava mais quatro, e a direcao via "132 registros" sem ter como
+         saber se as abas novas entraram. Colecao nova agora entra na conta
+         sozinha. */
+      /* UMA REGUA SO, usada no total e na lista. `config` e um objeto de
+         AJUSTES, nao uma colecao de registros: contar as chaves dele inflava
+         em 7 (8 no lugar de 1). O total ja tinha o conserto; a lista logo
+         abaixo continuava com a regua antiga, entao as duas nao fechavam --
+         e `contas` nem aparecia nela. */
+      registros:
+        Object.entries(bkp.painel).reduce((n, [k, v]) => n + contarRegistros(k, v), 0) +
+        Object.keys(bkp.contas).length,
+      /* O que existe no banco e o backup NAO copiou. Vazio e o esperado; com
+         algo dentro, a tela de backup tem o que mostrar antes de virar perda. */
+      colecoesForaDoBackup: naoCopiadas,
+      /* O QUE TEM DENTRO, colecao por colecao. Nasceu de um pedido direto: o
+         Leonardo olhou "Painel de Gestao - 323 reg." e pediu para "adicionar
+         permuta aqui" -- ela ja estava sendo salva desde a versao anterior, mas
+         a tela nao tinha como provar. Numero total exige confianca; a lista
+         mostra. E e ela que responde "as permutas estao no backup?" sem
+         ninguem precisar abrir o arquivo no GitHub. */
+      porColecao: Object.fromEntries(
+        [...Object.entries(bkp.painel).map(([k, v]) => [k, contarRegistros(k, v)] as [string, number]),
+         ["contas", Object.keys(bkp.contas).length] as [string, number]]
+          .sort((a, b) => String(a[0]).localeCompare(String(b[0]), "pt-BR")),
+      ),
+      erro: gh.ok ? null : (gh as any).motivo,
+    };
+}
+
 // ---------------------------------------------------------------- hub
 
 async function lerStatus() {
@@ -642,60 +721,7 @@ async function executarBackupHub(somente?: string, { forcar = false }: { forcar?
     porSistema.painel = {em:agora,ok:false,erro:"Cópia iniciada; o agendamento tentará novamente se ela não concluir."};
     await confirmar("painel");
     try {
-    const bkp = await montarBackupPainel();
-    /* Confere o backup contra o banco ANTES de reportar sucesso: um backup que
-       nao copiou tudo nao e um backup bom com um detalhe, e a diferenca precisa
-       aparecer para alguem. `config` nao mora em painel_registros, entao nao
-       entra na comparacao. */
-    const copiadas = new Set(Object.keys(bkp.painel));
-    const naoCopiadas = (await colecoesNoBanco()).filter((c) => {
-      // os nomes no backup nem sempre sao iguais aos do banco (ativo -> ativos,
-      // arquivo -> arquivosMeta): confere pelos dois jeitos.
-      return !copiadas.has(c) && !copiadas.has(`${c}s`) && !copiadas.has(`${c}sMeta`);
-    });
-    if(naoCopiadas.length) throw new Error('Há coleções fora da cópia.');
-    /* As tabelas do Marketing não são coleções: toda painel_mkt_* que
-       existe no banco tem de estar na lista copiada. */
-    const noBancoMkt = (bkp.painel as any).tabelasMarketingNoBanco;
-    if (!Array.isArray(noBancoMkt)) throw new Error('A cópia do Marketing não respondeu.');
-    const foraMkt = noBancoMkt.filter((t: string) => !TABELAS_MARKETING.includes(t));
-    if (foraMkt.length) throw new Error(`Tabela fora da cópia: ${foraMkt.join(", ")}.`);
-    delete (bkp.painel as any).tabelasMarketingNoBanco;
-    const gh = await enviarParaGithub("painel", bkp);
-    porSistema.painel = {
-      em: agora, ok: gh.ok, arquivos: bkp.arquivos.length, bytesArquivos: bkp.arquivos.reduce((n,a)=>n+a.bytes,0),
-      // Conta TUDO o que foi salvo. Ficou parado nas quatro colecoes originais
-      // enquanto o backup ja levava mais quatro: a direcao abria a tela, via
-      // "132 registros" e nao tinha como saber se as abas novas entraram.
-      /* Contagem DERIVADA do que foi salvo, nao de uma lista a mao. A lista
-         anterior ficou parada nas quatro colecoes originais enquanto o backup
-         ja levava mais quatro, e a direcao via "132 registros" sem ter como
-         saber se as abas novas entraram. Colecao nova agora entra na conta
-         sozinha. */
-      /* UMA REGUA SO, usada no total e na lista. `config` e um objeto de
-         AJUSTES, nao uma colecao de registros: contar as chaves dele inflava
-         em 7 (8 no lugar de 1). O total ja tinha o conserto; a lista logo
-         abaixo continuava com a regua antiga, entao as duas nao fechavam --
-         e `contas` nem aparecia nela. */
-      registros:
-        Object.entries(bkp.painel).reduce((n, [k, v]) => n + contarRegistros(k, v), 0) +
-        Object.keys(bkp.contas).length,
-      /* O que existe no banco e o backup NAO copiou. Vazio e o esperado; com
-         algo dentro, a tela de backup tem o que mostrar antes de virar perda. */
-      colecoesForaDoBackup: naoCopiadas,
-      /* O QUE TEM DENTRO, colecao por colecao. Nasceu de um pedido direto: o
-         Leonardo olhou "Painel de Gestao - 323 reg." e pediu para "adicionar
-         permuta aqui" -- ela ja estava sendo salva desde a versao anterior, mas
-         a tela nao tinha como provar. Numero total exige confianca; a lista
-         mostra. E e ela que responde "as permutas estao no backup?" sem
-         ninguem precisar abrir o arquivo no GitHub. */
-      porColecao: Object.fromEntries(
-        [...Object.entries(bkp.painel).map(([k, v]) => [k, contarRegistros(k, v)] as [string, number]),
-         ["contas", Object.keys(bkp.contas).length] as [string, number]]
-          .sort((a, b) => String(a[0]).localeCompare(String(b[0]), "pt-BR")),
-      ),
-      erro: gh.ok ? null : (gh as any).motivo,
-    };
+    porSistema.painel = await copiarPainel(agora);
   } catch (e) {
     porSistema.painel = { em: agora, ok: false, erro: (e as Error)?.message ?? String(e) };
   }

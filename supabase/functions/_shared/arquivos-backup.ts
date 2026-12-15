@@ -5,7 +5,12 @@ export const base64 = (bytes: Uint8Array): string => {
   return btoa(texto);
 };
 export const bytesDe = (texto: string) => Uint8Array.from(atob(texto), c => c.charCodeAt(0));
-export const resumo = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(n => n.toString(16).padStart(2, '0')).join('');
+export const resumo = async (bytes: Uint8Array) => {
+  const dados = bytes.buffer instanceof ArrayBuffer
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : bytes.slice();
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', dados))].map(n => n.toString(16).padStart(2, '0')).join('');
+};
 const ausente = (erro: any) => ['404','not_found'].includes(String(erro?.statusCode || erro?.code)) || /object not found/i.test(erro?.message || '');
 
 export async function capturarArquivos(bucket: any) {

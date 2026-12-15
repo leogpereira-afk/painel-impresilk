@@ -1,5 +1,6 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import {verificarJwt,crachaRevogado} from '../_shared/cripto.ts';
+import {contatosCarteira} from '../_shared/comercial-contatos-email.mjs';
 import {consultarClientes} from '../_shared/consulta-clientes.mjs';
 import {clienteBasico,vendedorOriginalPosVenda} from '../_shared/relacionamento-comercial.mjs';
 import {contextoComercial} from '../_shared/comercial-contexto.ts';
@@ -15,7 +16,16 @@ const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVI
 const secret=Deno.env.get('PAINEL_JWT_SECRET')||'';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
 const json=(v:any,status=200)=>new Response(JSON.stringify(v),{status,headers});
-async function todas(criar:any){const xs:any[]=[];for(let inicio=0;inicio<100000;inicio+=500){const {data,error}=await criar().range(inicio,inicio+499);if(error)throw Object.assign(new Error('Não foi possível ler todos os registros.'),{status:503});xs.push(...data);if(data.length<500)return xs;}throw Object.assign(new Error('Consulta excedeu o limite. Reduza o período.'),{status:422});}
+async function todas(criar:any,tamanho:500|1000=500){
+ const xs:any[]=[];
+ for(let inicio=0;inicio<100000;inicio+=tamanho){
+  const {data,error}=await criar().range(inicio,inicio+tamanho-1);
+  if(error||!Array.isArray(data))throw Object.assign(new Error('Não foi possível ler todos os registros.'),{status:503});
+  xs.push(...data);
+  if(data.length<tamanho)return xs;
+ }
+ throw Object.assign(new Error('Consulta excedeu o limite. Reduza o período.'),{status:422});
+}
 const hojeLocal=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 
 async function consultarAtalhosNf() {
@@ -155,17 +165,26 @@ Deno.serve(async(req:Request)=>{
    const {data,error}=await sb.rpc('painel_comercial_salvar_acao',{p_id:a.id,p_vendedor:a.vendedorId,p_registro:a,p_versao:novoPosVenda?null:b.versao??null,p_autor:String(sessao.sub),p_autorizados:escopo.gestor?null:escopo.ids});
    if(error)return json({erro:novoPosVenda?conflitoPosVenda:'A atividade mudou em outro acesso. Atualize antes de salvar.'},409);return json({acao:data});
   }
-  if(b.action!=='painel')return json({erro:'Ação inválida.'},400);
+  if(b.action!=='painel'&&b.action!=='contatosEmail')return json({erro:'Ação inválida.'},400);
   if(!fontes.orcamentos || !fontes.crm_clientes?.valor?.completo)return json({erro:'As fontes de orçamentos e clientes ainda não estão disponíveis.'},503);
+  // A caixa usa a mesma carteira (responsável, propostas e compras históricas).
+  // Não montar relatório, metas ou conciliação financeira só para obter endereços.
+  if(b.action==='contatosEmail')return json({contatos:contatosCarteira(clientes)});
   const inicio=`${Number(periodo.de.slice(0,4))-1}-01-01`;
-  const ordensBrutas=await todas(()=>{let q=sb.from('painel_ordens').select('id,numero,cliente,data,valor,bruto,desconto,vendedor,itens,comercial,atualizado_em').gte('comercial->>dataAprovacao',inicio).lte('comercial->>dataAprovacao',periodo.ate).order('id');
-   // Nomes de origem são legados. O segundo filtro, por identidade, é obrigatório.
-   return q;});
+  // Quatro leituras independentes, uma página por fonte em voo. Somente a
+  // janela por aprovação pede itens. A carteira mantém o histórico compacto.
+  const [ordensBrutas,registrosAcoes,marcacoes,registrosMetas]=await Promise.all([
+   todas(()=>sb.from('painel_ordens').select('id,numero,cliente,data,valor,bruto,desconto,vendedor,itens,comercial,atualizado_em')
+    .gte('comercial->>dataAprovacao',inicio).lte('comercial->>dataAprovacao',periodo.ate).order('id'),1000),
+   carregarAcoes(),
+   todas(()=>sb.from('painel_registros').select('id,registro').eq('colecao','ov_orc').order('id')),
+   todas(()=>{let q=sb.from('painel_registros').select('id,registro').eq('colecao','comercial_metas').order('id');if(escopo.ids!==null)q=q.in('registro->>vendedorId',escopo.ids);return q;}),
+  ]);
+  // Nomes de origem são legados. O segundo filtro, por identidade, é obrigatório.
   // A tabela conserva o histórico; o cache normalizado traz tipo e cliente das O.S. recentes.
   const recentes=(fontes.ordens?.valor||[]).filter((o:any)=>o.data<=periodo.ate);
   const ordens=mesclarOrdensComerciais(ordensBrutas.map((o:any)=>({...o,valorBruto:o.bruto})),recentes,fontes.ordens?.atualizado_em).filter((o:any)=>pertence(o,escopo)&&o.dataAprovacao>=inicio&&o.dataAprovacao<=periodo.ate);
-  const acoes=(await carregarAcoes()).map((a:any)=>({...a.registro}));
-  const marcacoes=await todas(()=>sb.from('painel_registros').select('id,registro').eq('colecao','ov_orc').order('id'));
+  const acoes=registrosAcoes.map((a:any)=>({...a.registro}));
   const permitidos=new Map(orcamentos.map((o:any)=>[String(o.id),o]));
   for(const m of marcacoes){const o:any=permitidos.get(String(m.id)),v=m.registro||{};if(!o)continue;
    Object.assign(o,{situacaoErp:o.situacao,situacaoLocal:['ganho','perdido'].includes(v.situacao)?v.situacao:null,situacao:['ganho','perdido'].includes(v.situacao)?v.situacao:o.situacao,acompanhamento:{nota:v.nota||'',ultimoContato:v.contatoEm||null,contatoEm:v.contatoEm||null,contatoConfirmado:!!v.contatoEm,origemContatoLegado:v.chamadoEm?'abertura_canal_legada':null,proximoToque:v.proximoToque||null,motivoPerdaId:v.motivoPerdaId||null}});
@@ -180,7 +199,7 @@ Deno.serve(async(req:Request)=>{
   const cobertura=porJanelas('ordens_aprovacao',{desde:null,ate:null});
   const coberturaOrcamentos=porJanelas('orcamentos',{desde:fontes.orcamentos.atualizado_em?.slice(0,4)+'-01-01',ate:fontes.orcamentos.atualizado_em?.slice(0,10)});
   const configPublica=escopo.gestor?config:{diasSemResposta:config.diasSemResposta,diasVencimento:config.diasVencimento,diasReativacao:config.diasReativacao,calendario:config.calendario,fichasProdutos:config.fichasProdutos||{}};
-  const metas=(await todas(()=>{let q=sb.from('painel_registros').select('id,registro').eq('colecao','comercial_metas').order('id');if(escopo.ids!==null)q=q.in('registro->>vendedorId',escopo.ids);return q;})).map((r:any)=>r.registro);
+  const metas=registrosMetas.map((r:any)=>r.registro);
   const meta=metaDoPeriodo(metas,escopo,catalogo,periodo,config);
   const bases={criterioVendas:'aprovacao',ordens,orcamentos,clientes,acoes,meta,config:configPublica,cobertura,coberturaHistorica,coberturaOrcamentos};
   const relatorio=apurarComercial(bases,filtro,hoje);

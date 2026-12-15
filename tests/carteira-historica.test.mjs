@@ -2,9 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {lerHistoricoComercial,mesclarOrdensComerciais,janelasHistoricas} from '../supabase/functions/_shared/carteira-historica.mjs';
 
-function banco(registros,erroNaPagina=-1){
+function banco(registros,erroNaPagina=-1,quantidade=null){
  const consultas=[];
- return {consultas,from(tabela){const consulta={tabela};consultas.push(consulta);const q={select(colunas){consulta.colunas=colunas;return q;},order(campo){consulta.ordem=campo;return q;},async range(inicio,fim){consulta.inicio=inicio;consulta.fim=fim;return inicio===erroNaPagina?{error:{message:'Falha simulada'}}:{data:registros.slice(inicio,fim+1)};}};return q;}};
+ return {consultas,from(tabela){const consulta={tabela};consultas.push(consulta);const q={select(colunas,opcoes){consulta.colunas=colunas;consulta.contagem=opcoes?.count;return q;},order(campo){consulta.ordem=campo;return q;},async range(inicio,fim){consulta.inicio=inicio;consulta.fim=fim;return inicio===erroNaPagina?{error:{message:'Falha simulada'}}:{count:consulta.contagem?quantidade:null,data:registros.slice(inicio,fim+1)};}};return q;}};
 }
 
 test('leitura histórica compacta alcança 21.270 ordens sem carregar itens nem aplicar filtro de mês',async()=>{
@@ -41,4 +41,19 @@ test('timestamp próprio mais recente da O.S. pode atualizar identificação e c
  const cache=[{id:'1',vendedor:'Ana Silva',vendedorErpId:'1',tipo:'Normal',clienteId:'100',cancelada:false,atualizado_em:'2026-10-07T13:00:00Z'}];
  const [r]=mesclarOrdensComerciais(historico,cache,'2026-10-07T11:00:00Z');
  assert.equal(r.cancelada,false);assert.equal(r.vendedor,'Ana Silva');assert.equal(r.vendedorErpId,'1');
+});
+
+
+test('a previsão reduz páginas vazias, mas nunca encerra o histórico por contagem',async()=>{
+ const linhas=Array.from({length:5182},(_,i)=>({id:String(i)}));
+ for(const quantidade of [5182,1020,0,null,12000]){
+  const sb=banco(linhas,-1,quantidade);
+  assert.deepEqual(await lerHistoricoComercial(sb),linhas);
+  assert.equal(sb.consultas.filter(c=>c.contagem).length,1);
+  if(quantidade===linhas.length)assert.equal(sb.consultas.length,6);
+ }
+ const exatas=banco(linhas.slice(0,5000),-1,5000);
+ assert.equal((await lerHistoricoComercial(exatas)).length,5000);
+ assert.equal(exatas.consultas.at(-1).inicio,5000);
+ await assert.rejects(()=>lerHistoricoComercial(banco(linhas,5000,1020)),e=>e.status===503);
 });

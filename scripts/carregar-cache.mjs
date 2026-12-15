@@ -339,6 +339,19 @@ async function janelaDe7Dias() {
     ` | O.S. mais nova na janela: ${janelaErp.osMaisNova || "(nenhuma veio)"}`
   );
 
+  const falhas=catalogoOk?[]:["catalogo-do-erp-fora"];
+  return {
+    orcamentos: [...mapaOrc.values()],
+    ordens: [...mapaOS.values()],
+    ordensAtualizadas: [...mapaOS.values()].filter(o => atualizadasNestaCorrida.has(String(o.id))),
+    osCanceladas: [...osCanceladas],
+    janelaErp,
+    janelasConsultadas,
+    ...(falhas.length ? { falhas } : {}),
+  };
+}
+
+async function atualizarRecebidos() {
   /* OS TÍTULOS PAGOS, por título — o mapa `recebidos_os`.
      A tela de Campanhas responde "o que já entrou e o que ainda devem" desta
      campanha, e título QUITADO some das listas de aberto: sem este mapa, "nada
@@ -429,20 +442,10 @@ async function janelaDe7Dias() {
   }
 
   const falhas = [
-    ...(catalogoOk ? [] : ["catalogo-do-erp-fora"]),
     ...(recebidosFalhou ? ["recebidos-do-erp-fora"] : []),
     ...(faxinaAbortada ? ["faxina-dos-pagos-abortada"] : []),
   ];
-  return {
-    orcamentos: [...mapaOrc.values()],
-    ordens: [...mapaOS.values()],
-    ordensAtualizadas: [...mapaOS.values()].filter(o => atualizadasNestaCorrida.has(String(o.id))),
-    osCanceladas: [...osCanceladas],
-    janelaErp,
-    janelasConsultadas,
-    recebidos,
-    ...(falhas.length ? { falhas } : {}),
-  };
+  return {recebidos,falhas};
 }
 
 /* CARGA DO REALIZADO — corrida propria, so o fluxo mes a mes.
@@ -657,8 +660,11 @@ async function main() {
     console.warn("bloco pesado falhou inteiro:", e?.message || e);
   }
 
+  // A janela de pagamentos independe de vendas e de uma base de O.S. pronta.
+  const pagos=await atualizarRecebidos();
+  pesados={...pesados, recebidos:pagos.recebidos, falhas:[...(pesados.falhas||[]),...pagos.falhas]};
   const veioAlgo = [rapidos.recebiveis, rapidos.pagar, rapidos.bancos,
-                    pesados.orcamentos, pesados.ordens].some((x) => x != null);
+                    pesados.orcamentos, pesados.ordens, pesados.recebidos].some((x) => x != null);
   if (!veioAlgo) {
     console.error("Mubisys indisponivel: nada foi obtido. Cache anterior preservado.");
     process.exit(1);
@@ -666,16 +672,14 @@ async function main() {
 
   console.log("gravando:");
   const recusados = [];
-  await gravar("recebiveis", rapidos.recebiveis, recusados);
-  await gravar("pagar", rapidos.pagar, recusados);
-  await gravar("bancos", rapidos.bancos, recusados);
+  const recebiveisOK = await gravar("recebiveis", rapidos.recebiveis, recusados);
+  const pagarOK = await gravar("pagar", rapidos.pagar, recusados);
+  const bancosOK = await gravar("bancos", rapidos.bancos, recusados);
   const orcamentosGravados = await gravar("orcamentos", pesados.orcamentos, recusados);
   const ordensGravadas = await gravar("ordens", pesados.ordens, recusados);
   let ordensTabelaConfirmada = false;
-  /* Só o incremental monta o mapa de títulos pagos; a completa nem tenta — e
-     gravar(null) aqui registraria "fonte falhou" sobre uma fonte não tentada,
-     sujando o log de toda madrugada. */
-  if (modoReal === "incremental") await gravar("recebidos_os", pesados.recebidos, recusados);
+  // As duas modalidades preservam o resultado anterior se a fonte não responder.
+  const recebidosOK = await gravar("recebidos_os", pesados.recebidos, recusados);
 
   /* A TABELA ANDA JUNTO. Sem isto, a O.S. de hoje entraria no cache (e nas
      outras telas) mas nao na busca da permuta, que so veria ate a ultima carga
@@ -783,6 +787,11 @@ async function main() {
     ...(pesados.janelaErp ? { janelaErp: pesados.janelaErp } : {}),
   });
 
+  const todasGravadas = [recebiveisOK,pagarOK,bancosOK,orcamentosGravados,ordensGravadas,recebidosOK].every(Boolean);
+  if(!todasGravadas) {
+    console.warn('Carga parcial. As fontes que falharam mantiveram a última versão.');
+    if(process.env.CONFERIR_SEIS_FONTES==='1') process.exitCode=1;
+  }
   console.log(`pronto em ${Math.round((Date.now() - inicio) / 1000)}s`);
 }
 

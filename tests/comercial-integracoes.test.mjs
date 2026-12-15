@@ -236,3 +236,49 @@ test('recorte do pós-venda filtra data da venda antes da paginação e da consu
  assert.doesNotMatch(JSON.stringify(atual),/SEGREDO-OUTRA-CARTEIRA/);
  const invalida=await a.call({action:'consultarPosVenda',vendasDesde:'2026-02-31'});assert.equal(invalida.status,400);
 });
+
+test('e-mail acessa só os contatos da carteira histórica, das propostas e do responsável, sem ler relatório',async()=>{
+ const a=ambiente(),fontes=Object.fromEntries(a.banco.painel_cache.map(c=>[c.chave,c.valor]));
+ const clientes=fontes.crm_clientes.clientes;
+ Object.assign(clientes.c1,{contato:'  Ana do cliente  ',email:'  CONTATO@EXAMPLE.ORG '});
+ clientes.c2.email='outra@example.org';
+ clientes.c3={id:'c3',nome:'Histórica',email:'historico@example.org'};
+ clientes.c4={id:'c4',nome:'Proposta',email:'contato@example.org'};
+ clientes.c5={id:'c5',nome:'Sem endereço',responsavel:'Ana Exemplo',email:'invalido'};
+ a.banco.painel_ordens[0].comercial.clienteId='c3';
+ fontes.orcamentos[0].clienteId='c4';
+ const req={action:'contatosEmail'},res=await a.call(req);
+ assert.deepEqual(res,{status:200,contatos:[
+  {id:'c1',nome:'Ana do cliente',email:'contato@example.org',empresa:'Loja fictícia A'},
+  {id:'c3',nome:'Histórica',email:'historico@example.org',empresa:'Histórica'},
+  {id:'c4',nome:'Proposta',email:'contato@example.org',empresa:'Proposta'},
+ ]});
+ assert.equal(a.consultas.length,3);
+ assert.equal(a.consultas.some(q=>q.campos.includes('itens')),false);
+ assert.equal(a.gravacoes.length,0);
+ assert.equal((await a.call({...req,filtro:{vendedor:'v2'}})).status,403);
+ a.sessao({sub:'sem-modulo',perms:[]});assert.equal((await a.call(req)).status,403);
+ a.sessao({sub:'sem-vinculo',perms:['orcamentos']});assert.equal((await a.call(req)).status,403);
+ a.sessao({sub:'gestor-ficticio',master:true});
+ const filtrada=await a.call({...req,filtro:{vendedor:'v2'}});
+ assert.deepEqual(filtrada.contatos.map(c=>c.id),['c2']);
+ assert.equal((await a.call(req)).contatos.length,4);
+ fontes.crm_clientes.completo=false;assert.equal((await a.call(req)).status,503);
+ fontes.crm_clientes.completo=true;a.falha('painel_ordens');assert.equal((await a.call(req)).status,503);
+});
+
+test('visão geral lê detalhes em milhar só para a janela de aprovação com carteira e valores preservados',async()=>{
+ const a=ambiente();
+ const os=a.banco.painel_ordens[0];
+ const pedidos=Array.from({length:2307},(_,i)=>({...os,id:'p'+String(i).padStart(5,'0'),numero:null,comercial:{...os.comercial,dataAprovacao:dia},itens:[]}));
+ a.banco.painel_ordens.push(...pedidos);
+ a.banco.painel_ordens[1].comercial.dataAprovacao=dia;
+ const r=await a.call({action:'painel'});
+ assert.equal(r.status,200);
+ assert.equal(r.relatorio.pedidos,pedidos.length);
+ assert.equal(r.relatorio.valor,15000*pedidos.length);
+ assert.equal(r.base.ordens.length,pedidos.length);
+ assert.equal(r.base.ordens.some(o=>o.id==='erp-outra'||o.id==='erp-original'),false);
+ assert.equal(a.consultas.filter(q=>q.tabela==='painel_ordens'&&q.campos.includes('itens')).length,3);
+ assert.equal(a.gravacoes.length,0);
+});

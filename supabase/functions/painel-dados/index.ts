@@ -1,6 +1,5 @@
 import {escopoLegado, contextoComercial} from '../_shared/comercial-contexto.ts';
 import {pertence,gestorComercial} from '../_shared/comercial.mjs';
-import {vigiarCache} from "../_shared/vigia-cache.ts";
 import { financeiroDasOS as financeiroDasOSCompartilhado } from "../_shared/financeiro-os.ts";
 const financeiroDasOS = (pedidos: Set<string>, ids: string[]) => financeiroDasOSCompartilhado(pedidos, ids, { sb, lerCacheComData });
 // ============================================================================
@@ -86,7 +85,7 @@ const lerCache = async (chave: string) => {
 
 /* O MESMO valor, mais a data em que ELE foi gravado.
    Funcao separada de proposito: mudar a forma de retorno do `lerCache` quebraria
-   em silencio tres chamadas (talvezAquecer le status.em; o fluxo mensal le
+   em silencio tres chamadas (a resposta usa status.em; o fluxo mensal le
    mensal.em; e `dsoHist` iria embrulhado, sendo que o front faz
    `Array.isArray(body.dsoHist)` e descartaria a curva inteira sem erro nenhum).
 
@@ -101,17 +100,8 @@ const lerCacheComData = async (chave: string): Promise<{ valor: any; em: string 
   return { valor: data?.valor ?? null, em: data?.atualizado_em ?? null };
 };
 
-// Dispara a recarga se o cache estiver velho. Fire-and-forget: a leitura NUNCA
-// espera por isto -- quem abriu o painel quer o dado que ja existe, mesmo velho.
-let ultimoVigia=0;
-function talvezAquecer(_status:any) {
-  if(Date.now()-ultimoVigia<60000)return;
-  ultimoVigia=Date.now();
-  const trabalho=vigiarCache(sb).catch(e=>console.error('[painel-dados] atualização:',e.message));
-  // Mantém a verificação viva depois da resposta ao navegador.
-  if(typeof EdgeRuntime!=='undefined') EdgeRuntime.waitUntil(trabalho);
-}
-
+// A conferência periódica independe de alguém abrir esta tela. Não consultar
+// o estado das seis fontes nem gravar metadados a cada leitura do painel.
 const PRECISA_AQUECER = {
   preparando: true,
   erro: "Cache do Mubisys ainda nao aquecido. Aguarde uns 2 minutos.",
@@ -208,7 +198,6 @@ Deno.serve(async (req: Request) => {
         const [rec, status, dsoHist] = await Promise.all([
           lerCacheComData("recebiveis"), lerCache("status"), lerCache("dso_hist"),
         ]);
-        talvezAquecer(status);
         if (!rec.valor) return json(PRECISA_AQUECER, 503);
         // Carimbo DESTA chave, com o global como reserva (linha nunca tocada
         // desde antes da coluna existir).
@@ -222,7 +211,6 @@ Deno.serve(async (req: Request) => {
         // Realizado mes a mes: forma diferente (por ano), responde separado.
         if (parte === "mensal") {
           const [mensal, status] = await Promise.all([lerCache("fluxo_mensal"), lerCache("status")]);
-          talvezAquecer(status);
           // Ainda nao rodou a carga do realizado: nao e erro, so nao ha historico.
           if (!mensal) return json({ anos: {}, disponiveis: [], atualizadoEm: null, preparando: true });
           return json({
@@ -235,7 +223,6 @@ Deno.serve(async (req: Request) => {
         const [fonte, status] = await Promise.all([
           lerCacheComData(parte === "bancos" ? "bancos" : "pagar"), lerCache("status"),
         ]);
-        talvezAquecer(status);
         if (!fonte.valor) return json(PRECISA_AQUECER, 503);
         return json({ itens: fonte.valor, atualizadoEm: fonte.em ?? status?.em ?? null });
       }
@@ -247,7 +234,6 @@ Deno.serve(async (req: Request) => {
         const g = await exigirSessao(req, ["produtos", "permutas", "campanhas"]);
         if (g.resposta) return g.resposta;
         const [os, status] = await Promise.all([lerCacheComData("ordens"), lerCache("status")]);
-        talvezAquecer(status);
         if (!os.valor) return json(PRECISA_AQUECER, 503);
         return json({ itens: os.valor, atualizadoEm: os.em ?? status?.em ?? null });
       }
@@ -405,7 +391,6 @@ Deno.serve(async (req: Request) => {
         const g = await exigirSessao(req, "orcamentos");
         if (g.resposta) return g.resposta;
         const [orc, status] = await Promise.all([lerCacheComData("orcamentos"), lerCache("status")]);
-        talvezAquecer(status);
         if (!orc.valor) return json(PRECISA_AQUECER, 503);
         const escopo=await escopoLegado(sb,g.sessao);
         return json({ itens: orc.valor.filter((o:any)=>pertence(o,escopo)), atualizadoEm: orc.em ?? status?.em ?? null });

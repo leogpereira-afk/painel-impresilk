@@ -18,16 +18,23 @@ export function janelasHistoricas(status,recurso='ordens') {
 // brutos. Paginação estável e concorrência limitada evitam o corte padrão de 1.000.
 export async function lerHistoricoComercial(sb) {
  const tamanho=1000,limite=100000,resultado=[];
+ // A estimativa do banco só dimensiona o último lote. Se vier ausente ou
+ // defasada, seguimos lendo até a primeira página curta ou o limite seguro.
+ let previsao=null;
  const pagina=async inicio=>{
-  const {data,error}=await sb.from('painel_ordens').select('id,cliente,data,valor,vendedor,comercial,atualizado_em').order('id').range(inicio,inicio+tamanho-1);
+  const opcoes=inicio===0?{count:'planned'}:undefined;
+  const {data,error,count}=await sb.from('painel_ordens').select('id,cliente,data,valor,vendedor,comercial,atualizado_em',opcoes).order('id').range(inicio,inicio+tamanho-1);
+  if(inicio===0&&Number.isSafeInteger(count)&&count>=0)previsao=count;
   if(error||!Array.isArray(data))throw falha();
   return data;
  };
  const primeira=await pagina(0);resultado.push(...primeira);if(primeira.length<tamanho)return resultado;
- for(let inicio=tamanho;inicio<limite;inicio+=tamanho*4){
-  const inicios=Array.from({length:Math.min(4,(limite-inicio)/tamanho)},(_,i)=>inicio+i*tamanho);
+ for(let inicio=tamanho;inicio<limite;){
+  const previstas=previsao!==null&&previsao>=inicio?Math.floor((previsao-inicio)/tamanho)+1:4;
+  const inicios=Array.from({length:Math.min(4,previstas,(limite-inicio)/tamanho)},(_,i)=>inicio+i*tamanho);
   const paginas=await Promise.all(inicios.map(pagina));
   for(const registros of paginas){resultado.push(...registros);if(registros.length<tamanho)return resultado;}
+  inicio+=inicios.length*tamanho;
  }
  throw Object.assign(new Error('O histórico comercial ultrapassou o limite de leitura. A consulta não foi apresentada como completa.'),{status:503});
 }

@@ -3,10 +3,12 @@ import {lerHistoricoComercial,mesclarOrdensComerciais,apurarCarteiraHistorica} f
 import {detalharVendasCliente} from './comercial-consultas.ts';
 import {consultarOperacoesComerciais,enriquecerVendasOperacao} from './comercial-operacao.ts';
 export async function contextoComercial(sb:any,sessao:any,filtro:any={},opcoes:any={}) {
- const {data,error}=await sb.from('painel_cache').select('chave,valor,atualizado_em').in('chave',['comercial_catalogo','comercial_carga_status','orcamentos','crm_clientes','status','historico_status','ordens']);
+ const [{data,error},{data:cfg,error:ce}]=await Promise.all([
+  sb.from('painel_cache').select('chave,valor,atualizado_em').in('chave',['comercial_catalogo','comercial_carga_status','orcamentos','crm_clientes','status','historico_status','ordens']),
+  sb.from('painel_registros').select('registro').eq('colecao','comercial_config').eq('id','regras').maybeSingle(),
+ ]);
  if(error)throw Object.assign(new Error('Não foi possível consultar as fontes comerciais.'),{status:503});
  const fontes=Object.fromEntries((data||[]).map((r:any)=>[r.chave,r]));
- const {data:cfg,error:ce}=await sb.from('painel_registros').select('registro').eq('colecao','comercial_config').eq('id','regras').maybeSingle();
  if(ce)throw Object.assign(new Error('Configuração comercial indisponível.'),{status:503});
  const config=cfg?.registro||{},catalogo=fontes.comercial_catalogo?.valor||{};
  const escopo=resolverEscopo(sessao,catalogo,config,filtro);

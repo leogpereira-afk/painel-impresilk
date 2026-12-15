@@ -1,3 +1,7 @@
+## Central Comercial · desempenho e continuidade · 15/12/2026
+
+Cópia do Painel em lotes com conferência dos arquivos e retomada. Monitor de atualização por fonte e carga regular das seis fontes. Consulta de contatos autorizados separada do relatório de vendas, visão geral em paralelo, entrada independente da carteira e redução dos arquivos iniciais. Publicar o servidor antes da interface. Sem restauro ou alterações de permissões.
+
 ## Central Comercial · consulta de caixas pela Direção · 14/12/2026
 
 Seletor de caixa para o único vínculo de Direção autorizado. Consulta em modo de leitura, preservando a situação das mensagens, os acessos individuais e o aviso pessoal. O cadastro de autorização é uma operação privada separada da migração. Revisões paralelas preservadas.

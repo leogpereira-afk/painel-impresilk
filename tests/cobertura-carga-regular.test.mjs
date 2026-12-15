@@ -69,9 +69,9 @@ function rodar(opcoes = {}) {
   `;
   const resultado = spawnSync(process.execPath, ['--input-type=module', '-e', programa], {
     encoding: 'utf8', timeout: 20000,
-    env: { ...process.env, TZ: 'UTC', PAINEL_TOKEN: 'ficticio', PAINEL_CACHE_URL: 'https://cache.exemplo.invalid', MUBI_BASE_URL: 'https://mubi.exemplo.invalid/api', MUBI_PUBLIC_KEY: 'ficticia', MUBI_TOKEN: 'ficticio', MUBI_ESPERA_MS: '1' },
+    env: { ...process.env, TZ: 'UTC', CONFERIR_SEIS_FONTES:opcoes.exigirSeis?'1':'0', PAINEL_TOKEN: 'ficticio', PAINEL_CACHE_URL: 'https://cache.exemplo.invalid', MUBI_BASE_URL: 'https://mubi.exemplo.invalid/api', MUBI_PUBLIC_KEY: 'ficticia', MUBI_TOKEN: 'ficticio', MUBI_ESPERA_MS: '1' },
   });
-  assert.equal(resultado.status, 0, resultado.stderr);
+  assert.equal(resultado.status, opcoes.esperaParcial ? 1 : 0, resultado.stderr);
   const linha = resultado.stdout.split('\n').find(l => l.startsWith('RESULTADO_TESTE:'));
   assert.ok(linha, resultado.stdout);
   return JSON.parse(linha.slice('RESULTADO_TESTE:'.length));
@@ -147,4 +147,19 @@ test('carga regular transporta aprovação e certifica a consulta específica se
   assert.equal(j[0].desde,completo?'2025-01-01':'2026-10-01');
  }
  const falha=rodar({tabelaFalha:true});assert.equal(falha.cache.comercial_carga_status.janelas.ordens_aprovacao,undefined);
+});
+
+test('também renova os títulos recebidos na carga completa, sem inventar o carimbo',()=>{
+  const r=rodar({completo:true});
+  assert.ok(r.gravacoes.some(g=>g.chave==='recebidos_os' && g.valor?.titulos));
+  const falha=rodar({completo:true,falha:'contas-receber'});
+  assert.equal(falha.gravacoes.some(g=>g.chave==='recebidos_os'),false);
+  assert.ok(falha.cache.status.fontesQueFalharam.includes('recebidos-do-erp-fora'));
+});
+
+test('a agenda sinaliza gravação parcial mesmo se o horário anterior ainda for recente',()=>{
+  const r=rodar({recusa:'recebidos_os',exigirSeis:true,esperaParcial:true});
+  assert.equal(r.cache.status.parcial,true);
+  assert.ok(r.cache.status.fontesQueFalharam.includes('vazio-recusado:recebidos_os'));
+  assert.deepEqual(r.cache.recebidos_os,{});
 });

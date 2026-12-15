@@ -8,19 +8,26 @@ name: Cache do Mubisys
 # O job NAO recebe a chave-mestra do banco: ele manda o resultado pronto para a
 # Edge Function painel-cache, que grava. O unico segredo aqui autoriza escrever
 # CACHE, que e descartavel e se reconstroi sozinho.
-# schedule re-registrado em 2026-07-31 22h25 UTC: o primeiro disparo agendado
-# nao veio em 90 min; regravar o arquivo na main forca o GitHub a re-registrar.
-# RE-REGISTRADO DE NOVO em 2026-09-04 17h40 UTC: o cron voltou a falhar o dia
-# inteiro -- rodou 01:04, 06:00, 10:44, 11:27, 11:56 e 15:05 UTC (intervalos de
-# 3 a 5 horas em vez de 20 minutos), deixando o painel 2h22 sem dado novo. Nao e
-# falha da carga (todas as corridas terminaram em success): e o agendador do
-# GitHub. A auto-cura da painel-dados (talvezAquecer) so dispara quando ALGUEM
-# abre o painel, entao com a casa parada o dado envelhece calado.
+# A agenda verifica a idade de cada fonte, inclusive com o painel fechado.
+# A publicação e o término de outros trabalhos internos dão novas chances
+# de conferir os carimbos se o agendador atrasar. Nunca usar artefatos ou
+# código da execução anterior. O checkout é sempre o da própria main.
+permissions:
+  contents: read
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cache-mubisys.yml'
+      - 'scripts/carregar-cache.mjs'
+      - 'scripts/conferir-atualizacao.mjs'
+      - 'scripts/lib/conferir-atualizacao.mjs'
+  workflow_run:
+    workflows: ['Clientes e CRM do Mubisys', 'Inteligência do Mubisys', 'Edge Functions dos outros sistemas', 'Painel no GitHub Pages']
+    types: [completed]
+    branches: [main]
   schedule:
-    # A cada 20 minutos: recarga leve (recebiveis, pagar, bancos + janela de 7
-    # dias de orcamentos/OS mesclada).
-    - cron: "7,27,47 * * * *"
+    - cron: "7,17,27,37,47,57 * * * *"
     # 06:00 UTC = 03:00 de Brasilia: recarga completa, quando o ERP esta livre.
     - cron: "0 6 * * *"
     # 07:00 UTC: o fluxo REALIZADO mes a mes, em corrida separada. Depois da
@@ -63,30 +70,45 @@ concurrency:
   # Uma carga por vez. Duas simultaneas so castigam a API do Mubisys e podem
   # gravar uma por cima da outra.
   group: cache-mubisys
-  cancel-in-progress: false
+  # A verificação leve não deve tomar a vaga de uma carga completa pendente.
+  queue: max
 
 jobs:
   carregar:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Conferir os horários por fonte
+        id: estado
+        if: github.event_name == 'workflow_run' || github.event.schedule == '7,17,27,37,47,57 * * * *'
+        env:
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+        run: node scripts/conferir-atualizacao.mjs
       - uses: actions/setup-node@v4
+        if: steps.estado.outputs.recarregar != 'false'
         with:
           node-version: 20
           cache: npm
       - run: npm ci
+        if: steps.estado.outputs.recarregar != 'false'
 
       # `node --check` valida sintaxe e nada mais: um import de nome que o
       # modulo nao exporta passa verde e so explode com as chaves, no meio da
       # corrida. Foi assim que a primeira carga do historico morreu depois de
       # 89 s de ERP. Isto roda em segundos e falha antes de gastar a API.
       - name: Conferir que os imports resolvem
+        if: steps.estado.outputs.recarregar != 'false'
         run: node scripts/conferir-imports.mjs
 
       - name: Carregar
+        if: steps.estado.outputs.recarregar != 'false'
         env:
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          CONFERIR_SEIS_FONTES: '1'
           MUBI_BASE_URL: ${{ secrets.MUBI_BASE_URL }}
           MUBI_PUBLIC_KEY: ${{ secrets.MUBI_PUBLIC_KEY }}
           MUBI_TOKEN: ${{ secrets.MUBI_TOKEN }}
@@ -105,3 +127,8 @@ jobs:
           else
             node scripts/carregar-cache.mjs
           fi
+      - name: Confirmar que as seis fontes estão em dia
+        if: steps.estado.outputs.recarregar != 'false' && github.event.schedule != '0 7 * * *' && github.event.schedule != '0 8 * * 0' && !inputs.historico && !inputs.realizado
+        env:
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+        run: node scripts/conferir-atualizacao.mjs --depois
