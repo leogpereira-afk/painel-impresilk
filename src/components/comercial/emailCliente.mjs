@@ -10,13 +10,7 @@ export function emailContato(mensagem){
   return enderecoUnico(email)?email:'';
 }
 
-export function contatosCarteira(clientes){
-  return clientes.flatMap(c=>{
-    const email=typeof c.email==='string'?c.email.trim().toLowerCase():'';
-    if(!c.id||!enderecoUnico(email))return [];
-    return [{id:String(c.id),nome:typeof c.contato==='string'&&c.contato.trim()?c.contato.trim():c.nome,email,empresa:c.nome}];
-  });
-}
+export {contatosCarteira} from '../../../supabase/functions/_shared/comercial-contatos-email.mjs';
 
 export function conferirFicha(resposta,contato){
   const c=resposta?.cliente;

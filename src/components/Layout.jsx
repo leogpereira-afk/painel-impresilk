@@ -1,6 +1,6 @@
 import AvisoReunioes from "./AvisoReunioes.jsx";
 import CentralShell from "./CentralShell.jsx";
-import {useEffect,useState} from "react";
+import {useEffect,useLayoutEffect,useState} from "react";
 import {useLocation} from "react-router-dom";
 import {Moon,Sun,Clock,RefreshCw} from "lucide-react";
 import {useApp} from "../config/store.jsx";
@@ -15,7 +15,8 @@ function useTema() {
     } catch { /* Preferência visual não bloqueia o acesso. */ }
     return window.matchMedia?.("(prefers-color-scheme: dark)").matches || false;
   });
-  useEffect(() => {
+  // Escolher a marca correta antes da pintura evita baixar as duas versões.
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle("dark", escuro);
     try { localStorage.setItem("painel_tema", escuro ? "escuro" : "claro"); }
     catch { /* O tema continua funcionando nesta tela mesmo sem espaço. */ }

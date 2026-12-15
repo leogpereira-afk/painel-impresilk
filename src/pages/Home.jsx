@@ -13,8 +13,6 @@ import { Card } from "../components/ui.jsx";
 import MeusSistemas from "../components/MeusSistemas.jsx";
 import { meusSistemas } from "../lib/entradaUnica.js";
 import MissaoValores from "../components/MissaoValores.jsx";
-import logoColor from "../assets/brand/logo-color.png";
-import logoWhite from "../assets/brand/logo-white.png";
 import Silk from "../components/Silk.jsx";
 import AvisoEmail from "../components/AvisoEmail.jsx";
 
@@ -188,8 +186,7 @@ export default function Home({ sessao = getSessao() } = {}) {
           <div className="silk-home">
             <Silk/>
             <div className="silk-home-copy">
-              <img src={logoColor} alt="Impresilk" className="silk-home-logo dark:hidden" />
-              <img src={logoWhite} alt="Impresilk" className="silk-home-logo hidden dark:block" />
+              <span role="img" aria-label="Impresilk" className="silk-home-logo" />
               <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 {saudacao()}{primeiroNome ? `, ${primeiroNome}!` : "!"}
               </h1>

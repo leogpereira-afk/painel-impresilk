@@ -11,9 +11,9 @@
 
 /* A identidade da apresentação aprovada vive apenas neste módulo.
    As fontes já licenciadas da marca recebem um nome próprio para não alterar o shell. */
-@font-face{font-family:ViradaPoppins;src:url('../assets/fonts/poppins-regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:ViradaPoppins;src:url('../assets/fonts/poppins-semibold.ttf') format('truetype');font-weight:600;font-style:normal;font-display:swap}
-@font-face{font-family:ViradaPoppins;src:url('../assets/fonts/poppins-bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:ViradaPoppins;src:url('../assets/fonts/poppins-regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:ViradaPoppins;src:url('../assets/fonts/poppins-semibold.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:ViradaPoppins;src:url('../assets/fonts/poppins-bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
 .av-page,.av-dialog{
   --av-ink:#f6f9ff;--av-muted:#b7c9ea;--av-line:#334b7c;--av-blue:#4252f4;
   --av-soft:#112448;--av-cyan:#50d9ff;--av-pink:#ff72cc;--av-yellow:#ffe46d;

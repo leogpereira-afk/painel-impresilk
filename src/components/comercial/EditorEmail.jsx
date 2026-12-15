@@ -81,7 +81,7 @@ const comandos=[
 
 export default function EditorEmail({
   rascunho,onChange,onEnviar,onDescartar,onMinimizar,salvamento,enviando,previa,
-  contatos=[],modelos=[],assinatura,onConfigurar,onSilk,silkLocal=previa
+  contatos=[],modelos=[],assinatura,preparandoMarca=false,onConfigurar,onSilk,silkLocal=previa
 }){
   const r=rascunho;
   const anexos=r.anexos||[];
@@ -218,7 +218,7 @@ export default function EditorEmail({
     alterar({texto:sugestao,html:htmlTexto(sugestao)});setPainel('');setSugestao('');
   }
   function revisar(){
-    if(bloqueado)return;
+    if(bloqueado||preparandoMarca)return;
     try{
       const final=prepararEnvio(atualizado.current,assinatura);
       setPainel('');setRevisao(final);setErro('');setSemAnexo(false);
@@ -302,6 +302,7 @@ export default function EditorEmail({
         onClick={e=>{if(e.target.closest('a'))e.preventDefault();guardarSelecao();}}
         onInput={gravar} onPaste={colar} onMouseUp={guardarSelecao} onKeyUp={guardarSelecao} onBlur={guardarSelecao}/>
       <div className="ime-assinatura">
+        {preparandoMarca&&<small role="status">Preparando assinatura…</small>}
         {rodape&&<div className="ime-visual" onClick={e=>e.preventDefault()} dangerouslySetInnerHTML={{__html:rodape}}/>}
         {onConfigurar&&<button type="button" className="ime-link" onClick={()=>onConfigurar()}><PenLine size={13}/>{rodape?'Editar assinatura':'Configurar assinatura'}</button>}
       </div>
@@ -327,7 +328,7 @@ export default function EditorEmail({
       {revisao?<><button type="button" className="ime-btn ime-primario" disabled={bloqueado||(mostrarAviso&&!semAnexo)} onClick={enviar}>
         <Send size={16}/>{enviando?'Enviando…':previa?'Simular envio':'Confirmar envio'}</button>
         <button type="button" className="ime-btn" disabled={enviando} onClick={()=>setRevisao(null)}><ArrowLeft size={16}/>Voltar à edição</button></>:
-        <><button type="button" className="ime-btn ime-primario" disabled={bloqueado} onClick={revisar}><Check size={17}/>Revisar envio</button>
+        <><button type="button" className="ime-btn ime-primario" disabled={bloqueado||preparandoMarca} onClick={revisar}><Check size={17}/>Revisar envio</button>
         <Botao titulo="Descartar" classe="ime-excluir" acao={()=>onDescartar()} disabled={bloqueado}><Trash2 size={16}/>Descartar</Botao></>}
     </footer>
     {arrastando&&<div className="ime-arrastar"><UploadCloud size={30}/>Solte para anexar</div>}

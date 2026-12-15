@@ -8,7 +8,13 @@ export function assinaturaInicial(email,nome,comercial=true){
   return {nome:nome?.split(' · ')[0]||'',cargo:comercial?'Comercial':'',telefone:'',whatsapp:'',email,
     site:'https://www.impresilk.com.br',instagram:'',endereco:'',foto:'',logo:true,nova:true,resposta:true,encaminhar:true,curta:true};
 }
-export async function carregarMarca(){
+let marcaPronta;
+export function carregarMarca(){
+  // Somente a imagem pública da empresa, sem dados de assinatura ou de sessão.
+  marcaPronta??=prepararMarca().catch(erro=>{marcaPronta=null;throw erro;});
+  return marcaPronta;
+}
+async function prepararMarca(){
   const imagem=new Image();
   imagem.src=marca;
   await imagem.decode();

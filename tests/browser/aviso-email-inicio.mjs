@@ -66,8 +66,10 @@ try {
     body:"export async function previaEmail({action}) { if(action!=='aviso')throw Error(); return {naoLidas:3,ultimaNaoLida:window.ultimaDoTeste||'5:17'}; }"
   }));
   await tela.setViewportSize({width:390,height:844});
+  await tela.clock.install();
   await ir('comercial-beatriz');
   await aviso.getByText('3 e-mails não lidos').waitFor();
+  await tela.clock.fastForward(11000);
   await tela.evaluate(()=>{
     window.ultimaDoTeste='5:18';
     window.dispatchEvent(new Event('focus'));

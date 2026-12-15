@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useState} from 'react';
+import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Archive,Download,Forward,Mail,MailOpen,Reply,ReplyAll,ShieldAlert,ShieldCheck,Star,Trash2,Undo2,ChevronDown,FolderInput,Clock3,Paperclip} from 'lucide-react';
 import {nomeAnexoValido} from '../../../supabase/functions/_shared/pedido-email.mjs';
 import {baixarAnexo} from '../../lib/calc/canaisComerciais.js';
@@ -34,20 +34,35 @@ function Arquivo({a}){
     {abrir&&href&&(tipo==='application/pdf'?<iframe title={a.nome} src={href}/>:<img alt={a.nome} src={href}/>)}
   </div>;
 }
-export default function LeitorEmail({somenteLeitura=false,comercial,m,usuario,email,voltar,compor,marcar,mover,erro,pendencia,pendente,pastas,aplicarRegra,silkLocal,perguntar,consultar,restaurar,selecionar}){
+function Conversa({m,consultar,selecionar}){
+  const [anteriores,setAnteriores]=useState(null);
+  const [buscando,setBuscando]=useState(false),[erro,setErro]=useState(false);
+  const ativa=useRef(null);
+  useEffect(()=>()=>ativa.current?.abort(),[]);
+  const assunto=assuntoBase(m.assunto),endereco=emailDe(pessoa(m));
+  if(!assunto||!endereco||['spam','lixeira'].includes(m.pasta))return null;
+  async function buscar(){
+    if(ativa.current)return;
+    const ctl=ativa.current=new AbortController();
+    setBuscando(true);setErro(false);
+    try{
+      const r=await consultar({action:'buscar',busca:assunto.slice(0,180),pagina:1},ctl.signal);
+      if(!ctl.signal.aborted)setAnteriores(r.mensagens.filter(o=>!['spam','lixeira','rascunhos'].includes(o.pasta)&&
+        chaveEmail(o)!==chaveEmail(m)&&normal(assuntoBase(o.assunto))===normal(assunto)&&emailDe(pessoa(o))===endereco));
+    }catch{if(!ctl.signal.aborted)setErro(true);}
+    finally{ativa.current=null;if(!ctl.signal.aborted)setBuscando(false);}
+  }
+  return <div className="em-conversa">
+    {!anteriores?<button disabled={buscando} onClick={buscar}>{buscando?'Buscando conversa…':erro?'Falha ao buscar. Tentar novamente':'Ver conversa'}</button>:
+    anteriores.length?<><h3>Na mesma conversa</h3>{anteriores.map(a=><button key={chaveEmail(a)} onClick={()=>selecionar(a)}>{nomeDe(a.de)} · {a.assunto}<small>{horario(a.data,true)}</small></button>)}</>:
+    <small role="status">Nenhuma outra mensagem encontrada nesta conversa.</small>}
+  </div>;
+}
+export default function LeitorEmail({somenteLeitura=false,comercial,carteira,m,usuario,email,voltar,compor,marcar,mover,erro,pendencia,pendente,pastas,aplicarRegra,silkLocal,perguntar,consultar,restaurar,selecionar}){
   const [silkTexto,setSilk]=useState(''),[resposta,setResposta]=useState(false);
-  const [destino,setDestino]=useState(''),[sempre,setSempre]=useState(false),[anteriores,setAnteriores]=useState([]);
+  const [destino,setDestino]=useState(''),[sempre,setSempre]=useState(false);
   const [processando,setProcessando]=useState(false);
   const [pastaAberta,setPastaAberta]=useState(false);
-  useEffect(()=>{
-    if(!m?.assunto||!emailDe(pessoa(m))||['spam','lixeira'].includes(m.pasta))return;
-    const ctl=new AbortController();
-    consultar({action:'buscar',busca:assuntoBase(m.assunto).slice(0,180),pagina:1},ctl.signal).then(r=>{
-      if(!ctl.signal.aborted)setAnteriores(r.mensagens.filter(o=>!['spam','lixeira','rascunhos'].includes(o.pasta)&&chaveEmail(o)!==chaveEmail(m)&&
-        normal(assuntoBase(o.assunto))===normal(assuntoBase(m.assunto))&&emailDe(pessoa(o))===emailDe(pessoa(m))));
-    }).catch(()=>{if(!ctl.signal.aborted)setAnteriores([]);});
-    return ()=>ctl.abort();
-  },[m?.id,m?.pasta,consultar,m]);
   async function ajuda(tipo){
     setProcessando(true);setResposta(false);
     try{const s=await perguntar(tipo,m.texto);setSilk(s);setResposta(tipo==='responder'&&!!s);}catch(e){setSilk(e.message);}finally{setProcessando(false);}
@@ -91,12 +106,12 @@ export default function LeitorEmail({somenteLeitura=false,comercial,m,usuario,em
         {m.responderPara&&m.pasta!=='enviados'&&<button className="em-btn" onClick={()=>compor(prepararResposta(m,'todos',email))}><ReplyAll size={15}/>Responder a todos</button>}
         <button className="em-btn" onClick={()=>compor(prepararResposta(m,'encaminhar',email))}><Forward size={15}/>Encaminhar</button>
       </div>
-      {comercial&&<Suspense fallback={null}><EmailCliente mensagem={m} usuario={usuario} onCompor={compor}/></Suspense>}
+      {comercial&&<Suspense fallback={null}><EmailCliente mensagem={m} usuario={usuario} carteira={carteira} onCompor={compor}/></Suspense>}
       <div className="em-silk"><div className="em-tools"><img alt="" src={silk}/><strong>Silk{silkLocal?' · sugestões locais':''}</strong>
         {[['resumir','Resumo'],['prazos','Prazos e próximos passos'],['responder','Sugerir resposta']].map(([k,t])=><button key={k} disabled={processando} className="em-link" onClick={()=>ajuda(k)}>{t}</button>)}</div>
         {processando?<p>Preparando sugestão…</p>:silkTexto&&<div><p>{silkTexto}</p>{resposta&&<button className="em-link" onClick={()=>compor({...prepararResposta(m,'resposta',email),texto:silkTexto})}>Usar no rascunho <ArrowRight size={15}/></button>}</div>}
       </div></>}
-      {anteriores.length>0&&<div className="em-conversa"><h3>Na mesma conversa</h3>{anteriores.map(a=><button key={chaveEmail(a)} onClick={()=>selecionar(a)}>{nomeDe(a.de)} · {a.assunto}<small>{horario(a.data,true)}</small></button>)}</div>}
+      <Conversa m={m} consultar={consultar} selecionar={selecionar}/>
     </>}
   </article>;
 }

@@ -1,4 +1,4 @@
-@font-face{font-family:DiarioPoppins;src:url('../assets/fonts/poppins-semibold.ttf') format('truetype');font-style:normal;font-weight:600;font-display:swap}
+@font-face{font-family:DiarioPoppins;src:url('../assets/fonts/poppins-semibold.woff2') format('woff2');font-style:normal;font-weight:600;font-display:swap}
 .db-shell{--db-ink:#192942;--db-brand:#3541ce;--db-accent:#173e78;--db-muted:#4f607a;--db-stroke:#d9e1ed;--db-card:#fff;--db-soft:#eef2fc;--db-suporte:#f6f8fc;color:var(--db-ink);font-family:Arial,Helvetica,sans-serif;max-width:1480px;margin:auto;padding:clamp(10px,2vw,28px);line-height:1.5}
 .dark .db-shell{--db-ink:#eaf0ff;--db-brand:#3a46bf;--db-stroke:#475673;--db-soft:#23324e;--db-card:#19253a;--db-suporte:#202e45}
 .db-head,.db-actions,.db-bar,.db-tabs,.db-section-head,.db-bar label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

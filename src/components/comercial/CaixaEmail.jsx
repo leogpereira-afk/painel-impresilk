@@ -23,6 +23,7 @@ const erroDaCaixa=e=>e.codigo==='sem_vinculo'
   :e.message;
 const filtrosIniciais={busca:'',de:'',ate:'',comAnexo:false,naoLidas:false};
 const ordem=['entrada','favoritos','aguardando','rascunhos','enviados','anexos','promocoes','notificacoes','spam','arquivados','lixeira'];
+const semContatos=[];
 const semMarcacoes={pendentes:[],origens:{},regras:[]};
 const absoluta=m=>({pasta:m.pasta,id:m.id});
 function buscarPasta(rota,pagina,filtros,pendentes){
@@ -80,27 +81,38 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
   const avisoEmail=somenteLeitura?avisoLocal:avisoProprio;
   const aviso=somenteLeitura?setAvisoLocal:setAvisoEmail;
   const [rota,setRota]=useState('entrada'),[pagina,setPagina]=useState(1),[revisao,atualizar]=useState(0);
+  const [consulta,repetir]=useState(0);
   const [config,setConfig]=useState(null),[compacto,setCompacto]=useState(false),[menu,setMenu]=useState(false);
   const [dados,setDados]=useState(null),[erro,setErro]=useState(''),[carregando,carregar]=useState(true);
-  const [lista,setLista]=useState([]),[mais,setMais]=useState(false),[parcial,setParcial]=useState(false);
-  const [contatos,setContatos]=useState([]),[logo,setLogo]=useState(''),[pref,setPref]=useState(null);
+  const [mensagens,setLista]=useState([]),[mais,setMais]=useState(false),[parcial,setParcial]=useState(false);
+  const [carteira,setCarteira]=useState(null),[tentativa,setTentativa]=useState(0);
+  const [logo,setLogo]=useState(null),[pref,setPref]=useState(null),[erroPref,setErroPref]=useState('');
+  const contatos=carteira?.contatos||semContatos;
+  const [triagemPendente,setTriagemPendente]=useState(false),[movendo,setMovendo]=useState([]);
+  const ultimaRevisao=useRef(null),triagem=useRef(null);
   const [filtros,filtrar]=useState(filtrosIniciais),[aplicados,aplicar]=useState(filtrosIniciais),[painelFiltro,setPainelFiltro]=useState(false);
   const [novaPasta,setNovaPasta]=useState(null),[selecionada,setSelecao]=useState(null),[leitura,setLeitura]=useState(null),[falha,setFalha]=useState('');
   const [editor,setEditor]=useState(!retorno&&!!rascunho),[ocupado,setOcupado]=useState(false);
-  const [base,setBase]=useState([]),[ausencia,setAusencia]=useState(false);
+  const [base,setBase]=useState([]);
   const trava=useRef(false),prevConfig=useRef(null),refLista=useRef(null),seq=useRef(0);
   const leituraEmCurso=useRef(null),titulo=useRef(null);
   useEffect(()=>{
     if(retorno)titulo.current?.focus({preventScroll:true});
   },[retorno]);
-  useEffect(()=>()=>{leituraEmCurso.current?.abort();},[]);
-  const consultar=useCallback((b,signal)=>solicitarEmail(usuario,b,signal,caixa?.id),[usuario,caixa]);
+  useEffect(()=>()=>{leituraEmCurso.current?.abort();triagem.current?.abort();},[]);
+  const consultar=useCallback(async(b,signal)=>{
+    const r=await solicitarEmail(usuario,b,signal,caixa?.id);
+    if(caixa&&['pastas','listar','buscar'].includes(b.action)&&r.email!==caixa.email)
+      throw Error('A caixa mudou. Reabra o e-mail para atualizar seus acessos.');
+    return r;
+  },[usuario,caixa]);
   const prefs=pref?.valor||semMarcacoes;
   const email=caixa?.email||dados?.email||'';
   const padrao=assinaturaInicial(email,nomeUsuario,comercial);
   const modelos=prefs.modelos??(comercial?undefined:modelosGerais);
   const pastas={...PASTAS,...Object.fromEntries((dados?.pastas||[]).map(p=>[p.id,PASTAS[p.id]||p.nome]))};
   const metrics=useMemo(()=>comercial?indicadores(base,prefs,contatos):null,[comercial,base,prefs,contatos]);
+  const lista=comercial&&['orcamentos','clientes'].includes(rota)?metrics[rota]:mensagens;
   const refresh=()=>atualizar(x=>x+1);
   const nomes={...VISOES,...pastas};
   const mudanca=useCallback(async (campos)=>{
@@ -113,79 +125,107 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
   },[consultar]);
   useEffect(()=>{
     if(somenteLeitura)return;
-    let ativo=true;
     const ctl=new AbortController();
-    carregarMarca().then(v=>{if(ativo)setLogo(v);}).catch(()=>{});
-    async function iniciar(){
-      const p=await consultar({action:'preferencias'},ctl.signal);
-      if(!ativo)return;
-      // A entrada individual usa apenas os dados da própria caixa. Nunca carrega o CRM.
-      if(comercial){
-        const c=await import('./EmailCliente.jsx').then(modulo=>
-          ativo?modulo.contatosDoEmail(usuario,ctl.signal):null
-        ).catch(()=>null);
-        if(!ativo)return;
-        setContatos(c||[]);setAusencia(!c);
-      }
-      prevConfig.current=p;setPref(p);
-    }
-    iniciar().catch(e=>{if(ativo)setErro(erroDaCaixa(e));});
-    return ()=>{ativo=false;ctl.abort();};
-  },[consultar,usuario,comercial,somenteLeitura]);
-  const pronto=somenteLeitura||!!pref;
+    queueMicrotask(async()=>{
+      if(ctl.signal.aborted)return;
+      try{
+        const p=await consultar({action:'preferencias'},ctl.signal);
+        if(ctl.signal.aborted)return;
+        if(!p?.valor||typeof p.valor!=='object'||Array.isArray(p.valor))throw Error('Não foi possível conferir as preferências.');
+        prevConfig.current=p;setPref(p);
+      }catch(e){if(!ctl.signal.aborted)setErroPref(erroDaCaixa(e));}
+    });
+    return ()=>ctl.abort();
+  },[consultar,somenteLeitura]);
   useEffect(()=>{
-    if(!pronto)return;
+    // O acesso individual e a consulta da Direção não importam o CRM.
+    if(!comercial||somenteLeitura)return;
+    const ctl=new AbortController();
+    import('./contatosEmail.js').then(async modulo=>{
+      if(ctl.signal.aborted)return;
+      const c=await modulo.contatosDoEmail(usuario,ctl.signal);
+      if(!ctl.signal.aborted)setCarteira(c);
+    }).catch(()=>{if(!ctl.signal.aborted)setCarteira({erro:true});});
+    return ()=>ctl.abort();
+  },[comercial,somenteLeitura,usuario,tentativa]);
+  const pronto=somenteLeitura||!!pref;
+  const prepararMarca=!somenteLeitura&&!!(config||editor&&rascunho)&&logo===null;
+  useEffect(()=>{
+    if(!prepararMarca)return;
+    let ativo=true;
+    carregarMarca().then(v=>{if(ativo)setLogo(v);}).catch(()=>{
+      if(ativo){setLogo('');aviso('A logomarca não carregou. Confira a assinatura antes de enviar.');}
+    });
+    return ()=>{ativo=false;};
+  },[prepararMarca,aviso]);
+  useEffect(()=>{
     const ctl=new AbortController(),signal=ctl.signal;
     const api=b=>consultar(b,signal);
     async function carregarCaixa(){
-      carregar(true);setErro('');
-      const valor=prevConfig.current?.valor||semMarcacoes;
-      const pedido=buscarPasta(rota,pagina,aplicados,valor.pendentes||[]);
-      if(somenteLeitura){
-        // Não ler outras pastas para gerar indicadores nem iniciar a triagem do titular.
-        const [pastas,resultado]=await Promise.all([api({action:'pastas'}),api(pedido)]);
-        if(signal.aborted)return;
-        if(pastas.email!==caixa.email)throw Error('A caixa mudou. Reabra o e-mail para atualizar seus acessos.');
-        setDados(pastas);setLista(resultado.mensagens);
-        setMais(!!resultado.mais);setParcial(!!resultado.parcial);
-        return;
+      if(signal.aborted)return;
+      carregar(true);setErro('');setTriagemPendente(false);
+      const pedido=buscarPasta(rota,pagina,aplicados,prevConfig.current?.valor?.pendentes||[]);
+      // Só renovamos as contagens e a base dos indicadores ao atualizar a caixa.
+      // Ao mudar de pasta ou página consultamos apenas a seleção solicitada.
+      const renovar=ultimaRevisao.current!==revisao;
+      const entrada=rota==='entrada'&&pagina===1;
+      const [pastas,resultado,resumo]=await Promise.all([
+        renovar?api({action:'pastas'}):null,
+        pedido?api(pedido):null,
+        renovar&&!entrada&&comercial?api({action:'listar',pasta:'entrada',pagina:1}):null,
+      ]);
+      if(signal.aborted)return;
+      if(renovar){
+        ultimaRevisao.current=revisao;setDados(pastas);
       }
-      const [pastas,resumo,resposta]=await Promise.all([api({action:'pastas'}),api({action:'listar',pasta:'entrada',pagina:1}),
-        pedido&&!(rota==='entrada'&&pagina===1)?api(pedido):null]);
-      if(signal.aborted)return;
-      const itens=resumo.mensagens;
-      const enviados=new Set();
-      if(rota==='entrada'&&!ausencia){
-        for(const m of (resposta||resumo).mensagens){
-          if(signal.aborted)return;
-          if(valor.pendentes?.includes(chaveEmail(m)))continue;
-          const destino=destinoAutomatico(m,valor,contatos);
-          if(!destino||!['promocoes','notificacoes','spam','arquivados'].includes(destino)&&!destino.startsWith('p-'))continue;
-          try{
-            await api({action:'mover',...absoluta(m),destino});
-            enviados.add(chaveEmail(m));
-          }catch{if(!signal.aborted)aviso('Algumas mensagens não puderam ser filtradas. Confira a pasta Entrada.');}
-        }
-      }
-      if(signal.aborted)return;
-      const atual=enviados.size?await api({action:'pastas'}):pastas;
-      if(signal.aborted)return;
-      setDados(atual);
-      const restantes=itens.filter(m=>!enviados.has(chaveEmail(m)));
-      setBase(restantes);
-      const recorte=comercial&&!pedido?indicadores(restantes,valor,contatos)[rota]:[];
-      const resultado=resposta||resumo;
-      setLista(!pedido?recorte||[]:resultado.mensagens.filter(m=>!enviados.has(chaveEmail(m))));
-      setMais(!!pedido&&!!resultado.mais);setParcial(!!resultado.parcial);
+      if(comercial&&(entrada||resumo))setBase((entrada?resultado:resumo).mensagens);
+      setLista(resultado?.mensagens||[]);
+      setMais(!!resultado?.mais);setParcial(!!resultado?.parcial);
+      setTriagemPendente(!somenteLeitura&&rota==='entrada');
     }
-    carregarCaixa().catch(e=>{if(!signal.aborted){setErro(erroDaCaixa(e));setLista([]);setLeitura(null);setSelecao(null);}}).finally(()=>{if(!signal.aborted)carregar(false);});
+    queueMicrotask(()=>carregarCaixa().catch(e=>{
+      if(!signal.aborted){setErro(erroDaCaixa(e));setLista([]);setLeitura(null);setSelecao(null);}
+    }).finally(()=>{if(!signal.aborted)carregar(false);}));
     return ()=>ctl.abort();
-  },[pronto,consultar,rota,pagina,revisao,aplicados,contatos,ausencia,aviso,comercial,somenteLeitura,caixa]);
+  },[consultar,rota,pagina,revisao,consulta,aplicados,comercial,somenteLeitura]);
   useEffect(()=>{
-    if(editor||config||selecionada||ocupado)return;
+    // Nunca interpretar uma carteira pendente ou indisponível como uma lista vazia.
+    if(somenteLeitura||!pref||comercial&&!carteira?.contatos||!triagemPendente||rota!=='entrada'||
+       carregando||selecionada||config||editor||ocupado||movendo.length)return;
+    const valor=pref.valor;
+    const fila=mensagens.flatMap(m=>{
+      if(valor.pendentes?.includes(chaveEmail(m)))return [];
+      const destino=destinoAutomatico(m,valor,contatos);
+      return destino&&(['promocoes','notificacoes','spam','arquivados'].includes(destino)||destino.startsWith('p-'))?[{m,destino}]:[];
+    });
+    setTriagemPendente(false);
+    if(!fila.length)return;
+    const ctl=triagem.current=new AbortController();
+    setMovendo(fila.map(({m})=>chaveEmail(m)));
+    async function filtrarEntrada(){
+      for(const {m,destino} of fila){
+        if(ctl.signal.aborted||prevConfig.current!==pref)break;
+        try{
+          const r=await consultar({action:'mover',...absoluta(m),destino},ctl.signal);
+          if(!r.movido)throw Error('Movimento não confirmado.');
+          if(ctl.signal.aborted)return;
+          const retirar=lista=>lista.filter(o=>chaveEmail(o)!==chaveEmail(m));
+          setLista(retirar);setBase(retirar);
+          setDados(d=>({...d,pastas:d.pastas.map(p=>{
+            const ajuste=p.id===destino?1:p.id===m.pasta?-1:0;
+            return !ajuste?p:{...p,total:Math.max(0,(p.total||0)+ajuste),naoLidas:Math.max(0,(p.naoLidas||0)+(m.lida?0:ajuste))};
+          })}));
+        }catch{if(!ctl.signal.aborted)aviso('Algumas mensagens não puderam ser filtradas. Confira a pasta Entrada.');}
+      }
+      if(!ctl.signal.aborted)setMovendo([]);
+    }
+    filtrarEntrada();
+  },[somenteLeitura,pref,comercial,carteira,triagemPendente,rota,carregando,selecionada,config,editor,ocupado,movendo,mensagens,contatos,consultar,aviso]);
+  useEffect(()=>{
+    if(editor||config||selecionada||ocupado||movendo.length||carregando||erroPref)return;
     const timer=setInterval(()=>{if(!document.hidden)atualizar(n=>n+1);},120000);
     return ()=>clearInterval(timer);
-  },[editor,config,selecionada,ocupado]);
+  },[editor,config,selecionada,ocupado,movendo,carregando,erroPref]);
   useEffect(()=>{
     if(!max)return;
     const sair=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]'))setMax(false);};
@@ -199,7 +239,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
     setLista([]);setMais(false);setParcial(false);carregar(true);
     sairLeitura();setRota(destino);setPagina(n);setEditor(false);setConfig(null);setMenu(false);setPainelFiltro(false);
     if(destino!=='busca')filtrar(filtrosIniciais);
-    if(rota===destino&&pagina===n)refresh();
+    if(rota===destino&&pagina===n)repetir(x=>x+1);
   }
   async function tarefa(fn){
     if(trava.current)return;
@@ -243,7 +283,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
       await consultar({action:'marcar',...absoluta(m),...campos});
       atualizarItem(m,campos);
       if(leitura&&chaveEmail(m)===chaveEmail(leitura))setLeitura({...leitura,...campos});
-      if(rota==='favoritos'&&campos.estrela===false||rota==='naolidos'&&campos.lida){sairLeitura();refresh();}
+      if(rota==='favoritos'&&campos.estrela===false||rota==='naolidos'&&campos.lida){sairLeitura();repetir(x=>x+1);}
     });
   }
   async function transferir(m,destino,regra=false){
@@ -274,7 +314,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
     return tarefa(async()=>{
       const k=chaveEmail(m),antes=prefs.pendentes||[];
       await mudanca({pendentes:antes.includes(k)?antes.filter(i=>i!==k):[k,...antes]});
-      refresh();
+      if(rota==='aguardando')repetir(x=>x+1);
     });
   }
   async function enviar(final){
@@ -286,7 +326,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
       catch{aviso('A mensagem não foi enviada. Salve o rascunho antes de enviar.');return;}
       const r=await consultar({action:'enviar',...corpoPedido(final),...(id?{rascunhoId:id}:{})});
       if(!r.enviado)throw Error('Envio não confirmado. Confira a pasta Enviados.');
-      fecharRascunho();mudar('enviados');aviso(mensagemSalva(r));
+      fecharRascunho();mudar('enviados');refresh();aviso(mensagemSalva(r));
     }finally{trava.current=false;setEnviando(false);}
   }
   async function perguntar(tipo,txt){
@@ -307,11 +347,11 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
   const badges=Object.fromEntries((dados?.pastas||[]).map(p=>[p.id,p.id==='rascunhos'?p.total:p.naoLidas]));
   badges.aguardando=pendentes.length;
   const telaEditor=editor&&!!rascunho;
-  const mostrarMenu=!!dados&&!erro&&!config&&!telaEditor;
+  const mostrarMenu=pronto&&!!dados&&!erro&&!config&&!telaEditor;
   const totalIndicador=k=>k==='naolidos'?badges.entrada??base.filter(m=>!m.lida).length:k==='aguardando'?pendentes.length:metrics[k].length;
   return <section aria-label="E-mail individual" className={'em-mail'+(comercial?'':' em-individual')+(max?' em-max':'')+(compacto?' em-mini':'')+(menu?' em-mobile':'')}>
     {caixas.length>0&&<SeletorCaixa caixas={caixas} selecionada={caixa} escolher={escolher}
-      bloqueado={!!(telaEditor||config||enviando||ocupado)}/>}
+      bloqueado={!!(telaEditor||config||enviando||ocupado||movendo.length)}/>}
     <div className="em-cab">
       {mostrarMenu&&<button className="em-ico em-esconder" title="Mostrar ou recolher pastas" aria-label="Mostrar ou recolher pastas" onClick={()=>window.innerWidth<=900?setMenu(!menu):setCompacto(!compacto)}><PanelLeft size={18}/></button>}
       <div className="em-titulo" aria-live="polite"><h1 tabIndex={-1} ref={titulo}>{caixa?.nome||'Meu e-mail'}</h1><small>{email||'Locaweb'}</small></div>
@@ -322,8 +362,8 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
         <button type="submit" className="em-ico" title="Buscar" aria-label="Buscar"><ArrowRight size={16}/></button>
       </form>}
       <div className="em-acoes">
-        {mostrarMenu&&<button type="button" className="em-ico" disabled={carregando} onClick={refresh} aria-label="Atualizar caixa" title="Atualizar caixa"><RefreshCw size={17}/></button>}
-        {!somenteLeitura&&dados&&!erro&&!config&&<button type="button" className="em-ico" title="Configurações do e-mail" aria-label="Configurações do e-mail" onClick={()=>setConfig('assinatura')}><Settings size={18}/></button>}
+        {mostrarMenu&&<button type="button" className="em-ico" disabled={carregando||!!movendo.length} onClick={refresh} aria-label="Atualizar caixa" title="Atualizar caixa"><RefreshCw size={17}/></button>}
+        {!somenteLeitura&&pronto&&dados&&!erro&&!config&&<button type="button" className="em-ico" title="Configurações do e-mail" aria-label="Configurações do e-mail" onClick={()=>setConfig('assinatura')}><Settings size={18}/></button>}
         <button type="button" className="em-ico" title={max?'Sair da tela cheia':'Tela cheia'} aria-label={max?'Sair da tela cheia':'Tela cheia'} onClick={()=>setMax(!max)}>{max?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button>
         {!somenteLeitura&&mostrarMenu&&<button type="button" disabled={!email||enviando||ocupado} className="em-btn prim em-novo" onClick={()=>compor()}><PenLine size={16}/>Novo e-mail</button>}
       </div>
@@ -336,20 +376,21 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
       <button className="em-btn" onClick={()=>mudar('entrada')}>Limpar</button><button className="em-btn prim" onClick={()=>pesquisar()}>Aplicar</button>
     </div>}
     {avisoEmail&&<div className="em-alerta" role="status"><span>{avisoEmail}</span><button className="em-ico" onClick={()=>aviso('')} aria-label="Fechar aviso de e-mail"><X size={15}/></button></div>}
-    {erro?<div className="em-estado" role="alert"><p>{erro}</p><button className="em-btn" onClick={()=>pronto?refresh():location.reload()}>Tentar novamente</button></div>:
-    !dados?<div className="em-estado" role="status">{somenteLeitura?'Consultando a caixa…':'Consultando sua caixa…'}</div>:
+    {erroPref||erro?<div className="em-estado" role="alert"><p>{erroPref||erro}</p><button className="em-btn" onClick={()=>pronto?refresh():location.reload()}>Tentar novamente</button></div>:
+    !dados||!pronto?<div className="em-estado" role="status">{somenteLeitura?'Consultando a caixa…':'Consultando sua caixa…'}</div>:
     config?<PreferenciasEmail comercial={comercial} aba={config} logo={logo} valor={{...prefs,modelos}} padrao={padrao} pastas={pastas} voltar={()=>setConfig(null)}
-      salvar={async v=>{await mudanca(v);aviso('Preferências salvas.');refresh();}}/>:
-    telaEditor?<EditorEmail rascunho={rascunho} onChange={alterarRascunho} onEnviar={enviar} enviando={enviando} previa={previa}
+      salvar={async v=>{await mudanca(v);aviso('Preferências salvas.');if(rota==='entrada')setTriagemPendente(true);}}/>:
+    telaEditor?<EditorEmail preparandoMarca={prepararMarca} rascunho={rascunho} onChange={alterarRascunho} onEnviar={enviar} enviando={enviando} previa={previa}
       onMinimizar={()=>tarefa(async()=>{await salvarRascunho();setEditor(false);refresh();})}
       onDescartar={()=>{if(confirm('Descartar a mensagem e mover o rascunho salvo para a Lixeira?'))tarefa(async()=>{await descartar();setEditor(false);refresh();});}}
       contatos={contatos} modelos={completarModelos(modelos,contatos,rascunho.para,assinatura.nome)} assinatura={assinaturaPara(assinatura,logo,rascunho.tipo)}
       silkLocal={!pref.silk} onSilk={perguntar} onConfigurar={()=>setConfig('assinatura')} salvamento={salvamento}/>:
     <>
-      {ausencia&&<p className="em-alerta">Carteira indisponível. A classificação automática está pausada para proteger as mensagens de clientes.</p>}
-      {!somenteLeitura&&!selecionada&&<div className="em-metricas">{kpis.map(([k,I,t])=><button key={k} aria-pressed={rota===k} onClick={()=>mudar(k)}
+      {carteira?.erro&&<p className="em-alerta" role="status">Carteira indisponível. A classificação automática está pausada para proteger as mensagens de clientes.
+        <button className="em-link" onClick={()=>{setCarteira(null);setTentativa(n=>n+1);}}>Consultar carteira novamente</button></p>}
+      {!somenteLeitura&&!selecionada&&<div className="em-metricas">{kpis.map(([k,I,t])=><button key={k} aria-pressed={rota===k} disabled={k==='clientes'&&!carteira?.contatos} onClick={()=>mudar(k)}
         title={k==='orcamentos'?'Pedidos recentes sem resposta, identificados pelo assunto':k==='clientes'?'Contatos da carteira entre as 20 mensagens mais recentes da entrada':t}>
-        <i><I size={17}/></i><span>{t}</span><b>{totalIndicador(k)}</b>
+        <i><I size={17}/></i><span>{t}</span><b>{k==='clientes'&&!carteira?.contatos?carteira?.erro?'—':'…':totalIndicador(k)}</b>
       </button>)}</div>}
       <div className={'em-layout'+(selecionada?' em-lendo':'')} ref={refLista}>
         <nav className="em-nav" aria-label="Pastas do e-mail">
@@ -378,8 +419,8 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
           {rota==='anexos'&&<small className="em-nota">Mensagens com arquivos. Abra uma para visualizar e baixar.</small>}
           {grupos.map(m=><div className={'em-linha'+(!m.lida?' nova':'')+(selecionada&&chaveEmail(selecionada)===chaveEmail(m)?' selecionada':'')} key={chaveEmail(m)}>
             {somenteLeitura?<span className="em-estrela">{m.estrela&&<Star aria-label="Favorito" size={16} fill="currentColor"/>}</span>:
-            <button aria-label={m.estrela?'Remover dos favoritos':'Adicionar aos favoritos'} title={m.estrela?'Remover dos favoritos':'Adicionar aos favoritos'} className="em-estrela" aria-pressed={m.estrela} onClick={()=>marcar(m,{estrela:!m.estrela})}><Star size={16} fill={m.estrela?'currentColor':'none'}/></button>}
-            <button className="cx-item em-item" aria-label={(m.lida?'':'Não lida. ')+nomeDe(pessoa(m))+' · '+m.assunto} onClick={()=>selecionar(m)}>
+            <button aria-label={m.estrela?'Remover dos favoritos':'Adicionar aos favoritos'} title={m.estrela?'Remover dos favoritos':'Adicionar aos favoritos'} className="em-estrela" disabled={movendo.includes(chaveEmail(m))} aria-pressed={m.estrela} onClick={()=>marcar(m,{estrela:!m.estrela})}><Star size={16} fill={m.estrela?'currentColor':'none'}/></button>}
+            <button className="cx-item em-item" disabled={movendo.includes(chaveEmail(m))} aria-label={(m.lida?'':'Não lida. ')+nomeDe(pessoa(m))+' · '+m.assunto} onClick={()=>selecionar(m)}>
               <Avatar nome={pessoa(m)}/><span className="em-pessoa">{nomeDe(pessoa(m))}</span>
               <span className="em-assunto">{m.assunto||'(Sem assunto)'}{m.grupo?.length>1?' ('+m.grupo.length+')':''}</span>
               <span className="em-extra">{m.anexos&&<Paperclip size={14}/>}{pendentes.includes(chaveEmail(m))&&<Clock3 size={14}/>}<time>{horario(m.data)}</time></span>
@@ -391,7 +432,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
             <button className="em-ico" disabled={!mais||carregando} onClick={()=>mudar(rota,pagina+1)} aria-label="Próxima página"><ArrowRight size={15}/></button>
           </div>
         </div>
-        {selecionada&&<LeitorEmail somenteLeitura={somenteLeitura} comercial={comercial} key={chaveEmail(selecionada)} m={leitura} usuario={usuario} email={email} voltar={sairLeitura} compor={compor} marcar={marcar} mover={(m,d)=>tarefa(()=>transferir(m,d))}
+        {selecionada&&<LeitorEmail carteira={carteira} somenteLeitura={somenteLeitura} comercial={comercial} key={chaveEmail(selecionada)} m={leitura} usuario={usuario} email={email} voltar={sairLeitura} compor={compor} marcar={marcar} mover={(m,d)=>tarefa(()=>transferir(m,d))}
           erro={falha} pendencia={pendencia} pendente={pendentes.includes(chaveEmail(selecionada))} pastas={pastas} aplicarRegra={(m,d)=>tarefa(()=>transferir(m,d,true))} silkLocal={!pref?.silk} perguntar={perguntar} consultar={consultar} restaurar={restaurar} selecionar={selecionar}/>}
       </div>
     </>}

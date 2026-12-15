@@ -206,7 +206,9 @@ try{
   const bytes=await baixar(botao('Baixar arquivo'));
   assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
   assert.ok(bytes.includes('%%EOF'));
-  await p.waitForLoadState('networkidle');
+  // O leitor de PDF do Chrome abre frames internos que podem nunca sinalizar
+  // networkidle. Verificamos o documento PDF carregado, além dos bytes baixados.
+  await p.waitForFunction(()=>document.querySelector('iframe[title^="PDF "]')?.contentDocument?.contentType==='application/pdf');
   await revisar('pdf-390');
   await botao('Fechar prévia').click();
   assert.equal(ctx.pages().length,1);

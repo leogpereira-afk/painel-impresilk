@@ -7,16 +7,16 @@ const aguardar=()=>new Promise(resolve=>setImmediate(resolve));
 function montar(oculta=false) {
   const janela=new EventTarget(), pagina=new EventTarget();
   const pedidos=[],avisos=[];
-  let intervalo;
+  let intervalo, agora=1_000_000;
   pagina.hidden=oculta;
   janela.setInterval=(fn,ms)=>{assert.equal(ms,120000);intervalo=fn;return 7;};
   janela.clearInterval=id=>{assert.equal(id,7);intervalo=null;};
   const consultar=signal=>new Promise((resolve,reject)=>pedidos.push({signal,resolve,reject}));
-  const parar=acompanharAvisoEmail(consultar,v=>avisos.push(v),janela,pagina);
+  const parar=acompanharAvisoEmail(consultar,v=>avisos.push(v),janela,pagina,()=>agora);
   return {pedidos,avisos,parar,
-    foco:()=>janela.dispatchEvent(new Event('focus')),
-    visivel:valor=>{pagina.hidden=!valor;pagina.dispatchEvent(new Event('visibilitychange'));},
-    passar:()=>intervalo?.(),
+    foco:(ms=30000)=>{agora+=ms;janela.dispatchEvent(new Event('focus'));},
+    visivel:(valor,ms=30000)=>{agora+=ms;pagina.hidden=!valor;pagina.dispatchEvent(new Event('visibilitychange'));},
+    passar:()=>{agora+=120000;return intervalo?.();},
     resposta:async(naoLidas,ultimaNaoLida)=>{
       pedidos.at(-1).resolve({naoLidas,ultimaNaoLida,assunto:'ignorar',texto:'ignorar'});
       await aguardar();
@@ -72,4 +72,20 @@ test('sem acesso, erro de rede e total inválido retiram o aviso sem indicar lei
   a.foco();a.pedidos.at(-1).reject(Error('Sem rede'));
   await aguardar();assert.equal(a.avisos.at(-1),null);
   a.parar();
+});
+
+
+test('voltar à aba logo após sucesso não repete a consulta, mas falha permite nova tentativa',async()=>{
+  const a=montar();
+  try {
+    await a.resposta(3,'7:9');
+    a.visivel(false,400);a.visivel(true,400);a.foco(400);
+    assert.equal(a.pedidos.length,1);
+    a.foco(11000);
+    assert.equal(a.pedidos.length,2);
+    a.pedidos[1].reject(Error('rede'));
+    await aguardar();
+    a.foco(50);
+    assert.equal(a.pedidos.length,3);
+  } finally {a.parar();}
 });
