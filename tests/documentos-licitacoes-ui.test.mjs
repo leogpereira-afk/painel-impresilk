@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import vm from 'node:vm';
 import { transformSync } from 'esbuild';
+import { situacaoAcervo } from '../src/lib/painel-documentos-licitacoes.mjs';
 import * as calculos from '../src/lib/calc/documentos-licitacoes.js';
 import * as documentos from '../src/lib/calc/documentos.js';
 import { respostaDocumentos, bancoDocumentosDemo } from '../src/review/documentos.mjs';
@@ -31,13 +32,13 @@ function ambiente(nome = 'AcervoDocumentos', apiExtra = {}) {
   const component = n => Object.defineProperty(() => null, 'name', { value: n });
   const api = { listarDocumentos: opcoes => { const pedido = adiado(); pedidos.push({ ...pedido, opcoes }); return pedido.promise; }, ...apiExtra };
   const codigo = readFileSync(new URL('../src/components/DocumentosLicitacoes.jsx', import.meta.url), 'utf8').replace(/^import .*;\s*$/gm, '') + '\nexport { AcervoDocumentos, FormDocumento, FormVinculo };';
-  const contexto = { module: { exports: {} }, require: () => ({ jsx, jsxs: jsx }), useState, useRef, useMemo, useCallback, useEffect, api, ...calculos, ...documentos,
+  const contexto = { module: { exports: {} }, require: () => ({ jsx, jsxs: jsx }), useState, useRef, useMemo, useCallback, useEffect, api, ...calculos, ...documentos, situacaoAcervo,
     hojeBrasilia: () => data, dataLonga: v => v, AbortController, crypto: webcrypto,
     podeAbrir: (modulo, sessao) => !!sessao && (sessao.master || sessao.permissoes?.includes('*') || sessao.permissoes?.includes(modulo)),
     window: { setInterval: fn => { intervalos.push(fn); return 1; }, clearInterval() {}, addEventListener: (n, fn) => { eventos[n] = fn; }, removeEventListener: n => { delete eventos[n]; } },
     document: { visibilityState: 'visible', addEventListener: (n, fn) => { eventos[n] = fn; }, removeEventListener: n => { delete eventos[n]; } },
   };
-    for (const n of ['Download', 'Eye', 'Link', 'KitsEditalLicitacoes', 'OperacaoLicitacoes', 'FileText', 'FolderOpen', 'Link2', 'Plus', 'RefreshCw', 'Search', 'Users', 'JanelaFormulario', 'FormTitular', 'PessoaRH', 'PessoasRHProvider']) contexto[n] = component(n);
+    for (const n of ['Download', 'Eye', 'Link', 'KitsEditalLicitacoes', 'OperacaoLicitacoes', 'SugestaoDatasPdf', 'FileText', 'FolderOpen', 'Link2', 'Plus', 'RefreshCw', 'Search', 'Users', 'JanelaFormulario', 'FormTitular', 'PessoaRH', 'PessoasRHProvider']) contexto[n] = component(n);
   vm.runInNewContext(transformSync(codigo, { loader: 'jsx', format: 'cjs', jsx: 'automatic', target: 'es2022' }).code, contexto);
   return { pedidos, eventos, intervalos, setDia: valor => { data = valor; }, render(props = { sessaoVigente: () => true }, aplicarEfeitos = true) { cursor = 0; const arvore = contexto.module.exports[nome](props); if (aplicarEfeitos) for (const efeito of efeitos.splice(0)) efeito(); return arvore; }, desmontar() { hooks.forEach(h => h.limpar?.()); } };
 }

@@ -100,10 +100,10 @@ function pontuar(documento, item) {
   return melhor;
 }
 
-export function montarKitHabilitacao(documentos, hoje) {
+export function montarKitHabilitacao(documentos, hoje, catalogo = ITENS_KIT_HABILITACAO) {
   const elegiveis = (Array.isArray(documentos) ? documentos : []).filter(documentoDeKit);
   const pares = [];
-  for (const item of ITENS_KIT_HABILITACAO) {
+  for (const item of catalogo) {
     for (const documento of elegiveis) {
       const pontos = pontuar(documento, item);
       if (pontos) pares.push({ item, documento, pontos });
@@ -121,7 +121,7 @@ export function montarKitHabilitacao(documentos, hoje) {
     vinculo.set(par.item.id, par.documento);
   }
   return RESPONSAVEIS_KIT.map(responsavel => {
-    const itens = ITENS_KIT_HABILITACAO.filter(item => item.responsavel === responsavel.id).map(item => {
+    const itens = catalogo.filter(item => item.responsavel === responsavel.id).map(item => {
       if (item.fixo === 'conta') return { ...item, documento: null, situacao: SITUACAO_CONTA };
       const documento = vinculo.get(item.id) || null;
       const situacao = documento ? situacaoArquivoLicitacoes(documento, hoje) : SITUACAO_ACERVO;

@@ -5,6 +5,10 @@ import useInteressesLicitacoes from "../components/useInteressesLicitacoes.js";
 import DocumentosLicitacoes from "../components/DocumentosLicitacoes.jsx";
 import CadastrosLicitacoes from "../components/CadastrosLicitacoes.jsx";
 import RegioesLicitacoes from "../components/RegioesLicitacoes.jsx";
+import ProntidaoLicitacoes from "../components/ProntidaoLicitacoes.jsx";
+import useAcervoProntidao from "../components/useAcervoProntidao.js";
+import IndustriasLicitacoes from "../components/IndustriasLicitacoes.jsx";
+import AtasLicitacoes from "../components/AtasLicitacoes.jsx";
 import EmpresasLicitacoes from "../components/EmpresasLicitacoes.jsx";
 import '../components/licitacoes-acervo.css';
 import AgendarLicitacao from "../components/AgendarLicitacao.jsx";
@@ -54,8 +58,8 @@ import "../components/licitacoes-cadastros-compacto.css";
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const ABAS = [['acompanhamento','Acompanhamento'], ['pesquisa','Pesquisar oportunidades'],
-  ['interesses','Quero participar'], ['regioes','Regiões'], ['empresas','Empresas'],
-  ['resultados','Resultados'], ['documentos','Documentos'], ['cadastros','Cadastros']];
+  ['interesses','Quero participar'], ['regioes','Regiões'], ['empresas','Empresas'], ['industrias','Indústrias'],
+  ['resultados','Resultados'], ['atas','Atas'], ['documentos','Documentos'], ['cadastros','Cadastros']];
 const normalizarIdentidade=v=>String(v||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
 function mesmaOportunidade(origem,item,relatorio){
   if(!origem||!item)return false;
@@ -233,10 +237,19 @@ function EspacoLicitacoes() {
   const [busca,setBusca]=useState('');
   const [filtro,setFiltro]=useState('todos');
   const listaRef=useRef(null);
-  const mudarVisao=(valor)=>setParametros(atuais=>{const copia=new URLSearchParams(atuais);copia.set('visao',valor);copia.delete('aba');return copia;});
+  const mudarVisao=(valor)=>{definirFoco(null);setParametros(atuais=>{const copia=new URLSearchParams(atuais);copia.set('visao',valor);copia.delete('aba');if(valor!=='documentos')copia.delete('edital');return copia;});};
   const filtrarLista=valor=>{setBusca('');setFiltro(valor);mudarVisao('acompanhamento');requestAnimationFrame(()=>listaRef.current?.focus());};
   const relatorioSelecionado=parametros.get('relatorio')||'';
   const [sessao,setSessao]=useState(getSessao);
+  const acervo=useAcervoProntidao(sessao,visao==='documentos');
+  const [focoDocumento, definirFoco]=useState(null);
+  const verDocumentos=(editalId,documentoId,titularId,modelo)=>{
+    definirFoco((documentoId || modelo) && !editalId ? {documentoId,titularId,modelo} : null);
+    setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','documentos');
+      if(editalId)n.set('edital',editalId);else n.delete('edital');
+      return n;
+    });
+  };
   const interesses=useInteressesLicitacoes(sessao?.usuario);
   const painelAtivo=useRef(true);
   useEffect(()=>{
@@ -321,7 +334,7 @@ function EspacoLicitacoes() {
     const parar=aoMudarSessao(invalidar);
     return()=>{parar();invalidar();};
   },[]);
-  const abrirDocumentos=it=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','documentos');n.set('edital',it.id);return n;});
+  const abrirDocumentos=it=>verDocumentos(it.id);
   // O dia em ESTADO, nao no render: numa tela de prazo de edital, a aba
   // esquecida aberta de um dia para o outro continuava dizendo "amanha" para a
   // sessao que era HOJE. Refeito toda vez que a aba volta ao primeiro plano.
@@ -529,12 +542,15 @@ function EspacoLicitacoes() {
   return (
     <div className={`licitacoes-workspace${visao==='cadastros'?' lic-cadastros-view':''}`}>
       <header className="lw-header">
-        <div><span className="lw-eyebrow">IMPRESILK · GESTÃO COMERCIAL</span><h1>Licitações &amp; Indústrias</h1><p>Decida o próximo passo. Acompanhe prazos, documentos e participações.</p></div>
+        <div><span className="lw-eyebrow">IMPRESILK · GESTÃO COMERCIAL</span><h1>Licitações &amp; Indústrias</h1></div>
         <div className="lw-header-actions">
           {podeAbrir('calendario-empresa',sessao)&&<Link className="btn-outline" to="/calendario-empresa"><CalendarClock size={16}/>Calendário</Link>}
-          {!['documentos','cadastros','regioes','empresas','interesses'].includes(visao)&&<button className="btn-primary" disabled={itens===null||!!erro} onClick={()=>{fecharForm();setFormAberto(true);}}><Plus size={16}/>Nova licitação</button>}
+          {!['documentos','cadastros','regioes','empresas','industrias','atas','interesses'].includes(visao)&&<button className="btn-primary" disabled={itens===null||!!erro} onClick={()=>{fecharForm();setFormAberto(true);}}><Plus size={16}/>Nova licitação</button>}
         </div>
       </header>
+      <ProntidaoLicitacoes acervo={acervo} editais={itens} erroEditais={erro}
+        editalInicial={visao==='documentos'?parametros.get('edital'):null}
+        naAbaDocumentos={visao==='documentos'} aoDocumentos={verDocumentos}/>
       <label className="lw-tabs-mobile">Área de Licitações &amp; Indústrias<select value={visao} onChange={e=>mudarVisao(e.target.value)}>{ABAS.map(([valor,nome])=><option key={valor} value={valor}>{nome}</option>)}</select></label>
       <nav className="lw-tabs" aria-label="Áreas de licitações">
         {ABAS.map(([valor,nome])=><button key={valor} type="button" aria-current={visao===valor?'page':undefined} onClick={()=>mudarVisao(valor)}>{nome}</button>)}
@@ -552,7 +568,15 @@ function EspacoLicitacoes() {
         aoIncluirRequisitos={(grupoId,itemId,campos,processo)=>interesses.alterar(estado=>salvarRequisitos(estado,grupoId,itemId,campos,processo))}
         aoRemoverRequisito={id=>interesses.alterar(estado=>removerRequisito(estado,id))}
         acompanhamento={acaoAcompanhamento}/>}
-      {visao==='documentos'&&<DocumentosLicitacoes sessao={sessao} licitacoes={itens||[]} licitacaoSelecionada={(itens||[]).find(it=>it.id===parametros.get('edital'))||null} aoLimparSelecao={()=>setParametros(p=>{const n=new URLSearchParams(p);n.delete('edital');return n;})}/>}
+      {visao==='industrias'&&<IndustriasLicitacoes sessao={sessao} hoje={acervo.hoje}
+        documentos={acervo.base?.documentos||null} titulares={acervo.base?.titulares||null}
+        aoEmpresa={id=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','empresas');if(id)n.set('empresa',id);else n.delete('empresa');return n;})}/>}
+      {visao==='atas'&&<AtasLicitacoes sessao={sessao} hoje={acervo.hoje} licitacoes={itens||[]}
+        pesquisa={pesquisaAtual.dados} erroPesquisa={pesquisaAtual.erro} carregandoPesquisa={pesquisaAtual.carregando}
+        documentos={acervo.base?.documentos||null} titulares={acervo.base?.titulares||null}
+        aoDocumentos={acervo.permitido?verDocumentos:undefined}
+        aoPesquisar={id=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','pesquisa');if(id)n.set('item',id);else n.delete('item');return n;})}/>}
+      {visao==='documentos'&&<DocumentosLicitacoes sessao={sessao} aoAcervo={acervo.receber} foco={focoDocumento} gruposInteresse={gruposInteresse} licitacoesDisponiveis={itens !== null && !erro} licitacoes={itens||[]} licitacaoSelecionada={(itens||[]).find(it=>it.id===parametros.get('edital'))||null} aoLimparSelecao={()=>setParametros(p=>{const n=new URLSearchParams(p);n.delete('edital');return n;})}/>}
       {visao==='empresas'&&<EmpresasLicitacoes sessao={sessao} empresaSelecionada={parametros.get('empresa')||''}
         aoEmpresa={id=>setParametros(p=>{const n=new URLSearchParams(p);if(id)n.set('empresa',id);else n.delete('empresa');return n;})}
         aoCidade={cidade=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','regioes');n.set('municipio',cidade);return n;})}/>}

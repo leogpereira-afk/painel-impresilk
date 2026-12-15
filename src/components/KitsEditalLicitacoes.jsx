@@ -45,8 +45,9 @@ export function validarKit(item) {
   return '';
 }
 
-export default function KitsEditalLicitacoes({ documentos = [], titulares = [], licitacoes = [], licitacaoSelecionada, aoLimparSelecao, vigente = () => true }) {
+export default function KitsEditalLicitacoes({ documentos = [], titulares = [], licitacoes = [], licitacaoSelecionada, aoLimparSelecao, aoListarKits, vigente = () => true }) {
   const [itens, setItens] = useState(null), [erro, setErro] = useState(''), [mensagem, setMensagem] = useState('');
+  useEffect(() => { aoListarKits?.(erro ? null : itens); }, [itens, erro, aoListarKits]);
   const [vista, setVista] = useState('ativos'), [confirmando, setConfirmando] = useState(null);
   const [janela, setJanela] = useState(null), [ocupado, setOcupado] = useState(false), [carregando, setCarregando] = useState(false), [conflito, setConflito] = useState(false);
   const ciclo = useRef(0), ativo = useRef(false), abortador = useRef(null), operacao = useRef(false), instanteJanela = useRef(0);

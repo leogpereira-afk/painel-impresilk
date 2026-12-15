@@ -69,9 +69,9 @@ export function situacaoArquivoLicitacoes(item, hoje) {
   return { ...prazo, grupo: { ok: 'ok', urgente: 'urgente', vencido: 'vencido' }[prazo.nivel] || 'conferir' };
 }
 
-export function resumirDocumentosLicitacoes(itens, hoje) {
+export function resumirDocumentosLicitacoes(itens, hoje, avaliar = situacaoArquivoLicitacoes) {
   const ordem = { vencido: 0, urgente: 1, conferir: 2, ok: 3, encerrado: 4 };
-  const lista = (itens || []).filter(documentoLicitacoes).map(item => ({ ...item, sit: situacaoArquivoLicitacoes(item, hoje) }));
+  const lista = (itens || []).filter(documentoLicitacoes).map(item => ({ ...item, sit: avaliar(item, hoje) }));
   lista.sort((a, b) => ordem[a.sit.grupo] - ordem[b.sit.grupo] || (a.sit.dias ?? Infinity) - (b.sit.dias ?? Infinity) || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
   return { lista, contagens: Object.fromEntries(Object.keys(ordem).map(grupo => [grupo, lista.filter(i => i.sit.grupo === grupo).length])) };
 }
