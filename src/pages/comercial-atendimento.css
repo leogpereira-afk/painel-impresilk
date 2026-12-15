@@ -130,3 +130,18 @@
  .central-comercial .central-comercial__nav,.central-comercial .atend,.com-rotina-topo,.com-rotina-barra,.com-fila-barra,.com-queue-actions .com-fila-contato{display:none!important}
  .com-titulo-pagina{margin-bottom:8px}
 }
+
+.atend-canais .atend-mapas{background:#cef3ff;color:#074565;cursor:pointer;border:0}
+.atend-canais .atend-mapas:hover{background:white}
+.atend-mapas:focus-visible{outline:3px solid #ffda79;outline-offset:3px}
+.atend-marca{min-width:max-content}
+.atend-barra{container-type:inline-size}
+@container (max-width:705px){
+ .atend-marca,.atend-canais{grid-column:1/-1}
+ .atend-canais{width:100%;gap:6px}
+ .atend-canal{min-width:0;flex:1;padding-inline:5px}
+}
+@container (max-width:390px){
+ .atend-canais .atend-canal{flex-direction:column;gap:4px;font-size:clamp(10px,3cqw,11.5px);padding:7px 2px}
+ .atend-canais .atend-canal svg:first-child{display:block}
+}

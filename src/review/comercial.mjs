@@ -1,3 +1,4 @@
+import {mapasDemo} from "./mapas-comerciais.mjs";
 import {contatosCarteira} from '../../supabase/functions/_shared/comercial-contatos-email.mjs';
 import {pedidosPosVendaPendentes} from '../../supabase/functions/_shared/pos-venda-comercial.mjs';
 import {projetarAcoesComerciais} from '../../supabase/functions/_shared/comercial-agenda.mjs';
@@ -38,6 +39,7 @@ const contatoConcluido={em:hoje+'T10:00:00Z',autor:'Ana Exemplo',resultadoContat
 acoes.push(posDemo(3,{status:'concluida',resultado:contatoConcluido.resultado,relatoAtendimento:contatoConcluido.relatoAtendimento,contatoEm:contatoConcluido.em,contatos:[contatoConcluido]}));
 const metas=baseDashboardDemo(hoje).metas;
 export function respostaComercial(b,sessao={sub:'demo',master:true}){try{
+ if(b.action==='mapasMentais')return Response.json(mapasDemo());
  if(b.action==='atalhosNf')return Response.json({planilha:'https://docs.google.com/spreadsheets/d/planilha-exemplo/edit#gid=0',pagamento:'https://docs.google.com/spreadsheets/d/pagamento-exemplo/edit?gid=0#gid=0',pasta:'https://drive.google.com/drive/folders/pasta-exemplo'});
  if(b.action==='consultarOrdensInstalacao'){const base=baseDashboardDemo(hoje),scope=resolverEscopo(sessao,base.catalogo,base.config,b.filtro);return Response.json(installationOrdersPage(base.ordens,scope,b));}
  if(['dashboard','dashboardDetalhe'].includes(b.action))return respostaDashboardDemo(b,sessao,hoje,{config,metas});

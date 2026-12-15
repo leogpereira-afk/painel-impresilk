@@ -86,7 +86,7 @@ function CentralComercialTela({sessao}) {
   // Uma pessoa só com Bancos entra diretamente em Bancos; não ganha Orçamentos.
   if(secao?.id==='visao-geral'&&!permitida)return <Navigate to={secoes[0]?.caminho||'/'} replace/>;
   return <div className="central-comercial">
-    {permitida&&podeEmail&&<CanaisComerciais emailAtivo={secao.id==='email'} rascunho={!!rascunho}/>}
+    {permitida&&podeEmail&&<CanaisComerciais usuario={sessao.usuario} emailAtivo={secao.id==='email'} rascunho={!!rascunho}/>}
     <nav className="central-comercial__nav sem-impressao" aria-label="Central Comercial">
       {secoes.map(s=>{const Icone=ICONES[s.icone];return <Link key={s.id} to={s.id===secao?.id?`${s.caminho}${location.search}${location.hash}`:destinoSecaoComercial(s,memoria.current)}
         className={`central-comercial__link central-comercial__link--${s.id}`}
