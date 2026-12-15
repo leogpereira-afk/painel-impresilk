@@ -27,9 +27,8 @@ function useTema() {
 export default function Layout({ children, sessao }) {
   const location = useLocation();
   const [escuro, alternarTema] = useTema();
-  const { modoDemo, atualizadoEm, recarregar, carregando, falhaSync, limparFalhaSync,
+  const { modoDemo, mostraErp, atualizadoEm, recarregar, carregando, falhaSync, limparFalhaSync,
           fontesQueFalharam = [] } = useApp();
-  const mostraErp = ["/contas-atrasadas", "/comercial/contas-atrasadas", "/orcamentos", "/marketing"].includes(location.pathname);
   const f = modoDemo ? null : frescor(atualizadoEm);
 
   // Relogio: sem isto a idade do cache so era recalculada quando os dados
@@ -37,9 +36,10 @@ export default function Layout({ children, sessao }) {
   // escondendo o problema.
   const [, forcarRelogio] = useState(0);
   useEffect(() => {
+    if (!mostraErp) return;
     const t = setInterval(() => forcarRelogio((n) => n + 1), 60000);
     return () => clearInterval(t);
-  }, []);
+  }, [mostraErp]);
 
   // Troca de rota fecha a gaveta (senao ela fica por cima do conteudo novo).
   useEffect(() => {

@@ -164,8 +164,9 @@ export default function Agenda() {
   }, [mes]);
 
   useEffect(() => {
+    const controle = pedido;
     void recarregar();
-    return () => { pedido.current++; };
+    return () => { controle.current++; };
   }, [recarregar]);
 
   const hoje = dados?.hoje || "";

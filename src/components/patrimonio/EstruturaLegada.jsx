@@ -31,7 +31,7 @@ const aceitaBem = form => fichaAceitaBem({ tipo: 'predial', categoria: form.cate
 const ehEletrico = item => filtrarGrupoEstrutura([item], 'eletrica').length > 0;
 const ehHidraulico = item => filtrarGrupoEstrutura([item], 'hidraulica').length > 0;
 const pertenceSecao = (item, modo) => modo === 'eletrica' ? ehEletrico(item) : modo === 'hidraulica' ? ehHidraulico(item) : !ehEletrico(item) && !ehHidraulico(item);
-export default function EstruturaLegada({ bens = [], setores = [], aoVerBem, aoMudarVinculo, modo = 'outros' }) {
+export default function EstruturaLegada({ fichasIniciais, bens = [], setores = [], aoVerBem, aoMudarVinculo, modo = 'outros' }) {
   const {pessoas}=usePessoasRH();
   const grupo = modo === 'hidraulica' ? 'hidraulica' : modo === 'eletrica' ? 'eletrica' : 'todos';
   const [ledger, setLedger] = useState(null), [erroLedger, setErroLedger] = useState('');
@@ -46,10 +46,13 @@ export default function EstruturaLegada({ bens = [], setores = [], aoVerBem, aoM
   const [bemEscolhido, setBemEscolhido] = useState(''), [erroVinculo, setErroVinculo] = useState('');
   const podeInventario = podeAbrir('inventario-valores');
   const pedido = useRef(0), formulario = useRef(0), podeManutencao = podeAbrir('manutencoes');
+  const abertura = useRef(fichasIniciais);
   const carregar = useCallback(async () => {
     const numero = ++pedido.current;
     setCarregando(true);setErro('');
-    try { const dados = await listarEquipamentosPatrimonio();if (numero !== pedido.current) return null;setAtivos(dados);return dados; }
+    const primeira = abertura.current;
+    abertura.current = null;
+    try { const dados = primeira ? (await primeira).itens : await listarEquipamentosPatrimonio();if (numero !== pedido.current) return null;setAtivos(dados);return dados; }
     catch (e) { if (numero === pedido.current) setErro(e.message);return null; }
     finally { if (numero === pedido.current) setCarregando(false); }
   }, []);

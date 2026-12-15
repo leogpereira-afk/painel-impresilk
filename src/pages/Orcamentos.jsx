@@ -1,3 +1,4 @@
+import EstadoMarcacoes from '../components/EstadoMarcacoes.jsx';
 import { useAbaNavegavel } from "../hooks/useAbaNavegavel.js";
 // Orçamentos — a mesa.
 //
@@ -627,6 +628,7 @@ export default function Orcamentos() {
   const {
     config, dados, overridesOrcamentos, setOverridesOrcamento,
     pronto, erro, recarregar, frescorDe, fontesNegadas, fontesQueFalharam,
+    aguardandoMarcacoes,
   } = useApp();
 
   const meuVendedor = useMemo(() => canonVend(vendedorDaSessao()), []);
@@ -811,6 +813,7 @@ export default function Orcamentos() {
       .sort((a, b) => String(b.fechadoEm).localeCompare(String(a.fechadoEm)) || b.valor - a.valor);
   }, [vm, situacaoHist, motivoHist, busca]);
 
+  if (aguardandoMarcacoes) return <EstadoMarcacoes />;
   if (erro) return <ErroModulo mensagem={erro} aoTentar={recarregar} />;
   if (!pronto || !vm || !vmPeriodo) return <CarregandoModulo />;
 

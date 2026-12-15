@@ -19,19 +19,18 @@ async function chamar(action, corpo) {
   return body;
 }
 
-// Lê regras e marcações permitidas para a sessão. Falha mantém a edição
-// bloqueada até confirmar as regras atuais no servidor.
-export async function carregarMarcacoes() {
-  const [config, ovRec, ovOrc] = await Promise.all([
-    chamar("get", { chave: "config" }),
-    podeAbrir("contas-atrasadas") ? chamar("get", { chave: "ov_rec" }) : Promise.resolve({valor:{}}),
-    podeAbrir("orcamentos") ? chamar("get", { chave: "ov_orc" }) : Promise.resolve({valor:{}}),
-  ]);
-  return {
-    config: config?.valor ?? null,
-    overridesRecebiveis: ovRec?.valor ?? null,
-    overridesOrcamentos: ovOrc?.valor ?? null,
-  };
+// A configuração é compartilhada. As marcações só acompanham quem precisa delas.
+async function ler(chave) {
+  const resposta = await chamar('get', {chave});
+  if (!resposta || !Object.hasOwn(resposta, 'valor')) throw new Error('Resposta de configuração incompleta.');
+  return resposta.valor;
+}
+export const carregarConfig = () => ler('config');
+
+export async function carregarMarcacao(fonte) {
+  if (fonte === 'recebiveis' && podeAbrir('contas-atrasadas')) return ler('ov_rec');
+  if (fonte === 'orcamentos' && podeAbrir('orcamentos')) return ler('ov_orc');
+  return {};
 }
 
 export function salvarConfig(patch, antes) {

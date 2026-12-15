@@ -1,3 +1,7 @@
+## Desempenho por módulo · codex · 15/12/2026
+
+Separar as marcações por tela e sessão, reunir leituras simultâneas de Patrimônio e reduzir solicitações na troca de rota e na volta à aba. Sem mudanças de permissão. Revisões paralelas preservadas.
+
 ## Central Comercial · desempenho e continuidade · 15/12/2026
 
 Cópia do Painel em lotes com conferência dos arquivos e retomada. Monitor de atualização por fonte e carga regular das seis fontes. Consulta de contatos autorizados separada do relatório de vendas, visão geral em paralelo, entrada independente da carteira e redução dos arquivos iniciais. Publicar o servidor antes da interface. Sem restauro ou alterações de permissões.

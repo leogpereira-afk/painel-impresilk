@@ -12,7 +12,7 @@ const SECOES = [
   ['computadores','Computadores e servidores'],
   ['eletrica','Parte elétrica'],
 ];
-export default function EstruturaPatrimonio({bens=[],setores=[],aoVerBem,aoMudarVinculo,secaoInicial='outros'}) {
+export default function EstruturaPatrimonio({fichasIniciais,bens=[],setores=[],aoVerBem,aoMudarVinculo,secaoInicial='outros'}) {
   const local=useLocation();
   const query=new URLSearchParams(local.search);
   const secao=SECOES.some(([id])=>id===query.get('estrutura'))?query.get('estrutura'):secaoInicial;
@@ -22,6 +22,6 @@ export default function EstruturaPatrimonio({bens=[],setores=[],aoVerBem,aoMudar
     {secao==='internet'&&<InternetInfra/>}
     {secao==='computadores'&&<Computadores bens={bens} setores={setores} aoVerBem={aoVerBem} aoMudarVinculo={aoMudarVinculo}/>}
     {secao==='eletrica'&&<EletricaInfra bens={bens} setores={setores} aoVerBem={aoVerBem} aoMudarVinculo={aoMudarVinculo}/>}
-    {['outros','hidraulica'].includes(secao)&&<EstruturaLegada key={secao} modo={secao} bens={bens} setores={setores} aoVerBem={aoVerBem} aoMudarVinculo={aoMudarVinculo}/>}
+    {['outros','hidraulica'].includes(secao)&&<EstruturaLegada fichasIniciais={fichasIniciais} key={secao} modo={secao} bens={bens} setores={setores} aoVerBem={aoVerBem} aoMudarVinculo={aoMudarVinculo}/>}
   </section>;
 }

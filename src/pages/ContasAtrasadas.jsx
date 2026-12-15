@@ -1,3 +1,4 @@
+import EstadoMarcacoes from '../components/EstadoMarcacoes.jsx';
 import {useFiltroCentral} from '../hooks/useFiltroCentral.js';
 import { useAbaNavegavel } from "../hooks/useAbaNavegavel.js";
 // Contas Atrasadas: quem esta devendo, por que, e o que fazer agora.
@@ -280,6 +281,7 @@ export default function ContasAtrasadas() {
     recarregar,
     frescorDe,
     fontesNegadas = [],
+    aguardandoMarcacoes,
   } = useApp();
 
   // A fonte DESTA tela. Perguntar pelo minimo global carimbaria "de ontem" por
@@ -604,6 +606,7 @@ export default function ContasAtrasadas() {
     [vm]
   );
 
+  if (aguardandoMarcacoes) return <EstadoMarcacoes />;
   if (erro) return <ErroModulo mensagem={erro} aoTentar={recarregar} />;
   if (!pronto || !vm) return <CarregandoModulo />;
 

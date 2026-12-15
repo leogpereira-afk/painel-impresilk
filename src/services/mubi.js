@@ -27,14 +27,15 @@ const BASE = `${API}/painel-dados`;
    respostas) o minimo da exatamente esse carimbo -- entao isto funciona antes e
    depois de a Edge Function ser publicada.
 
-   `zerarFrescor()` e chamado no comeco de cada recarga: sem isso o minimo
-   guardaria para sempre o carimbo mais velho ja visto, e o painel ficaria
-   vermelho eternamente depois de um unico soluco. */
+   Ao trocar de sessão, as leituras em voo também perdem a validade. */
 let _atualizadoEm = null;
 let _porFonte = {};
 let _dsoHist = [];
+let geracao = 0;
 
 export function zerarFrescor() {
+  geracao++;
+  _dsoHist = [];
   _atualizadoEm = null;
   _porFonte = {};
 }
@@ -56,11 +57,13 @@ function registrarFrescor(fonte, iso) {
 }
 
 async function chamarFunction(nome, params = {}, tentativa = 1) {
+  const inicio = geracao;
   const url = new URL(BASE);
   url.searchParams.set("modulo", nome);
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
   const resp = await comCracha(url.toString());
   const body = await resp.json().catch(() => null);
+  if (inicio !== geracao) throw new Error("A sessão mudou durante a consulta.");
   if (!resp.ok) {
     if (body?.preparando) {
       throw new Error(

@@ -1,3 +1,4 @@
+import EstadoMarcacoes from '../EstadoMarcacoes.jsx';
 /* A VISÃO GERAL DO MARKETING (o chip "Visão geral", ?v=geral).
  *
  * De cima para baixo, na ordem do contrato da a2:
@@ -153,7 +154,7 @@ export default function VisaoGeral() {
         />
       </div>
 
-      <PlanejamentoMarketing />
+      <EstadoMarcacoes><PlanejamentoMarketing /></EstadoMarcacoes>
     </div>
   );
 }

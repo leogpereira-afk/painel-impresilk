@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {useLocation} from "react-router-dom";
 import {fontesDaRota} from "../lib/fontes-por-rota.js";
+import {useMarcacoesPorRota} from './useMarcacoesPorRota.js';
 import { CONFIG_PADRAO } from "./defaults.js";
 import * as mubi from "../services/mubi.js";
 import * as marcacoes from "../services/marcacoes.js";
@@ -24,14 +25,15 @@ function mesclarConfig(salvo) {
 }
 
 export function AppProvider({ children }) {
-  const {pathname} = useLocation();
-  const fontes = fontesDaRota(pathname);
+  const {pathname, search} = useLocation();
+  const fontes = fontesDaRota(pathname, search);
   const cacheFontes = useRef(new Map());
   const [config, setConfig] = useState(() => mesclarConfig(null));
-  const [overridesRecebiveis, setOvRec] = useState(null);
-  const [overridesOrcamentos, setOvOrc] = useState(null);
+  const {rec: overridesRecebiveis, orc: overridesOrcamentos, setOvRec, setOvOrc,
+    falta, erro: erroDaFonte, tentar, geracao} = useMarcacoesPorRota(fontes[0]);
 
   const [dados, setDados] = useState(null);
+  const [fontesLidas, setFontesLidas] = useState(null);
   const [atualizadoEm, setAtualizadoEm] = useState(null);
   // Funcao, nao objeto: guardada em estado para a troca de carga disparar novo
   // render. `() => fn` porque useState trata funcao como inicializador.
@@ -119,15 +121,13 @@ export function AppProvider({ children }) {
 
       const valores = {recebiveis:[],pagar:[],bancos:[],orcamentos:[],ordens:[]};
       todas.forEach((r,i)=>{valores[fontes[i]]=r.valor || [];});
+      setFontesLidas(fontes);
       setDados({...valores,catalogo:mubi.getProdutosCatalogo(valores.ordens),dsoHist:mubi.getDsoHistorico()});
       const carimbos = todas.map(r=>r.atualizadoEm).filter(Boolean).sort();
       const minimo = carimbos[0] || null;
       setAtualizadoEm(minimo);
       const porFonte = Object.fromEntries(todas.map((r,i)=>[nomesMubi[fontes[i]],r.atualizadoEm]));
       setFrescorDe(()=>nome=>porFonte[nome] || minimo);
-      // Semeia overrides na primeira carga (para o app ja nascer classificado).
-      setOvRec((prev) => prev ?? mubi.getSeedOverridesRecebiveis());
-      setOvOrc((prev) => prev ?? mubi.getSeedOverridesOrcamentos());
     } catch (e) {
       if (atual()) setErro(e.message || "Falha ao carregar dados");
     } finally {
@@ -149,6 +149,9 @@ export function AppProvider({ children }) {
       geracaoRef.current += 1;
       cacheFontes.current.clear();
       mubi.zerarFrescor();
+      setAtualizadoEm(null);
+      setFrescorDe(() => () => null);
+      setFontesLidas(null);
       setDados(null);   // volta ao estado de "ainda não carregou"
       setFontesNegadas([]);
       setFontesQueFalharam([]);
@@ -173,13 +176,12 @@ export function AppProvider({ children }) {
       const atual = ++geracao;
       sincronizador.current.limpar();
       setMarcacoesProntas(false); setErroMarcacoes(''); setFalhaSync(null);
-      setConfig(mesclarConfig(null)); setOvRec(null); setOvOrc(null);
+      setConfig(mesclarConfig(null));
       try { for (const chave of [K_CONFIG, K_OV_REC, K_OV_ORC]) localStorage.removeItem(chave); } catch { /* Cache antigo indisponível neste navegador. */ }
       if (!getSessao()) return;
-      marcacoes.carregarMarcacoes().then(remoto => {
+      marcacoes.carregarConfig().then(remoto => {
         if (atual !== geracao || !getSessao()) return;
-        sincronizador.current.carregar(mesclarConfig(remoto.config), remoto.config || {});
-        setOvRec(remoto.overridesRecebiveis || {}); setOvOrc(remoto.overridesOrcamentos || {});
+        sincronizador.current.carregar(mesclarConfig(remoto), remoto || {});
         setMarcacoesProntas(true);
       }).catch(e => { if (atual === geracao) setErroMarcacoes(e.message || 'Não foi possível carregar as configurações.'); });
     };
@@ -209,7 +211,8 @@ export function AppProvider({ children }) {
   // sem a alteracao. Agora a falha vira um aviso na tela (ver Layout).
   const [falhaSync, setFalhaSync] = useState(null);
   const aoFalhar = useCallback(
-    (oque) => (e) => {
+    (oque, inicio) => (e) => {
+      if (inicio !== geracao.current) return;
       console.warn(`${oque}: sync falhou:`, e?.message || e);
       setFalhaSync({
         oque,
@@ -218,7 +221,7 @@ export function AppProvider({ children }) {
           "Confira a internet e refaca; em outro computador ela ainda nao existe.",
       });
     },
-    []
+    [geracao]
   );
   const updateConfig = useCallback(fn => {
     try { sincronizador.current.alterar(fn); }
@@ -230,19 +233,21 @@ export function AppProvider({ children }) {
     setOvRec((prev) => ({ ...(prev || {}), [id]: { ...(prev?.[id] || {}), ...patch } }));
     marcacoes
       .mesclarOverrideRecebivel(id, patch)
-      .catch(aoFalhar("ov_rec"));
-  }, [aoFalhar]);
+      .catch(aoFalhar("ov_rec", geracao.current));
+  }, [aoFalhar, geracao, setOvRec]);
   const setOverrideOrcamento = useCallback((id, patch) => {
     setOvOrc((prev) => ({ ...(prev || {}), [id]: { ...(prev?.[id] || {}), ...patch } }));
     marcacoes
       .mesclarOverrideOrcamento(id, patch)
-      .catch(aoFalhar("ov_orc"));
-  }, [aoFalhar]);
+      .catch(aoFalhar("ov_orc", geracao.current));
+  }, [aoFalhar, geracao, setOvOrc]);
   // Varios orcamentos numa tacada (ex: agendar o retorno de um cliente que tem
   // quatro orcamentos abertos). Um pedido so -- ver marcacoes.js para o porque.
   const setOverridesOrcamento = useCallback(async (patch) => {
     // Só exibe o novo estado depois da confirmação; a página trata o erro.
+    const inicio = geracao.current;
     await marcacoes.mesclarOverridesOrcamento(patch);
+    if (inicio !== geracao.current) return;
     setOvOrc((prev) => {
       const novo = { ...(prev || {}) };
       for (const [id, campos] of Object.entries(patch)) {
@@ -250,11 +255,20 @@ export function AppProvider({ children }) {
       }
       return novo;
     });
-  }, []);
+  }, [geracao, setOvOrc]);
 
+  // O formulário de Marketing converte IDs em números ao abrir. Aguardar a
+  // primeira base da rota evita iniciar o formulário com a lista anterior.
+  // Atualizar essa mesma base não desmonta o formulário durante uma edição.
+  const aguardandoMarcacoes = fontes.length > 0 &&
+    (falta || !marcacoesProntas || (fontesLidas !== fontes && !erro));
+  const problemaDaRota = !marcacoesProntas ? erroMarcacoes : erroDaFonte;
+  const tentarNovamente = !marcacoesProntas ? recarregarMarcacoes : tentar;
+  const mostraErp = fontes.length > 0;
   const valor = useMemo(
     () => ({
       config,
+      mostraErp, aguardandoMarcacoes, problemaDaRota, tentarNovamente,
       marcacoesProntas, erroMarcacoes, recarregarMarcacoes, syncConfig, tentarSalvarConfig,
       updateConfig,
       resetarConfig,
@@ -278,6 +292,7 @@ export function AppProvider({ children }) {
     }),
     [
       config,
+      mostraErp, aguardandoMarcacoes, problemaDaRota, tentarNovamente,
       marcacoesProntas, erroMarcacoes, recarregarMarcacoes, syncConfig, tentarSalvarConfig,
       fontesNegadas,
       fontesQueFalharam,

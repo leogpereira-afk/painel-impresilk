@@ -1,3 +1,4 @@
+import EstadoMarcacoes from '../EstadoMarcacoes.jsx';
 /* QUAL GAVETA ABRE. A página guarda só o pedido ({tipo, id, canalId,
  * semana}); aqui ele vira o formulário certo, achando o registro pelo id na
  * lista que está na tela.
@@ -36,10 +37,10 @@ export default function GavetaDoMarketing({ gaveta, onFechar }) {
   const { tipo, id, canalId = '', semana } = gaveta;
 
   if (tipo === 'acao') {
-    if (!id) return <FormAcao canalId={canalId} onFechar={onFechar} />;
+    if (!id) return <EstadoMarcacoes><FormAcao canalId={canalId} onFechar={onFechar} /></EstadoMarcacoes>;
     const acao = painel.acoes.find((a) => a.id === id);
     if (!acao) return <Sumiu titulo="Ação" texto="Esta ação não existe mais. Ela pode ter sido retirada em outro aparelho." onFechar={onFechar} />;
-    return <FormAcao acao={acao} onFechar={onFechar} />;
+    return <EstadoMarcacoes><FormAcao acao={acao} onFechar={onFechar} /></EstadoMarcacoes>;
   }
   if (tipo === 'publicacao') {
     if (!id) return <FormPublicacao canalId={canalId} onFechar={onFechar} />;

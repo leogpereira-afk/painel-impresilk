@@ -10,7 +10,7 @@ export default function AvisoReunioes(){
   let ativo=true,controller,ultimo=0;
   async function atualizar(evento){
    if(document.hidden)return;
-   if(evento?.type==='focus'&&Date.now()-ultimo<10000)return;
+   if(evento?.type!=='reunioes-atualizadas' && ultimo && Date.now()-ultimo<10000)return;
    ultimo=Date.now();controller?.abort();const pedido=new AbortController();controller=pedido;
    try{const resposta=await listarAvisosReunioes(pedido.signal);if(ativo&&!pedido.signal.aborted){setAvisos(resposta.avisos);setErro(resposta.aviso||'');}}
    catch{if(ativo&&!pedido.signal.aborted){setAvisos([]);setErro('Não foi possível conferir seus avisos de reunião.');}}

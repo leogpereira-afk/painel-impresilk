@@ -111,10 +111,19 @@ function PatrimonioConteudo() {
     try {const resultado=await resumoFotos();setFotos(resultado);setErroFotos('');setRevisaoFotos(n=>n+1);}
     catch(e){setFotos(null);setErroFotos(e.message);}
   },[veInventario]);
-  const carregarFichas=useCallback(async()=>{
+  // A aba Estrutura só monta quando chegam bens e setores. A primeira
+  // consulta das fichas continua em paralelo, mesmo se terminar antes.
+  const [fichasIniciais,setFichasIniciais]=useState(null);
+  const basePronta=bens!==null && setoresMapa!==null;
+  useEffect(()=>{if(basePronta)setFichasIniciais(null);},[basePronta]);
+  const carregarFichas=useCallback(async(inicial=false)=>{
     if(!veInventario)return;
     const n=++pedidoFichas.current;
-    try {const r=await lerFichasDoPatrimonio();if(n===pedidoFichas.current){setFichas(r);setErroFichas('');}}
+    try {
+      const consulta=lerFichasDoPatrimonio();
+      if(inicial===true)setFichasIniciais(consulta);
+      const r=await consulta;
+      if(n===pedidoFichas.current){setFichas(r);setErroFichas('');}}
     catch(e){if(n===pedidoFichas.current){setFichas(null);setErroFichas(e.message);}}
   },[veInventario]);
   const carregar=useCallback(async()=>{
@@ -123,7 +132,7 @@ function PatrimonioConteudo() {
     catch(e){if(atual===pedido.current)setErro(e.message);}
     finally{if(atual===pedido.current)setAtualizando(false);}
   },[]);
-  useEffect(()=>{carregar();carregarFotos();carregarFichas();const controle=pedido,controleFichas=pedidoFichas;return()=>{controle.current++;controleFichas.current++;};},[carregar,carregarFotos,carregarFichas]);
+  useEffect(()=>{carregar();carregarFotos();carregarFichas(true);const controle=pedido,controleFichas=pedidoFichas;return()=>{controle.current++;controleFichas.current++;};},[carregar,carregarFotos,carregarFichas]);
   const vm=useMemo(()=>calcPatrimonio(Object.fromEntries(Object.entries(bens||{}).map(([id,b])=>[id,comNomeRH(b,pessoas)])),setoresMapa||{},hoje),[bens,setoresMapa,hoje,pessoas]);
   const vinculos=useMemo(()=>fichas?vinculosDosBens(vm.bens,fichas.itens,fichas.vinculosOcultos):null,[vm,fichas]);
   const pendentes=useMemo(()=>vm.ativos.filter(b=>pendenciasBem(b,vm.setores,fotos,vinculos).length),[vm,fotos,vinculos]);
@@ -250,7 +259,7 @@ function PatrimonioConteudo() {
     {aba==='seguranca'&&<SegurancaPatrimonio key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos}/>}
     {aba==='incendio'&&<Incendio key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos}/>}
     {CONTROLES[aba]&&<ControlesPatrimonio key={aba} tipo={aba}/>}
-    {aba==='estrutura'&&<EstruturaPatrimonio key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos} secaoInicial={secaoEstruturaInicial(abaEscolhida)}/>}
+    {aba==='estrutura'&&<EstruturaPatrimonio fichasIniciais={veInventario?fichasIniciais:null} key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos} secaoInicial={secaoEstruturaInicial(abaEscolhida)}/>}
     {['carros','maquinas'].includes(aba)&&<EquipamentosPatrimonio key={`${aba}-${revisaoAbas}`} tipo={aba==='carros'?'veiculo':'maquina'} vinculos={veInventario?vinculos:null} erroVinculos={erroFichas} aoTentarVinculos={carregarFichas} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos}/>}
     {aba==='inventario'&&<>
       <div className="pat-toolbar">
