@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   UsersRound,
   ShieldAlert,
+  UserRoundPlus,
+  UserRoundMinus,
   BriefcaseBusiness,
   Activity,
   Sparkles,
@@ -36,7 +38,7 @@ import {
   Estrutura,
 } from '../components/organograma/Visoes.jsx';
 import Editores, { tituloEditor } from '../components/organograma/Editores.jsx';
-import { Detalhe, quando } from '../components/organograma/Detalhe.jsx';
+import { Detalhe, Iniciais, quando } from '../components/organograma/Detalhe.jsx';
 import '../components/organograma/organograma.css';
 import Reuniao from '../components/organograma/Reuniao.jsx';
 import { Organizar, Mapa } from '../components/organograma/Organizar.jsx';
@@ -97,7 +99,8 @@ function baixar(estado, prefixo = 'estrutura-organograma') {
 }
 export default function OrganogramaVivo({ adaptador, usuario }) {
   const [servico] = useState(
-    () => adaptador || ambiente() || diretoRH((opcoes) => comCracha(API + '/painel-organograma', opcoes))
+    () =>
+      adaptador || ambiente() || diretoRH((opcoes) => comCracha(API + '/painel-organograma', opcoes), usuario)
   );
   return <Quadro servico={servico} usuario={usuario} />;
 }
@@ -274,10 +277,10 @@ function Quadro({ servico, usuario }) {
       exibir(null);
     }
   }
-  async function salvar(novo) {
+  async function salvar(novo, edicaoEquipes) {
     gravar(true);
     try {
-      const r = await servico.salvar(novo, base.versao);
+      const r = await servico.salvar(novo, base.versao, edicaoEquipes);
       if (servico.somenteRH) alterou(true);
       const dados = revalidarAtribuicoes(base.dados, base.estado, r.estado);
       carregar({
@@ -307,6 +310,39 @@ function Quadro({ servico, usuario }) {
         form({ tipo, obj: raw || obj });
       }
     : null;
+  const fora = base?.fora || [];
+  const alterarVisibilidade = editar && servico.somenteRH && servico.exibirPessoa ? mudarVisibilidade : null;
+  function mudarVisibilidade(pessoa, exibirPessoa) {
+    if (salvando) return false;
+    if (!exibirPessoa) {
+      const duracao = base.soNestaAba
+        ? 'A mudança vale só nesta aba.'
+        : 'A escolha fica salva neste navegador.';
+      const aviso = editor ? ' Os ajustes não salvos desta ficha serão descartados.' : '';
+      if (
+        !window.confirm(
+          'Remover ' +
+            pessoa.nome +
+            ' do organograma?\n\n' +
+            'O cadastro no RH e o número de postos previstos ficam intactos. ' +
+            'Para voltar, use “Fora do organograma”. ' +
+            duracao +
+            aviso
+        )
+      )
+        return false;
+    }
+    try {
+      const r = servico.exibirPessoa(pessoa.id, exibirPessoa, base.versao);
+      carregar({ ...base, ...r });
+      form(null);
+      if (painel?.nome === 'Fora do organograma' && !r.fora.length) exibir(null);
+      return true;
+    } catch (e) {
+      window.alert(e.message);
+      return false;
+    }
+  }
   const atual = setores.find((s) => s.id === painel?.id);
   const vinculados = painel?.ref
     ? setores.flatMap((s) =>
@@ -449,6 +485,11 @@ function Quadro({ servico, usuario }) {
                   subárea. Abra um cartão para conferir os vínculos de cada pessoa.
                 </p>
                 <p>
+                  Para remover uma pessoa, abra o setor e selecione o nome ou vá a Organizar e escolha
+                  Equipes. A lista Fora do organograma permite recolocar a pessoa. Essa escolha vale para
+                  {base.soNestaAba ? ' esta aba.' : ' sua conta neste navegador.'}
+                </p>
+                <p>
                   O quadro previsto começa igual à lotação do RH. Novas pessoas, nomes, cargos e fotos vêm do
                   RH. Os ajustes de organização são simulações nesta aba e não alteram o cadastro. Uma mudança
                   na composição do RH reinicia a simulação.
@@ -482,6 +523,11 @@ function Quadro({ servico, usuario }) {
               </details>
             )}
             <div className="ov-sync-acoes">
+              {!!fora.length && alterarVisibilidade && (
+                <button className="ov-btn ov-fora" onClick={() => exibir({ nome: 'Fora do organograma' })}>
+                  <UserRoundMinus /> Fora do organograma ({fora.length})
+                </button>
+              )}
               <Imprimir setores={setores} dataRH={cadastro?.data} />
               {servico.somenteRH ? (
                 <div className="ov-privada">
@@ -517,7 +563,7 @@ function Quadro({ servico, usuario }) {
                     </>
                   )}
                   <button
-                    className="ov-btn"
+                    className="ov-btn ov-atualizar-rh"
                     disabled={emEdicao || ocupado}
                     onClick={() => reler((v) => v + 1)}
                   >
@@ -544,6 +590,11 @@ function Quadro({ servico, usuario }) {
               )}
             </div>
           </div>
+          {base.soNestaAba && !!fora.length && (
+            <div className="ov-warn" role="status">
+              O navegador não salvou a preferência. A remoção vale só nesta aba.
+            </div>
+          )}
           {servico.local && base.aviso && (
             <div className="ov-warn" role="alert">
               {base.aviso}
@@ -610,6 +661,7 @@ function Quadro({ servico, usuario }) {
               retratos={base.retratos}
               sugestoes={base.sugestoes}
               servico={servico}
+              alterarVisibilidade={alterarVisibilidade}
               aoSalvar={salvar}
               salvando={salvando}
               detalhar={detalhar}
@@ -641,16 +693,20 @@ function Quadro({ servico, usuario }) {
               {editor ? (
                 <Editores
                   {...editor}
+                  alterarVisibilidade={alterarVisibilidade}
                   somenteRH={servico.somenteRH}
                   marcarEquipes={marcarEquipes}
                   retratos={base.retratos}
                   estado={estado}
                   dados={dados}
-                  aoSalvar={(tipo, x) => salvar(registrar(estado, tipo, x, agora()))}
+                  aoSalvar={(tipo, x, edicaoEquipes) =>
+                    salvar(registrar(estado, tipo, x, agora()), edicaoEquipes)
+                  }
                   salvando={salvando}
                 />
               ) : atual ? (
                 <Detalhe
+                  alterarVisibilidade={alterarVisibilidade}
                   somenteRH={servico.somenteRH}
                   cadastro={cadastro}
                   setores={setores}
@@ -661,6 +717,34 @@ function Quadro({ servico, usuario }) {
                   editar={editar}
                   abrir={abrir}
                 />
+              ) : painel.nome === 'Fora do organograma' ? (
+                <>
+                  <p>
+                    Estas pessoas continuam no Cadastro RH. Ao recolocar, elas voltam ao setor indicado e à
+                    contagem de postos preenchidos.
+                  </p>
+                  {fora.map((p) => (
+                    <button
+                      className="ov-row ov-recolocar"
+                      key={p.id}
+                      aria-label={'Recolocar ' + p.nome + ' no organograma'}
+                      onClick={() => alterarVisibilidade(p, true)}
+                    >
+                      <Iniciais nome={p.nome} foto={base.retratos?.[p.rhId]?.fotoDataUrl} />
+                      <span>
+                        <b>{p.nome}</b>
+                        <small>
+                          {setores.find((s) => s.id === p.setorId)?.nome} · {p.cargo}
+                        </small>
+                      </span>
+                      <strong>
+                        <UserRoundPlus aria-hidden="true" /> Recolocar
+                      </strong>
+                    </button>
+                  ))}
+                  {!fora.length && <p>Ninguém fora do organograma.</p>}
+                  {base.soNestaAba && <small>Preferência temporária nesta aba.</small>}
+                </>
               ) : painel.nome === 'Ficha do item' ? (
                 <>
                   {vinculados.length ? (

@@ -1,10 +1,11 @@
+import RemoverPessoa from './RemoverPessoa.jsx';
 import { DadosRH, gestor } from './FichaSetor.jsx';
 import { origem } from './cadastro.mjs';
 import { rotuloEquipe } from './equipes-setor.mjs';
 import { idsLideres } from './organograma-lideranca.mjs';
 import { chefias, equipePorChefia, funcaoChefia } from './chefia.mjs';
 import { Crown, Network, Star } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { estadoPessoa } from './estrutura.mjs';
 import {
   ChevronRight,
@@ -311,7 +312,18 @@ function Medidas({ s, metricas, dia, fontes }) {
     </>
   );
 }
-export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar, cadastro, somenteRH }) {
+export function Detalhe({
+  s,
+  dia,
+  fontes,
+  editar,
+  abrir,
+  setores,
+  detalhar,
+  cadastro,
+  somenteRH,
+  alterarVisibilidade,
+}) {
   const ficha = (p) => cadastro?.pessoas.find((v) => v.id === p.rhId);
   const [aba, setAba] = useState(cadastro ? 'Pessoas' : 'Indicadores');
   const [idPessoa, setPessoa] = useState('');
@@ -475,84 +487,90 @@ export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar, cada
             </div>
           )}
           {ordenados.map((p) => (
-            <button
-              className="ov-row"
-              key={p.id}
-              aria-pressed={p === pessoa}
-              onClick={() => setPessoa(p === pessoa ? '' : p.id)}
-            >
-              <Iniciais nome={p.nome} foto={p.foto} />
-              <span>
-                <b>{p.nome}</b>
-                {ids.includes(p.id) && <small className="ov-lider-lista">{funcaoChefia(s, p)}</small>}
-                <small>
-                  {p.cargo} {p.ausente || p.carga != null ? ' · ' : ''}
-                  {p.ausente
-                    ? 'Ausente'
-                    : s.desatualizado && p.carga != null
-                      ? 'Carga desatualizada'
-                      : p.carga == null
-                        ? ''
-                        : 'Carga ' + formatar(p.carga)}
-                </small>
-                {ficha(p) && (
-                  <small className="rh-origem">
-                    {origem(p)} · {ficha(p).gestor != null ? 'Gestor · ' : ''}
-                    {gestor(cadastro, ficha(p))}
+            <Fragment key={p.id}>
+              <button
+                className="ov-row"
+                aria-pressed={p === pessoa}
+                onClick={() => setPessoa(p === pessoa ? '' : p.id)}
+              >
+                <Iniciais nome={p.nome} foto={p.foto} />
+                <span>
+                  <b>{p.nome}</b>
+                  {ids.includes(p.id) && <small className="ov-lider-lista">{funcaoChefia(s, p)}</small>}
+                  <small>
+                    {p.cargo} {p.ausente || p.carga != null ? ' · ' : ''}
+                    {p.ausente
+                      ? 'Ausente'
+                      : s.desatualizado && p.carga != null
+                        ? 'Carga desatualizada'
+                        : p.carga == null
+                          ? ''
+                          : 'Carga ' + formatar(p.carga)}
                   </small>
-                )}
-                {ficha(p) && !ficha(p).empresa && (
-                  <small className="rh-pendente">Empresa não informada</small>
-                )}
-              </span>
-              {(!cadastro || p.cor !== 'cinza') && <Farol cor={p.cor} texto={estadoPessoa(p)} />}
-              <ChevronRight />
-            </button>
-          ))}
-          {pessoa && (
-            <div className="ov-box">
-              <div className="ov-spread">
-                <b>{pessoa.nome}</b>
-                {editar && (
-                  <button className="ov-btn" onClick={() => editar('pessoas', pessoa)}>
-                    <Pencil />
-                    Editar pessoa
-                  </button>
-                )}
-              </div>
-              <DadosRH p={pessoa} cadastro={cadastro} />
-              <p>Competências · {pessoa.skills.join(', ') || 'Não informadas'}</p>
-              <p>
-                Substituição ·{' '}
-                {pessoa.backups.map((b) => b.nome + (b.ausente ? ' (ausente)' : '')).join(', ') ||
-                  'Não definida'}
-              </p>
-              {editar && (
-                <button className="ov-btn" onClick={() => editar('cobertura', pessoa)}>
-                  Definir substitutos
-                </button>
-              )}
-              {pessoa.metricas.map((m) => (
-                <div className="ov-line" key={m.id}>
-                  <span>{m.nome}</span>
-                  <b>
-                    {formatar(m.valor, m.unidade)}
-                    {m.velha && m.valor != null && <small>Dados desatualizados</small>}
-                  </b>
+                  {ficha(p) && (
+                    <small className="rh-origem">
+                      {origem(p)} · {ficha(p).gestor != null ? 'Gestor · ' : ''}
+                      {gestor(cadastro, ficha(p))}
+                    </small>
+                  )}
+                  {ficha(p) && !ficha(p).empresa && (
+                    <small className="rh-pendente">Empresa não informada</small>
+                  )}
+                </span>
+                {(!cadastro || p.cor !== 'cinza') && <Farol cor={p.cor} texto={estadoPessoa(p)} />}
+                <ChevronRight />
+              </button>
+              {p === pessoa && (
+                <div className="ov-box">
+                  <div className="ov-spread">
+                    <b>{pessoa.nome}</b>
+                    {editar && (
+                      <button className="ov-btn" onClick={() => editar('pessoas', pessoa)}>
+                        <Pencil />
+                        Editar pessoa
+                      </button>
+                    )}
+                  </div>
+                  <RemoverPessoa
+                    pessoa={pessoa}
+                    alterar={alterarVisibilidade}
+                    aoRemover={() => setPessoa('')}
+                  />
+                  <DadosRH p={pessoa} cadastro={cadastro} />
+                  <p>Competências · {pessoa.skills.join(', ') || 'Não informadas'}</p>
+                  <p>
+                    Substituição ·{' '}
+                    {pessoa.backups.map((b) => b.nome + (b.ausente ? ' (ausente)' : '')).join(', ') ||
+                      'Não definida'}
+                  </p>
+                  {editar && (
+                    <button className="ov-btn" onClick={() => editar('cobertura', pessoa)}>
+                      Definir substitutos
+                    </button>
+                  )}
+                  {pessoa.metricas.map((m) => (
+                    <div className="ov-line" key={m.id}>
+                      <span>{m.nome}</span>
+                      <b>
+                        {formatar(m.valor, m.unidade)}
+                        {m.velha && m.valor != null && <small>Dados desatualizados</small>}
+                      </b>
+                    </div>
+                  ))}
+                  {pessoa.metricas
+                    .filter((m) => m.itens.length)
+                    .map((m) => (
+                      <details key={m.id}>
+                        <summary>
+                          {m.nome} · {m.itens.length} itens{m.velha && ' · Dados desatualizados'}
+                        </summary>
+                        <Itens m={m} />
+                      </details>
+                    ))}
                 </div>
-              ))}
-              {pessoa.metricas
-                .filter((m) => m.itens.length)
-                .map((m) => (
-                  <details key={m.id}>
-                    <summary>
-                      {m.nome} · {m.itens.length} itens{m.velha && ' · Dados desatualizados'}
-                    </summary>
-                    <Itens m={m} />
-                  </details>
-                ))}
-            </div>
-          )}
+              )}
+            </Fragment>
+          ))}
           <small>
             Indicadores individuais exigem um vínculo com a fonte. A média do setor não é atribuída às
             pessoas.

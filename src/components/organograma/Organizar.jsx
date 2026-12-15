@@ -1,3 +1,4 @@
+import RemoverPessoa from './RemoverPessoa.jsx';
 import { rotuloEquipe } from './equipes-setor.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -499,7 +500,7 @@ function membrosVisiveis(s, busca) {
     );
 }
 
-function Distribuicao({ estado, setores, aoSalvar, editar, salvando, somenteRH }) {
+function Distribuicao({ estado, setores, aoSalvar, editar, salvando, somenteRH, alterarVisibilidade }) {
   const [escolha, marcar] = useState(''),
     [q, busca] = useState(''),
     [destino, definir] = useState(''),
@@ -587,7 +588,9 @@ function Distribuicao({ estado, setores, aoSalvar, editar, salvando, somenteRH }
         ) : (
           <>
             Arraste pessoas entre setores ou selecione uma pessoa para escolher o destino.{' '}
-            {somenteRH ? 'Cadastre novas pessoas no RH.' : 'Use o lápis para editar cargo e competências.'}
+            {somenteRH
+              ? 'Use o ícone de pessoa com sinal de menos para remover do organograma. O cadastro no RH é preservado.'
+              : 'Use o lápis para editar cargo e competências.'}
           </>
         )}
       </div>
@@ -661,6 +664,12 @@ function Distribuicao({ estado, setores, aoSalvar, editar, salvando, somenteRH }
                 <button aria-label={'Editar ' + p.nome} onClick={() => editar('pessoas', p)}>
                   <Pencil />
                 </button>
+                <RemoverPessoa
+                  pessoa={p}
+                  alterar={alterarVisibilidade}
+                  compacto
+                  aoRemover={() => selecionar('')}
+                />
               </div>
             ))}
             {!somenteRH && (

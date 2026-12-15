@@ -1,3 +1,7 @@
+## Organograma Vivo · posições e pessoas · codex · 15/12/2026
+
+Estabilizar a escala do mapa e permitir remover e recolocar fichas na visualização da Direção. Preferência do navegador separada dos ajustes da aba, preservando a consulta do RH, o ERP e o banco.
+
 ## Organograma Vivo com leitura direta do RH · codex · 15/12/2026
 
 Escopo da Direção para abrir o organograma com setores e retratos do RH sem exigir arquivo. Consulta restrita ao perfil de Direção, arquivo privado opcional, edição isolada na aba. Sem alterações nos registros, no ERP, nos acessos ou nas tabelas.

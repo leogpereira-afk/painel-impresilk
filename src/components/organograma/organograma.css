@@ -1170,7 +1170,7 @@
   .ov .ov-branch {
     grid-template-columns: 1fr;
   }
-  .ov .ov-actions .ov-btn svg {
+  .ov .ov-actions .ov-btn:not(.ov-apresentar) svg {
     display: none;
   }
 }

@@ -73,6 +73,7 @@ export default function EquipesSetor({ obj, estado, retratos = {}, aoSalvar, sal
   const [busca, buscar] = useState('');
   const [erro, avisar] = useState('');
   const enviando = useRef(false);
+  const operacoes = useRef([]);
   const equipes = passos.at(-1);
   const pessoas = estado.pessoas.filter((p) => p.ativo && p.setorId === obj.id);
   const porId = new Map(pessoas.map((p) => [p.id, p]));
@@ -98,7 +99,10 @@ export default function EquipesSetor({ obj, estado, retratos = {}, aoSalvar, sal
   function aplicar(operacao) {
     try {
       const op = operacao.tipo === 'criar' ? { ...operacao, id: crypto.randomUUID() } : operacao;
-      ajustar(revisarEquipes(passos, pessoas, op));
+      const proximos = revisarEquipes(passos, pessoas, op);
+      if (proximos.length > passos.length) operacoes.current.push(op);
+      if (proximos.length < passos.length) operacoes.current.pop();
+      ajustar(proximos);
       nomear('');
       alterar(null);
     } catch (e) {
@@ -112,7 +116,14 @@ export default function EquipesSetor({ obj, estado, retratos = {}, aoSalvar, sal
     avisar('');
     try {
       validarEquipes(equipes, pessoas);
-      await aoSalvar('equipes', { id: obj.id, equipes: structuredClone(equipes) });
+      await aoSalvar(
+        'equipes',
+        { id: obj.id, equipes: structuredClone(equipes) },
+        {
+          setorId: obj.id,
+          unioes: operacoes.current.filter((op) => op.tipo === 'unir'),
+        }
+      );
     } catch (e) {
       avisar(
         e.status === 409

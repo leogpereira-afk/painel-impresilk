@@ -1,3 +1,4 @@
+import RemoverPessoa from './RemoverPessoa.jsx';
 import EquipesSetor from './EquipesSetor.jsx';
 import { Iniciais } from './Detalhe.jsx';
 import { Crown } from 'lucide-react';
@@ -120,7 +121,17 @@ export default function Editores(props) {
   }
   return <Formulario {...props} />;
 }
-function Formulario({ tipo, obj = {}, estado, dados, aoSalvar, salvando, retratos, somenteRH }) {
+function Formulario({
+  tipo,
+  obj = {},
+  estado,
+  dados,
+  aoSalvar,
+  salvando,
+  retratos,
+  somenteRH,
+  alterarVisibilidade,
+}) {
   const pessoaRH = somenteRH && tipo === 'pessoas';
   const [lideres, definirLideres] = useState(() => idsLideres(obj));
   const [gerentes, definirGerentes] = useState(() => obj.gerentes || []);
@@ -468,6 +479,7 @@ function Formulario({ tipo, obj = {}, estado, dados, aoSalvar, salvando, retrato
               : 'Desligar somente do organograma'}
         </label>
       )}
+      {pessoaRH && <RemoverPessoa pessoa={obj} alterar={alterarVisibilidade} />}
       {desativar && <p>O histórico será preservado. O ERP e o RH não serão alterados.</p>}
       <footer className="ov-save">
         {erro && (

@@ -105,7 +105,9 @@
   background-color: var(--bg);
   background-image: radial-gradient(var(--wire) 0.75px, transparent 0.9px);
   background-size: 16px 16px;
+  /* A escala depende da largura útil. Evita que a barra mude o zoom e se esconda em ciclo. */
   overflow: auto;
+  scrollbar-gutter: stable;
   max-height: 80vh;
   min-height: 250px;
   overscroll-behavior: contain;
@@ -667,4 +669,50 @@
   .ov .ov-map .ov-mapbar .ov-actions .ov-btn svg {
     display: none;
   }
+}
+
+/* A troca de texto durante a consulta periódica não deve quebrar a barra em duas linhas. */
+.ov .ov-atualizar-rh {
+  min-width: 136px;
+}
+.ov .ov-worker {
+  column-gap: 4px;
+}
+.ov .ov-worker button:not(:first-child) {
+  min-width: 32px;
+  min-height: 34px;
+  padding: 6px;
+  border-radius: 8px;
+}
+.ov .ov-worker .ov-remover-pessoa svg {
+  width: 16px;
+  height: 16px;
+}
+.ov .ov-remover-pessoa,
+.ov .ov-worker .ov-remover-pessoa:is(:hover, :focus-visible) svg {
+  color: #b52b42;
+}
+.ov .ov-worker button:not(:first-child):hover {
+  background: var(--paper);
+}
+.ov .ov-btn.ov-remover-pessoa:hover {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 5%, var(--paper));
+}
+:is([data-theme='dark'], .dark) .ov .ov-remover-pessoa,
+:is([data-theme='dark'], .dark) .ov .ov-worker .ov-remover-pessoa:is(:hover, :focus-visible) svg {
+  color: #ff9fae;
+}
+.ov .ov-recolocar strong,
+.ov .ov-btn.ov-fora {
+  color: var(--accent);
+  background: var(--soft);
+}
+.ov .ov-recolocar strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  border-radius: 8px;
+  padding: 8px;
 }

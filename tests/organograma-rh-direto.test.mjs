@@ -109,3 +109,158 @@ test('voltar ao RH restaura imediatamente a versão utilizável mesmo se a rede 
   assert.deepEqual(restaurado.estado, inicial.estado);
   await servico.salvar(ajuste, restaurado.versao);
 });
+
+test('remover do organograma preserva a ficha, a lotação prevista e os vínculos ao recolocar', async () => {
+  const { servico } = simular();
+  const base = await servico.consultar();
+  const ajuste = structuredClone(base.estado);
+  const setor = ajuste.setores.find((s) => s.id === 'comercial');
+  setor.dono = 'a';
+  setor.gerentes = ['a'];
+  setor.coLideres = ['b'];
+  setor.equipes = [{ id: crypto.randomUUID(), nome: 'Equipe 1', membros: ['a', 'b'] }];
+  ajuste.cobertura = [
+    { titularId: 'a', substitutoId: 'b' },
+    { titularId: 'b', substitutoId: 'a' },
+  ];
+  const salvo = await servico.salvar(ajuste, base.versao);
+  assert.equal(typeof servico.exibirPessoa, 'function');
+  const recorte = servico.exibirPessoa('a', false, salvo.versao);
+  assert.deepEqual(
+    recorte.estado.pessoas.map((p) => p.id),
+    ['b']
+  );
+  const comercial = recorte.estado.setores.find((s) => s.id === 'comercial');
+  assert.equal(comercial.alvo, 2);
+  assert.equal(comercial.dono, 'b');
+  assert.deepEqual(comercial.gerentes, []);
+  assert.deepEqual(comercial.equipes[0].membros, ['b']);
+  assert.deepEqual(recorte.estado.cobertura, []);
+  const leitura = await servico.consultar();
+  assert.equal(leitura.cadastro.pessoas.length, 2);
+  assert.deepEqual(
+    leitura.fora.map((p) => p.id),
+    ['a']
+  );
+  assert.equal(leitura.estado.pessoas.length, 1);
+  assert.throws(() => servico.exibirPessoa('a', true, salvo.versao));
+  assert.throws(() => servico.exibirPessoa('inventada', true, leitura.versao));
+  await assert.rejects(servico.salvar(ajuste, leitura.versao));
+  const outro = structuredClone(leitura.estado);
+  outro.setores[0].alvo = 7;
+  const edicao = await servico.salvar(outro, leitura.versao);
+  const reintegrado = servico.exibirPessoa('a', true, edicao.versao);
+  assert.equal(reintegrado.estado.setores[0].alvo, 7);
+  assert.deepEqual(
+    reintegrado.estado.setores.find((s) => s.id === 'comercial'),
+    setor
+  );
+  assert.deepEqual(reintegrado.estado.cobertura, ajuste.cobertura);
+  assert.deepEqual(reintegrado.estado.pessoas, ajuste.pessoas);
+  assert.deepEqual(reintegrado.fora, []);
+});
+
+test('preferência de visibilidade é individual, sobrevive à reabertura e nunca adiciona fichas', async () => {
+  const itens = new Map();
+  const memoria = {
+    getItem: (k) => itens.get(k) ?? null,
+    setItem: (k, v) => itens.set(k, v),
+    removeItem: (k) => itens.delete(k),
+  };
+  const equipe = { areas: ['Gestão'], pessoas: [ficha('privado'), ficha('outra')], data: 'hoje' };
+  const abrir = (usuario) => diretoRH(async () => Response.json(equipe), usuario, memoria);
+  const servico = abrir('gestao-local');
+  const a = await servico.consultar();
+  assert.equal(typeof servico.exibirPessoa, 'function');
+  servico.exibirPessoa('privado', false, a.versao);
+  assert.doesNotMatch(JSON.stringify([...itens]), /privado|Pessoa|gestao-local|outra|Cargo|data:image/);
+  assert.equal((await abrir('gestao-2').consultar()).estado.pessoas.length, 2);
+  const aba = abrir('gestao-local');
+  const b = await aba.consultar();
+  assert.deepEqual(
+    b.estado.pessoas.map((p) => p.id),
+    ['outra']
+  );
+  assert.equal(b.simulacao, false);
+  equipe.pessoas.push(ficha('nova'));
+  const c = await aba.consultar();
+  assert.deepEqual(
+    c.estado.pessoas.map((p) => p.id),
+    ['outra', 'nova']
+  );
+  aba.exibirPessoa('privado', true, c.versao);
+  assert.equal((await abrir('gestao-local').consultar()).estado.pessoas.length, 3);
+  const d = await aba.consultar();
+  aba.exibirPessoa('privado', false, d.versao);
+  equipe.pessoas.shift();
+  const final = await aba.consultar();
+  assert.deepEqual(final.fora, []);
+  assert.throws(() => aba.exibirPessoa('privado', true, final.versao));
+});
+
+test('armazenamento bloqueado mantém a remoção na aba e informa a limitação', async () => {
+  const servico = diretoRH(
+    async () => Response.json({ areas: ['Gestão'], pessoas: [ficha('a')], data: 'hoje' }),
+    'local',
+    {
+      getItem() {
+        throw Error('bloqueado');
+      },
+    }
+  );
+  const inicial = await servico.consultar();
+  assert.equal(typeof servico.exibirPessoa, 'function');
+  const recorte = servico.exibirPessoa('a', false, inicial.versao);
+  assert.equal(recorte.estado.pessoas.length, 0);
+  assert.equal(recorte.soNestaAba, true);
+  assert.equal((await servico.consultar()).fora.length, 1);
+});
+
+test('uma segunda aba recebe a escolha ao consultar sem perder ajustes de layout', async () => {
+  const itens = new Map();
+  const memoria = {
+    getItem: (k) => itens.get(k),
+    setItem: (k, v) => itens.set(k, v),
+    removeItem: (k) => itens.delete(k),
+  };
+  const { equipe } = simular();
+  const criar = () => diretoRH(async () => Response.json(equipe), 'exemplo', memoria);
+  const a = criar(),
+    b = criar();
+  const atual = await a.consultar();
+  const segunda = await b.consultar();
+  const ajustar = structuredClone(segunda.estado);
+  ajustar.setores[0].alvo = 10;
+  const salvo = await b.salvar(ajustar, segunda.versao);
+  const remocao = a.exibirPessoa('a', false, atual.versao);
+  const soB = await b.consultar();
+  assert.deepEqual(
+    soB.estado.pessoas.map((p) => p.id),
+    ['b']
+  );
+  assert.equal(soB.estado.setores[0].alvo, 10);
+  assert.notEqual(soB.versao, salvo.versao);
+  a.exibirPessoa('a', true, remocao.versao);
+  assert.equal((await b.consultar()).estado.pessoas.length, 2);
+});
+
+test('ao recolocar após unir duas equipes, recupera o vínculo na equipe de destino', async () => {
+  const { servico } = simular();
+  const atual = await servico.consultar();
+  const novo = structuredClone(atual.estado);
+  const grupo = (nome, id) => ({ id: crypto.randomUUID(), nome, membros: [id] });
+  const esquerda = grupo('Equipe A', 'a'),
+    direita = grupo('Equipe B', 'b');
+  novo.setores.find((s) => s.id === 'comercial').equipes = [esquerda, direita];
+  const inicial = await servico.salvar(novo, atual.versao);
+  const recorte = servico.exibirPessoa('a', false, inicial.versao);
+  const unido = structuredClone(recorte.estado);
+  unido.setores.find((s) => s.id === 'comercial').equipes = [direita];
+  const salvo = await servico.salvar(unido, recorte.versao, {
+    setorId: 'comercial',
+    unioes: [{ id: esquerda.id, destino: direita.id }],
+  });
+  const volta = servico.exibirPessoa('a', true, salvo.versao);
+  const equipes = volta.estado.setores.find((s) => s.id === 'comercial').equipes;
+  assert.deepEqual(equipes, [{ ...direita, membros: ['b', 'a'] }]);
+});
