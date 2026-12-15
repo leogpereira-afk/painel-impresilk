@@ -7,6 +7,7 @@ import { emComum } from './competencias.mjs';
 import { useState } from 'react';
 import { Check, Save } from 'lucide-react';
 import { areas, separar, necessidade } from './estrutura.mjs';
+import { motivoVinculo } from './vinculos.mjs';
 import { limitesBase } from './organograma-motor.mjs';
 
 const nomeTipo = {
@@ -140,6 +141,10 @@ function Formulario({
   const [desativar, setDesativar] = useState(false);
   const [erro, setErro] = useState('');
   const setores = estado.setores.filter((s) => s.ativo && s.id !== obj.id);
+  const superiores =
+    tipo === 'setores' && obj.id
+      ? setores.filter((s) => s.id === obj.pai || !motivoVinculo(estado.setores, obj.id, s.id))
+      : setores;
   const pessoas = estado.pessoas.filter((p) => p.ativo);
   const equipe = pessoas.filter((p) => p.setorId === obj.id);
   const pedido = necessidade(estado, setor, obj.id);
@@ -180,7 +185,11 @@ function Formulario({
     const id = obj.id || '';
     const ativo = pessoaRH || !desativar;
     let x;
-    if (tipo === 'setores')
+    if (tipo === 'setores') {
+      if (id && dadosForm.pai !== (obj.pai || '')) {
+        const motivo = motivoVinculo(estado.setores, id, dadosForm.pai);
+        if (motivo) return setErro(motivo);
+      }
       x = {
         id,
         nome: dadosForm.nome,
@@ -192,6 +201,7 @@ function Formulario({
         skills: separar(dadosForm.skills),
         ativo,
       };
+    }
     if (tipo === 'pessoas')
       x = {
         id,
@@ -236,10 +246,13 @@ function Formulario({
       {tipo === 'setores' && (
         <>
           {nome}
-          <Campo nome="Responde a">
-            <select name="pai" defaultValue={obj.pai ?? 'diretoria'}>
+          <Campo
+            nome="Responde a"
+            ajuda={obj.id && 'Só aparecem setores ativos. O próprio setor e seus subordinados ficam de fora.'}
+          >
+            <select name="pai" defaultValue={obj.id ? obj.pai || '' : 'diretoria'}>
               <option value="">Topo do organograma</option>
-              {opt(setores)}
+              {opt(superiores)}
             </select>
           </Campo>
           <div className="ov-columns">

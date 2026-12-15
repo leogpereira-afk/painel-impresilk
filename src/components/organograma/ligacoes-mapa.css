@@ -1,0 +1,423 @@
+/* A faixa mantém a mesma altura ao percorrer os cartões. */
+.ov .ov-canvas:has(.ov-map) {
+  overflow: clip;
+}
+.ov .ov-map {
+  min-width: 0;
+  position: relative;
+}
+.ov .ov-vx-faixa {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  min-height: 44px;
+  background: var(--paper);
+  border-block-end: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px;
+  color: var(--muted);
+  font-size: 12px;
+  outline: none;
+}
+.ov .ov-vx-faixa:not([data-etapa='livre']) {
+  flex-wrap: wrap;
+  background: color-mix(in srgb, var(--soft) 74%, var(--paper));
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--paper));
+  padding-block: 10px;
+  box-shadow: 0 5px 14px #1c316809;
+}
+.ov .ov-vx-titulo {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+}
+.ov .ov-vx-titulo small {
+  margin-top: 2px;
+  font-size: 12px;
+}
+.ov .ov-vx-titulo svg {
+  width: 14px;
+  margin-inline: 4px;
+}
+.ov .ov-vx-faixa .ov-vx-cancelar,
+.ov .ov-vx-soltar {
+  padding: 7px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.ov .ov-vx-soltar {
+  color: #a33533;
+  background: var(--paper);
+  border-color: var(--line);
+}
+.ov .ov-vx-cancelar:hover,
+.ov .ov-vx-soltar:hover {
+  background: var(--paper);
+  border-color: currentColor;
+}
+.ov .ov-vx-iniciar {
+  color: var(--accent);
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--accent) 20%, var(--paper));
+}
+.ov .ov-map .ov-vx-iniciar[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--paper);
+}
+.ov .ov-vx-dica {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ov .ov-vx-caminho,
+.ov .ov-vx-caminho span,
+.ov .ov-vx-relacao {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+}
+.ov .ov-vx-caminho {
+  flex: 1;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+  height: 31px;
+}
+.ov .ov-vx-caminho span {
+  flex: none;
+}
+.ov .ov-vx-caminho svg {
+  width: 13px;
+}
+.ov .ov-vx-relacao {
+  flex: 1 1 250px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ov .ov-vx-voltar,
+.ov .ov-vx-pulo {
+  color: var(--accent);
+  padding: 5px;
+  border-radius: 6px;
+  text-align: left;
+}
+.ov .ov-vx-caminho span:last-child button {
+  color: var(--ink);
+  font-weight: 720;
+}
+.ov .ov-vx-voltar:hover,
+.ov .ov-vx-pulo:hover {
+  background: var(--soft);
+  text-decoration: underline;
+}
+.ov .ov-vx-faixa .ov-vx-trecho {
+  width: min(230px, 100%);
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.ov .ov-vx-pendencias {
+  margin-left: auto;
+  color: var(--accent);
+  flex: none;
+}
+.ov .ov-vx-pendencias summary {
+  cursor: pointer;
+  font-weight: 680;
+  background: var(--soft);
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+.ov .ov-vx-pendencias > div,
+.ov .ov-vx-opcoes {
+  z-index: 10;
+  position: absolute;
+  top: calc(100% + 3px);
+  background: var(--paper);
+  color: var(--ink);
+  right: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: 0 12px 30px #10285120;
+  max-height: min(290px, 40vh);
+  overflow: auto;
+}
+.ov .ov-vx-pendencias > div {
+  right: 8px;
+  width: min(335px, 95%);
+  padding: 13px;
+  overflow-wrap: anywhere;
+}
+.ov .ov-vx-busca {
+  position: relative;
+  flex: 0 1 225px;
+  min-width: 0;
+}
+.ov .ov-vx-busca > svg {
+  position: absolute;
+  left: 10px;
+  top: 11px;
+  color: var(--muted);
+}
+.ov .ov-vx-busca input[type='search'] {
+  padding-left: 34px;
+}
+.ov .ov-vx-opcoes {
+  width: 100%;
+}
+.ov .ov-vx-opcoes button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.ov .ov-vx-opcoes button:hover:enabled,
+.ov .ov-vx-opcoes button:focus-visible {
+  background: var(--soft);
+  color: var(--accent);
+}
+.ov .ov-vx-opcoes button:disabled {
+  color: var(--muted);
+  font-weight: 500;
+}
+.ov .ov-vx-opcoes small {
+  font-size: 11px;
+}
+.ov .ov-vx-face {
+  height: 100%;
+}
+.ov .ov-map .ov-place .ov-grip {
+  width: calc(100% - 39px);
+  border-top-right-radius: 0;
+  padding-inline: 8px 3px;
+  gap: 4px;
+}
+.ov .ov-place .ov-vx-elo {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 38px;
+  height: 36px;
+  border-radius: 0 13px 0 0;
+  touch-action: none;
+  cursor: crosshair;
+  color: var(--area);
+  background: color-mix(in srgb, var(--area) 7%, var(--paper));
+}
+.ov .ov-vx-elo svg {
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ov .ov-vx-elo:hover:enabled svg,
+.ov .ov-vx-elo:focus-visible svg {
+  background: var(--accent);
+  color: #fff;
+}
+.ov .ov-vx-alvo {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 13px;
+  border: 2px solid color-mix(in srgb, var(--accent) 48%, transparent);
+}
+.ov .ov-vx-alvo[aria-disabled='true'] {
+  background: color-mix(in srgb, var(--paper) 52%, transparent);
+  cursor: not-allowed;
+  border-color: transparent;
+}
+.ov .ov-vx-alvo svg,
+.ov .ov-vx-alvo span {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  padding: 5px;
+  width: 27px;
+  height: 27px;
+  color: white;
+  background: var(--accent);
+  border-radius: 8px;
+}
+.ov .ov-vx-alvo span {
+  width: auto;
+  top: auto;
+  bottom: 4px;
+  font-size: 11px;
+  padding: 6px 9px;
+}
+.ov .ov-place.ov-focus .ov-vx-alvo {
+  background: none;
+}
+.ov .ov-place.ov-vx-destino .ov-node,
+.ov .ov-place .ov-vx-alvo[aria-disabled='false']:hover {
+  box-shadow:
+    0 0 0 3px #09866d,
+    0 3px 20px #09866d22;
+  border-color: #09866d;
+}
+.ov .ov-vx-alvo[aria-disabled='false']:hover svg {
+  background: #09866d;
+}
+.ov .ov-wires .ov-vx-toque {
+  pointer-events: stroke;
+  cursor: pointer;
+  stroke: transparent;
+  stroke-width: 17px;
+  outline: none;
+  stroke-linecap: round;
+}
+.ov .ov-wires .ov-vx-toque:is(:hover, :focus-visible) {
+  stroke: color-mix(in srgb, var(--accent) 18%, transparent);
+  stroke-width: 17px;
+}
+.ov .ov-wires .ov-vx-toque:focus-visible {
+  stroke: color-mix(in srgb, var(--accent) 43%, transparent);
+}
+.ov .ov-wires path.ativo {
+  stroke-width: 2.5px;
+}
+.ov .ov-wires .ov-vx-tenue {
+  opacity: 0.36;
+}
+.ov .ov-wires .ov-vx-antiga {
+  stroke: #c46b37;
+  stroke-dasharray: 3 4;
+  stroke-width: 2.5px;
+}
+.ov .ov-wires .ov-vx-proposta {
+  stroke: #07816c;
+  stroke-width: 3px;
+  stroke-dasharray: 7 4;
+}
+@media (pointer: coarse) {
+  .ov .ov-wires .ov-vx-toque {
+    stroke-width: 24px;
+  }
+}
+@container org (max-width: 960px) {
+  .ov .ov-map .ov-mapbar:first-child > .ov-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .ov .ov-map .ov-mapbar .ov-vx-iniciar {
+    margin-right: auto;
+  }
+  .ov .ov-vx-titulo {
+    flex-basis: 100%;
+  }
+  .ov .ov-vx-busca {
+    flex: 1 1 170px;
+  }
+}
+@container org (max-width: 580px) {
+  .ov .ov-map .ov-mapbar:first-child > .ov-actions {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: 36px 36px 1fr 1fr;
+  }
+  .ov .ov-map .ov-mapbar:first-child > .ov-actions .ov-vx-iniciar {
+    grid-column: 1/-1;
+    width: 100%;
+    margin: 0;
+  }
+  .ov .ov-map .ov-mapbar:first-child > .ov-actions :is(.ov-primary, .ov-btn) {
+    font-size: 12px;
+    padding: 6px;
+    gap: 4px;
+  }
+  .ov .ov-map .ov-mapbar:first-child > .ov-actions .ov-btn:first-child:not(.ov-vx-iniciar),
+  .ov .ov-map .ov-mapbar:first-child > .ov-actions .ov-btn:first-child:not(.ov-vx-iniciar) + button {
+    grid-column: span 2;
+  }
+  .ov .ov-vx-faixa {
+    padding: 6px 9px;
+    gap: 5px;
+    font-size: 11px;
+  }
+  .ov .ov-vx-faixa[data-etapa='livre'] {
+    height: 51px;
+  }
+  .ov .ov-vx-faixa:not([data-etapa='livre']) {
+    padding: 8px;
+    gap: 5px;
+  }
+  .ov .ov-vx-faixa:not([data-etapa='livre']) button:not(.ov-vx-pulo) {
+    font-size: 12px;
+    min-height: 34px;
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  .ov .ov-vx-faixa:not([data-etapa='livre']) button:not(.ov-vx-pulo) svg {
+    width: 14px;
+  }
+  .ov .ov-vx-titulo {
+    font-size: 12px;
+  }
+  .ov .ov-vx-busca {
+    flex-basis: 100%;
+  }
+  .ov .ov-vx-titulo small {
+    font-size: 11px;
+  }
+  .ov .ov-vx-faixa .ov-vx-cancelar {
+    margin-left: auto;
+  }
+  .ov .ov-vx-relacao {
+    flex-basis: 100%;
+  }
+  .ov .ov-vx-pendencias summary {
+    padding: 4px;
+    font-size: 11px;
+  }
+}
+
+.ov .ov-place.ov-vx-invalido .ov-node {
+  box-shadow: 0 0 0 3px #c45932;
+}
+.ov .ov-vx-multiplas {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 650;
+}
+.ov .ov-vx-multiplas span {
+  color: var(--muted);
+}
+.ov .ov-vx-faixa .ov-vx-trecho {
+  min-height: 32px;
+  padding-block: 4px;
+}
+.ov .ov-vx-caminho {
+  scrollbar-width: none;
+}
+:is([data-theme='dark'], .dark) .ov .ov-vx-soltar {
+  color: #ffb8ac;
+}
+:is([data-theme='dark'], .dark) .ov .ov-vx-alvo :is(svg, span) {
+  color: #122444;
+}
+@container org (max-width:580px) {
+  .ov .ov-vx-pendente {
+    display: none;
+  }
+  .ov .ov-vx-faixa[data-etapa='livre']:has(.ov-vx-pendencias) .ov-vx-dica {
+    max-height: 34px;
+    overflow: hidden;
+  }
+}

@@ -58,7 +58,7 @@ const abas = {
   Histórico: FileClock,
 };
 const agora = () => new Date().toISOString();
-function Lateral({ titulo, children, fechar, voltar, salvando }) {
+function Lateral({ titulo, children, fechar, voltar, rotuloVoltar, salvando }) {
   const ref = useRef(null);
   useEffect(() => {
     const d = ref.current;
@@ -77,7 +77,13 @@ function Lateral({ titulo, children, fechar, voltar, salvando }) {
     >
       <div className="ov-dhead">
         {voltar && (
-          <button className="ov-icon" aria-label="Voltar" onClick={voltar} disabled={salvando}>
+          <button
+            className="ov-icon"
+            aria-label="Voltar"
+            title={rotuloVoltar}
+            onClick={voltar}
+            disabled={salvando}
+          >
             <ChevronLeft />
           </button>
         )}
@@ -235,10 +241,11 @@ function Quadro({ servico, usuario }) {
     [leitura, base]
   );
   const mapaAtivo = visao === 'livre' || (visao === 'auto' && setores.some((s) => !!s.posicao));
+  const podeDescartarMapa = () =>
+    !pendente || window.confirm('Descartar as posições e ligações que ainda não foram salvas?');
   function navegar(destino, confirmado = false) {
     if (aba === 'Organizar' && destino === secao) return;
-    if (!confirmado && pendente && !window.confirm('Descartar as posições que ainda não foram salvas?'))
-      return;
+    if (!confirmado && !podeDescartarMapa()) return;
     mudou(false);
     if (destino === 'Meu mapa' || destino === 'Organograma') {
       modo(destino === 'Meu mapa' ? 'livre' : 'arvore');
@@ -255,8 +262,7 @@ function Quadro({ servico, usuario }) {
   }
   const lista = servico.local ? alertas : base?.alertas || [];
   function abrir(nome, f = '') {
-    if (pendente && nome !== aba && !window.confirm('Descartar as posições que ainda não foram salvas?'))
-      return;
+    if (nome !== aba && !podeDescartarMapa()) return;
     if (nome !== aba) mudou(false);
     if (nome === 'Organograma' && f) modo('arvore');
     selecionar(nome);
@@ -264,7 +270,20 @@ function Quadro({ servico, usuario }) {
     exibir(null);
     form(null);
   }
-  const detalhar = (s) => exibir({ id: s.id });
+  // O histórico da ficha só guarda IDs. A consulta do RH pode mudar a equipe
+  // ou remover um setor enquanto o painel lateral estiver aberto.
+  const atual = setores.find((s) => s.id === painel?.id);
+  const anteriores = (painel?.anteriores || []).filter((id) => setores.some((s) => s.id === id));
+  const anterior = setores.find((s) => s.id === anteriores.at(-1));
+  function detalhar(s) {
+    if (s.id === atual?.id) return;
+    exibir({ id: s.id, anteriores: atual ? [...anteriores, atual.id].slice(-40) : [] });
+  }
+  function voltarDetalhe() {
+    if (!podeFechar()) return;
+    if (editor) form(null);
+    else if (anterior) exibir({ id: anterior.id, anteriores: anteriores.slice(0, -1) });
+  }
   function sair() {
     if (podeFechar()) {
       if (window.location.hash.startsWith('#ficha='))
@@ -343,7 +362,6 @@ function Quadro({ servico, usuario }) {
       return false;
     }
   }
-  const atual = setores.find((s) => s.id === painel?.id);
   const vinculados = painel?.ref
     ? setores.flatMap((s) =>
         s.metricas
@@ -637,6 +655,7 @@ function Quadro({ servico, usuario }) {
                 <Mapa
                   setores={setores}
                   estado={estado}
+                  destacarId={atual?.id}
                   detalhar={detalhar}
                   ir={navegar}
                   podeOrganizar={!!editar}
@@ -646,6 +665,7 @@ function Quadro({ servico, usuario }) {
               <Arvore
                 comRH={!!cadastro}
                 setores={setores}
+                destacarId={atual?.id}
                 detalhar={detalhar}
                 filtro={filtro}
                 filtrar={filtrar}
@@ -657,6 +677,7 @@ function Quadro({ servico, usuario }) {
               secao={secao}
               mudar={navegar}
               setores={setores}
+              destacarId={atual?.id}
               estado={estado}
               retratos={base.retratos}
               sugestoes={base.sugestoes}
@@ -678,16 +699,11 @@ function Quadro({ servico, usuario }) {
           {aba === 'Alertas' && <Alertas alertas={lista} local={servico.local} editar={editar} />}
           {titulo && (
             <Lateral
-              key={titulo}
+              key={editor ? titulo : atual?.id || titulo}
               titulo={titulo}
               fechar={sair}
-              voltar={
-                editor && painel
-                  ? () => {
-                      if (podeFechar()) form(null);
-                    }
-                  : null
-              }
+              voltar={(editor && painel) || (!editor && anterior) ? voltarDetalhe : null}
+              rotuloVoltar={editor ? 'Voltar' : anterior && 'Voltar para ' + anterior.nome}
               salvando={salvando}
             >
               {editor ? (
@@ -708,6 +724,7 @@ function Quadro({ servico, usuario }) {
                 <Detalhe
                   alterarVisibilidade={alterarVisibilidade}
                   somenteRH={servico.somenteRH}
+                  mapaPendente={pendente && aba === 'Organizar'}
                   cadastro={cadastro}
                   setores={setores}
                   detalhar={detalhar}

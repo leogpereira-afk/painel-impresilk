@@ -1,3 +1,7 @@
+## Organograma Vivo · conexões entre setores · codex · 15/12/2026
+
+Edição de vínculos no mapa, navegação, alinhamento e histórico de ações na simulação. Publicação da tela aprovada pela Direção. Manter o RH e o ERP em leitura, sem mudanças no banco ou nas permissões.
+
 ## Organograma Vivo · posições e pessoas · codex · 15/12/2026
 
 Estabilizar a escala do mapa e permitir remover e recolocar fichas na visualização da Direção. Preferência do navegador separada dos ajustes da aba, preservando a consulta do RH, o ERP e o banco.

@@ -1,7 +1,7 @@
 import CartaoRH from './CartaoRH.jsx';
 import { sugerida } from './cadastro.mjs';
 import { listaChefia } from './chefia.mjs';
-import { useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { idsLideres } from './organograma-lideranca.mjs';
 import { Lideranca, quadroDoSetor } from './Detalhe.jsx';
 import { IconeSetor } from './Setor.jsx';
@@ -47,6 +47,7 @@ export function Card({ s, detalhar, raiz, resumoGeral }) {
   return (
     <button
       className={'ov-node' + (raiz ? ' ov-root' : '')}
+      data-setor={s.id}
       data-area={s.area}
       data-farol={s.cor}
       onClick={() => detalhar(s)}
@@ -125,8 +126,39 @@ export function Card({ s, detalhar, raiz, resumoGeral }) {
     </button>
   );
 }
-export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH }) {
+function TituloRamo({ pai, quantidade, detalhar }) {
+  return (
+    <div className="ov-parent">
+      <button type="button" onClick={() => detalhar(pai)} aria-label={'Ver setor superior ' + pai.nome}>
+        <Network aria-hidden="true" />
+        {pai.nome}
+        <span>{quantidade}</span>
+      </button>
+    </div>
+  );
+}
+
+export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH, destacarId }) {
   const No = comRH ? CartaoRH : Card;
+  const arvore = useRef(null);
+  const ultimo = useRef(null);
+  useEffect(() => {
+    const anterior = ultimo.current;
+    if (!destacarId) {
+      anterior?.focus({ preventScroll: true });
+      ultimo.current = null;
+      return;
+    }
+    const alvo = arvore.current.querySelector('[data-setor="' + CSS.escape(destacarId) + '"]');
+    // Um filtro pode ocultar o destino. Mantenha a busca e o último cartão visível.
+    if (!alvo) return;
+    ultimo.current = alvo;
+    alvo.dataset.localizado = 'sim';
+    if (anterior && anterior !== alvo) alvo.scrollIntoView({ block: 'center', inline: 'nearest' });
+    return () => {
+      delete alvo.dataset.localizado;
+    };
+  }, [destacarId]);
   const [q, buscar] = useState(''),
     [lista, trocar] = useState(false);
   const filtrados = setores.filter(
@@ -148,17 +180,15 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH
     if (comRH && prof === 1 && grupos.length === 2 && grupos[0][1].length === 1) {
       return (
         <div className="rh-ramos">
-          <div className="rh-titulos">
-            {grupos.map(([g, filhos]) => (
-              <div className="ov-parent" key={g.id}>
-                <Network />
-                {g.nome}
-                <span>{filhos.length}</span>
-              </div>
+          <div className="rh-grid ov-ramos-ligados">
+            {grupos.map(([pai, grupo]) => (
+              <Fragment key={pai.id}>
+                <TituloRamo pai={pai} quantidade={grupo.length} detalhar={detalhar} />
+                {grupo.map((s) => (
+                  <CartaoRH key={s.id} s={s} detalhar={detalhar} />
+                ))}
+              </Fragment>
             ))}
-          </div>
-          <div className="rh-grid">
-            {grupos.map(([, filhos]) => filhos.map((s) => <CartaoRH key={s.id} s={s} detalhar={detalhar} />))}
           </div>
           {nivel(filhos, prof + 1)}
         </div>
@@ -172,11 +202,7 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH
         {grupos.map(([pai, g]) => (
           <div className="ov-group" key={pai.id} style={{ '--peso': Math.min(g.length, 4) }}>
             {(prof > 0 || pais.length > 1) && (
-              <div className="ov-parent">
-                <Network />
-                {pai.nome}
-                <span>{g.length}</span>
-              </div>
+              <TituloRamo pai={pai} quantidade={g.length} detalhar={detalhar} />
             )}
             <div className="ov-branch" style={{ '--cols': Math.min(g.length, 4) }}>
               {g.map((s) => (
@@ -195,7 +221,7 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH
     ? totalCritico + (totalCritico === 1 ? ' setor crítico' : ' setores críticos')
     : setores.length + ' setores';
   return (
-    <section className="ov-canvas">
+    <section className="ov-canvas" ref={arvore}>
       <div className="ov-tools">
         <label className="ov-search">
           <Search />
@@ -229,7 +255,13 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH
       {busca ? (
         <div className="ov-list">
           {filtrados.map((s) => (
-            <button key={s.id} className="ov-line ov-linecard" onClick={() => detalhar(s)} data-area={s.area}>
+            <button
+              key={s.id}
+              className="ov-line ov-linecard"
+              onClick={() => detalhar(s)}
+              data-area={s.area}
+              data-setor={s.id}
+            >
               <span>
                 <b>{s.nome}</b>
                 {idsLideres(s).length > 0 && <small className="ov-lider-lista">{listaChefia(s)}</small>}

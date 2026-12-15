@@ -5,33 +5,69 @@ export function enquadrar(n) {
   return Math.max(0, Math.min(10000, Math.round(n / 8) * 8));
 }
 const invadiu = (a, b) => Math.abs(a.x - b.x) < w + 6 && Math.abs(a.y - b.y) < h + 6;
+
+// Cada chefia recebe uma faixa na mesma ordem em que aparece no mapa.
+// A altura é sempre a mínima para os cartões do nível, inclusive com várias raízes.
+function alinharNivel(mapa, nivel, andar, colunas) {
+  const linhas = Math.ceil(nivel.length / colunas);
+  const posicionar = (s, x, linha) => {
+    mapa[s.id] = { x: enquadrar(x), y: enquadrar(pad + dy * (andar + linha)) };
+  };
+  const porChefia = new Map();
+  for (const s of nivel) {
+    const pai = mapa[s.pai];
+    if (!porChefia.has(pai)) porChefia.set(pai, []);
+    porChefia.get(pai).push(s);
+  }
+  const grupos = [...porChefia].sort(([a], [b]) => a.x - b.x || a.y - b.y);
+  const minimo = (grupo) => Math.ceil(grupo.length / linhas);
+  let reservadas = grupos.reduce((total, [, grupo]) => total + minimo(grupo), 0);
+  if (reservadas > colunas) {
+    // Se as faixas não couberem lado a lado, só as colunas de fronteira
+    // podem ser compartilhadas. Preencha essas colunas de cima para baixo.
+    let i = 0;
+    for (const [, grupo] of grupos) {
+      for (const s of grupo) {
+        posicionar(s, pad + dx * Math.floor(i / linhas), i % linhas);
+        i++;
+      }
+    }
+    return linhas;
+  }
+  let inicio = pad;
+  for (const [pai, grupo] of grupos) {
+    reservadas -= minimo(grupo);
+    const limite = pad + dx * (colunas - reservadas);
+    const largura = Math.min(grupo.length, Math.floor((limite - inicio) / dx));
+    const centro = pai?.x ?? pad + (dx * (colunas - 1)) / 2;
+    const centralizar = (n, esquerda, direita) =>
+      Math.max(esquerda, Math.min(centro - (dx * (n - 1)) / 2, direita - dx * n));
+    const x = centralizar(largura, inicio, limite);
+    inicio = x + dx * largura;
+    for (let i = 0; i < grupo.length; i += largura) {
+      const fila = grupo.slice(i, i + largura);
+      const esquerda = centralizar(fila.length, x, inicio);
+      fila.forEach((s, j) => posicionar(s, esquerda + dx * j, i / largura));
+    }
+  }
+  return linhas;
+}
+
 export function malha(setores, automatico = false) {
   const ativos = setores.filter((s) => s.ativo);
   const mapa = {};
-  const filas = [];
-  const porId = new Map(ativos.map((s) => [s.id, s]));
-  for (const s of ativos) {
-    let p = s,
-      n = 0;
-    while (p.pai && n < ativos.length) {
-      p = porId.get(p.pai);
-      if (!p) break;
-      n++;
+  if (automatico || ativos.some((s) => !s.posicao)) {
+    const filhos = new Map(ativos.map((s) => [s.id, []]));
+    const raizes = [];
+    for (const s of ativos) (filhos.get(s.pai) ?? raizes).push(s);
+    const niveis = [];
+    let colunas = 1;
+    for (let nivel = raizes; nivel.length; nivel = nivel.flatMap((s) => filhos.get(s.id))) {
+      niveis.push(nivel);
+      colunas = Math.min(5, Math.max(colunas, nivel.length));
     }
-    (filas[n] ??= []).push(s);
-  }
-  const cols = Math.max(1, ...filas.map((g) => Math.min(5, g?.length || 0)));
-  let andar = 0;
-  for (const grupo of filas) {
-    if (!grupo) continue;
-    for (let i = 0; i < grupo.length; i++) {
-      const s = grupo[i];
-      let x = pad + dx * ((i % cols) + (cols - Math.min(grupo.length, cols)) / 2),
-        y = pad + dy * (andar + Math.floor(i / cols));
-      if (grupo.length === 9 && cols === 5 && i >= 5) x += dx;
-      mapa[s.id] = { x: enquadrar(x), y: enquadrar(y) };
-    }
-    andar += Math.ceil(grupo.length / cols);
+    let andar = 0;
+    for (const nivel of niveis) andar += alinharNivel(mapa, nivel, andar, colunas);
   }
   const livres = {};
   // Busca primeiro nas cinco colunas visíveis. Para árvores profundas

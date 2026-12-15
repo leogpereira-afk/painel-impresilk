@@ -7,6 +7,8 @@ import { chefias, equipePorChefia, funcaoChefia } from './chefia.mjs';
 import { Crown, Network, Star } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { estadoPessoa } from './estrutura.mjs';
+import { caminhoSetor } from './vinculos.mjs';
+import './hierarquia-detalhe.css';
 import {
   ChevronRight,
   Pencil,
@@ -312,6 +314,52 @@ function Medidas({ s, metricas, dia, fontes }) {
     </>
   );
 }
+function HierarquiaSetor({ s, setores, detalhar, mapaPendente }) {
+  const caminho = caminhoSetor(setores, s.id);
+  const superior = caminho.at(-2);
+  const filhos = setores.filter((setor) => setor.pai === s.id);
+  return (
+    <nav className="ov-relacoes" aria-label="Hierarquia do setor">
+      {mapaPendente && (
+        <small role="status">Este detalhe mostra os vínculos salvos. Há mudanças pendentes no mapa.</small>
+      )}
+      <div className="ov-relacoes-trilha">
+        <Network aria-hidden="true" />
+        {caminho.map((item, i) => (
+          <Fragment key={item.id}>
+            {!!i && <ChevronRight aria-hidden="true" />}
+            {item.id === s.id ? (
+              <strong aria-current="location">{item.nome}</strong>
+            ) : (
+              <button type="button" onClick={() => detalhar(item)}>
+                {item.nome}
+              </button>
+            )}
+          </Fragment>
+        ))}
+      </div>
+      <small>
+        {superior ? 'Responde a ' + superior.nome : 'Sem setor superior'}
+        {' · '}
+        {!filhos.length
+          ? 'Sem subordinados diretos'
+          : filhos.length === 1
+            ? '1 setor subordinado'
+            : filhos.length + ' setores subordinados'}
+      </small>
+      {filhos.length > 0 && (
+        <div className="ov-relacoes-filhos" role="group" aria-label="Setores subordinados diretos">
+          {filhos.map((filho) => (
+            <button type="button" key={filho.id} onClick={() => detalhar(filho)}>
+              {filho.nome} <ChevronRight aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
+    </nav>
+  );
+}
+
 export function Detalhe({
   s,
   dia,
@@ -322,6 +370,7 @@ export function Detalhe({
   detalhar,
   cadastro,
   somenteRH,
+  mapaPendente,
   alterarVisibilidade,
 }) {
   const ficha = (p) => cadastro?.pessoas.find((v) => v.id === p.rhId);
@@ -335,6 +384,7 @@ export function Detalhe({
   const avulsos = s.equipe.filter((p) => !grupos.some((g) => g.membros.includes(p.id)));
   return (
     <>
+      <HierarquiaSetor s={s} setores={setores} detalhar={detalhar} mapaPendente={mapaPendente} />
       <div className="ov-spread">
         <Farol
           cor={s.cor}
