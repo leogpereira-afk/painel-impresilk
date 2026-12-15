@@ -470,7 +470,7 @@ export function Mapa({
         confirmar={confirmar}
         aviso={erro}
         alterado={alterado}
-        simulacao={servico?.somenteRH}
+        simulacao={servico?.somenteRH && !servico.nuvem}
       />
       {erro && !escolhendo && (
         <p className="ov-warn" role="alert">
@@ -625,7 +625,9 @@ export function Mapa({
             {alterado
               ? 'Alterações pendentes. Salve o mapa para aplicá-las.'
               : 'Arraste pelo título ou use as setas para mover. Shift permite ajustes menores.'}
-            {servico?.somenteRH && ' O mapa fica salvo somente nesta aba.'}
+            {servico?.nuvem
+              ? ' Salvar mapa guarda as posições e ligações para a Direção.'
+              : servico?.somenteRH && ' O mapa fica salvo somente nesta aba.'}
           </small>
           {estado.setores.some((s) => s.posicao) && (
             <button

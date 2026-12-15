@@ -1,43 +1,12 @@
-const formatoUUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
-const limpar = (s) => (typeof s === 'string' ? s.trim().replace(/\s+/g, ' ') : '');
-const chave = (s) =>
-  limpar(s)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+import {
+  chaveEquipe,
+  limparEquipe as limpar,
+  validarEquipes,
+} from '../../../supabase/functions/painel-organograma/modelo.mjs';
+export { maxEquipes, validarEquipes } from '../../../supabase/functions/painel-organograma/modelo.mjs';
 
 // Distingue uma equipe com o nome da opção de desvincular, inclusive em cadastros antigos.
-export const rotuloEquipe = (nome) => (chave(nome) === 'sem equipe' ? 'Equipe “' + nome + '”' : nome);
-
-export const maxEquipes = 100;
-
-// O chamador fornece só a lotação do setor. Ausência não altera o cadastro.
-export function validarEquipes(equipes = [], pessoasDoSetor) {
-  if (!Array.isArray(equipes) || equipes.length > maxEquipes)
-    throw Error('Use uma lista de até 100 equipes por setor.');
-  const disponiveis = new Set(pessoasDoSetor.filter((p) => p.ativo).map((p) => p.id));
-  const ids = new Set(),
-    nomes = new Set(),
-    alocados = new Set();
-  for (const e of equipes) {
-    if (typeof e?.id !== 'string' || !formatoUUID.test(e.id) || ids.has(e.id.toLowerCase()))
-      throw Error('Há equipes com identificação inválida ou repetida.');
-    const nome = chave(e.nome);
-    if (!nome || e.nome.length > 80 || e.nome.includes('\0'))
-      throw Error('Informe um nome de equipe com até 80 caracteres.');
-    if (nomes.has(nome)) throw Error('Já existe uma equipe com esse nome no setor.');
-    ids.add(e.id.toLowerCase());
-    nomes.add(nome);
-    if (!Array.isArray(e.membros)) throw Error('Confira a lista de pessoas da equipe.');
-    for (const id of e.membros) {
-      if (typeof id !== 'string' || !disponiveis.has(id))
-        throw Error('Escolha apenas pessoas ativas deste setor.');
-      if (alocados.has(id)) throw Error('Cada pessoa só pode integrar uma equipe no setor.');
-      alocados.add(id);
-    }
-  }
-  return equipes;
-}
+export const rotuloEquipe = (nome) => (chaveEquipe(nome) === 'sem equipe' ? 'Equipe “' + nome + '”' : nome);
 
 // Alterações imutáveis. Apenas o último rascunho é enviado ao salvar.
 export function revisarEquipes(passos, pessoasDoSetor, { tipo, id, nome, destino, pessoaId }) {

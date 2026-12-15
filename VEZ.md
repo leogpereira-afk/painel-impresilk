@@ -1,3 +1,7 @@
+## Organograma Vivo · versões no Supabase · codex · 15/12/2026
+
+Persistir e reabrir a estrutura compartilhada da Direção, inclusive cartões, posições, ligações, equipes e visibilidade. Publicação autorizada da tabela isolada com RLS, função e tela. RH e ERP continuam em leitura.
+
 ## Organograma Vivo · conexões entre setores · codex · 15/12/2026
 
 Edição de vínculos no mapa, navegação, alinhamento e histórico de ações na simulação. Publicação da tela aprovada pela Direção. Manter o RH e o ERP em leitura, sem mudanças no banco ou nas permissões.

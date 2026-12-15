@@ -23,7 +23,7 @@ export async function lerRH(solicitar, signal) {
 
 // Somente a distribuição do trabalho é editável. Nenhuma ficha nasce, muda de
 // identidade ou é desligada pelo organograma. Nenhuma ficha é persistida.
-function conferirPessoas(base, novo) {
+export function conferirPessoas(base, novo) {
   const cadastrados = new Map(base.pessoas.map((p) => [p.id, p]));
   if (
     cadastrados.size !== novo.pessoas.length ||

@@ -2,6 +2,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { sessaoDoPedido } from "../_shared/cripto.ts";
 import { atenderOrganograma } from "./consulta.mjs";
+import { conferirMapa } from "./modelo.mjs";
+import { versoes } from "./versoes.mjs";
 import { carregarEquipe } from "./equipe.mjs";
 
 const segredo = Deno.env.get("PAINEL_JWT_SECRET");
@@ -22,5 +24,7 @@ Deno.serve((req) => atenderOrganograma(req, {
     if (error || typeof data !== "boolean") throw Error("Acesso indisponível");
     return data;
   },
-  carregar: () => carregarEquipe(sb),
+  carregar: (opcoes: { comFotos: boolean }) => carregarEquipe(sb, opcoes),
+  conferirMapa,
+  ...versoes(sb),
 }));

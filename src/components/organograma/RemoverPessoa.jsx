@@ -9,8 +9,8 @@ export default function RemoverPessoa({ pessoa, alterar, compacto = false, aoRem
       className={compacto ? 'ov-remover-pessoa' : 'ov-btn ov-remover-pessoa'}
       title={texto}
       aria-label={compacto ? 'Remover ' + pessoa.nome + ' do organograma' : texto}
-      onClick={() => {
-        if (alterar(pessoa, false)) aoRemover?.();
+      onClick={async () => {
+        if (await alterar(pessoa, false)) aoRemover?.();
       }}
     >
       <UserRoundMinus aria-hidden="true" />

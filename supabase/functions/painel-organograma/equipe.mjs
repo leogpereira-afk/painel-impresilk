@@ -13,7 +13,6 @@ const colunas = {
     'setor:registro->>setor',
     'subarea:registro->>subarea',
     'gestorId:registro->>gestorId',
-    'fotoDataUrl:registro->>fotoDataUrl',
   ].join(','),
   areas: 'id,apagado,nome:registro->>nome,ordem:registro->>ordem',
   cargos:
@@ -28,10 +27,15 @@ const retrato = (s) =>
     ? s
     : null;
 
-async function ler(sb, colecao) {
+async function ler(sb, colecao, comFotos) {
+  // A validação do mapa precisa do quadro atual, sem transferir os retratos.
+  const campos =
+    colecao === 'colaboradores' && comFotos
+      ? colunas[colecao] + ',fotoDataUrl:registro->>fotoDataUrl'
+      : colunas[colecao];
   const linhas = [];
   for (let n = 0; ; n += 200) {
-    let q = sb.from('registros').select(colunas[colecao]).eq('colecao', colecao).eq('apagado', false);
+    let q = sb.from('registros').select(campos).eq('colecao', colecao).eq('apagado', false);
     if (colecao === 'colaboradores') {
       q = q
         .or('registro->>statusId.is.null,registro->>statusId.neq.inativo')
@@ -45,8 +49,8 @@ async function ler(sb, colecao) {
   }
 }
 
-export async function carregarEquipe(sb) {
-  const registros = await Promise.all(['colaboradores', 'areas', 'cargos'].map((c) => ler(sb, c)));
+export async function carregarEquipe(sb, { comFotos = true } = {}) {
+  const registros = await Promise.all(['colaboradores', 'areas', 'cargos'].map((c) => ler(sb, c, comFotos)));
   if (registros.some((r) => !r.length)) throw Error('Cadastro indisponível');
   return projetarEquipe(...registros);
 }

@@ -1,6 +1,6 @@
 import { idsLideres, camposLideranca } from './organograma-lideranca.mjs';
 import { funcaoChefia } from './chefia.mjs';
-import { validarEquipes } from './equipes-setor.mjs';
+import { validar } from '../../../supabase/functions/painel-organograma/modelo.mjs';
 import { normalizar } from './organograma-motor.mjs';
 
 const modelo = [
@@ -73,135 +73,7 @@ export function estrutura(inicio = {}) {
     historico: [],
   };
 }
-export function validar(e) {
-  const erro = (t) => {
-    throw new Error(t);
-  };
-  if (
-    !e ||
-    !['setores', 'pessoas', 'cobertura', 'vagas', 'historico'].every((k) => Array.isArray(e[k])) ||
-    !e.parametros?.limites ||
-    !Array.isArray(e.parametros.feriados)
-  )
-    erro('Confira o arquivo da estrutura.');
-  const index = (l) => new Map(l.map((v) => [v.id, v]));
-  for (const l of [e.setores, e.pessoas, e.vagas]) {
-    if (
-      index(l).size !== l.length ||
-      l.some(
-        (v) =>
-          !v ||
-          typeof v.id !== 'string' ||
-          Object.hasOwn(Object.prototype, v.id) ||
-          v.id === 'prototype' ||
-          !/^[a-z0-9][a-z0-9_.:-]{0,99}$/i.test(v.id)
-      )
-    )
-      erro('Há identificadores inválidos ou repetidos.');
-  }
-  const setores = index(e.setores),
-    pessoas = index(e.pessoas);
-  if (!e.setores.some((s) => s.ativo)) erro('Mantenha ao menos um setor ativo.');
-  for (const s of e.setores) {
-    if (
-      s.posicao != null &&
-      ![s.posicao.x, s.posicao.y].every((v) => Number.isInteger(v) && v >= 0 && v <= 10000)
-    )
-      erro('Posição de cartão inválida.');
-    if (
-      !s.nome?.trim() ||
-      !Array.isArray(s.skills) ||
-      !Number.isInteger(s.alvo) ||
-      s.alvo < 0 ||
-      s.alvo > 10000
-    )
-      erro('Confira o nome e o quadro previsto de cada setor.');
-    const vistos = new Set();
-    for (let cursor = s; cursor; cursor = setores.get(cursor.pai)) {
-      if (vistos.has(cursor.id)) erro('Um setor não pode ficar abaixo de si mesmo.');
-      vistos.add(cursor.id);
-      if (cursor.pai && (!setores.has(cursor.pai) || (cursor.ativo && !setores.get(cursor.pai).ativo)))
-        erro('Mova antes os setores subordinados para uma área ativa.');
-    }
-    if (s.coLideres !== undefined && (!Array.isArray(s.coLideres) || (!s.dono && s.coLideres.length)))
-      erro('Confira as lideranças do setor.');
-    const lideres = idsLideres(s);
-    const chefias = new Set(lideres);
-    if (chefias.size !== lideres.length) erro('Uma liderança está repetida.');
-    if (lideres.some((id) => !s.ativo || !pessoas.get(id)?.ativo || pessoas.get(id).setorId !== s.id))
-      erro('Escolha uma pessoa ativa no próprio setor.');
-    if (
-      s.gerentes !== undefined &&
-      (!Array.isArray(s.gerentes) ||
-        new Set(s.gerentes).size !== s.gerentes.length ||
-        s.gerentes.some((id) => !chefias.has(id)))
-    )
-      erro('Escolha gerentes entre as lideranças do setor, sem repetições.');
-    validarEquipes(
-      s.equipes,
-      e.pessoas.filter((p) => p.ativo && p.setorId === s.id)
-    );
-  }
-  const vinculos = new Set(),
-    fichas = new Set();
-  for (const p of e.pessoas) {
-    if (
-      p.rhId !== undefined &&
-      p.rhId !== '' &&
-      (typeof p.rhId !== 'string' ||
-        !/^[a-z0-9][a-z0-9_.:-]{0,159}$/i.test(p.rhId) ||
-        Object.hasOwn(Object.prototype, p.rhId) ||
-        p.rhId === 'prototype')
-    )
-      erro('Confira o identificador da ficha do RH.');
-    if (p.ativo && p.rhId) {
-      if (fichas.has(p.rhId)) erro('A ficha do RH já está vinculada a outra pessoa ativa.');
-      fichas.add(p.rhId);
-    }
-    if (!p.nome?.trim() || !p.cargo?.trim() || !Array.isArray(p.skills) || !setores.has(p.setorId))
-      erro('Informe pessoa, cargo e setor.');
-    if (p.ativo && !setores.get(p.setorId).ativo) erro('Mova as pessoas ativas antes de encerrar o setor.');
-    if (!p.ativo || !p.vinculo) continue;
-    if (vinculos.has(p.vinculo)) erro('Esse vínculo de vendedor já está em uso.');
-    vinculos.add(p.vinculo);
-  }
-  for (const v of e.vagas) {
-    if (
-      !setores.has(v.setorId) ||
-      !['Normal', 'Alta', 'Imediata'].includes(v.urgencia) ||
-      v.quantidade > 10000
-    )
-      erro('Confira o setor, a quantidade e a urgência da vaga.');
-    if (v.aberta && !setores.get(v.setorId)?.ativo)
-      erro('Encerre ou transfira as vagas antes de desativar o setor.');
-    if (!v.cargo?.trim() || !v.motivo?.trim() || !Number.isInteger(v.quantidade) || v.quantidade < 1)
-      erro('Complete os dados da vaga.');
-  }
-  if (new Set(e.cobertura.map((c) => c.titularId + '|' + c.substitutoId)).size !== e.cobertura.length)
-    erro('Substituto repetido para o mesmo titular.');
-  for (const c of e.cobertura)
-    if (
-      !pessoas.get(c.titularId)?.ativo ||
-      !pessoas.get(c.substitutoId)?.ativo ||
-      c.titularId === c.substitutoId
-    )
-      erro('Selecione duas pessoas ativas diferentes.');
-  for (const { amarelo: a, vermelho: v } of Object.values(e.parametros.limites)) {
-    if (
-      [a, v].some((n) => n !== null && (!Number.isFinite(n) || n < 0)) ||
-      (a !== null && v !== null && v <= a)
-    )
-      erro('O limite crítico deve ser maior que o de atenção.');
-  }
-  if (
-    e.parametros.feriados.some(
-      (d) =>
-        !/^\d{4}-\d\d-\d\d$/.test(d) || isNaN(Date.parse(d)) || new Date(d).toISOString().slice(0, 10) !== d
-    )
-  )
-    erro('Use feriados válidos no formato AAAA-MM-DD.');
-  return e;
-}
+export { validar };
 
 function editarSetor(antigo, dados) {
   const novo = { ...antigo, ...dados };

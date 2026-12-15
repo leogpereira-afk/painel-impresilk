@@ -16,6 +16,8 @@ import {
   Bell,
   ChevronLeft,
   Clock3,
+  CircleCheck,
+  CloudUpload,
   Download,
   Presentation,
   LayoutGrid,
@@ -24,7 +26,7 @@ import { avaliar, brasilia, atrasada } from '../components/organograma/organogra
 import '../components/organograma/arquivo.css';
 import { arquivoPrivado } from '../components/organograma/arquivo.mjs';
 import { ambiente } from '../components/organograma/dados.js';
-import { diretoRH } from '../components/organograma/rh-direto.mjs';
+import { organogramaRemoto } from '../components/organograma/supabase.mjs';
 import { API } from '../lib/api.js';
 import { comCracha } from '../lib/sessao.js';
 import { registrar, revalidarAtribuicoes } from '../components/organograma/estrutura.mjs';
@@ -106,42 +108,14 @@ function baixar(estado, prefixo = 'estrutura-organograma') {
 export default function OrganogramaVivo({ adaptador, usuario }) {
   const [servico] = useState(
     () =>
-      adaptador || ambiente() || diretoRH((opcoes) => comCracha(API + '/painel-organograma', opcoes), usuario)
+      adaptador ||
+      ambiente() ||
+      organogramaRemoto((opcoes) => comCracha(API + '/painel-organograma', opcoes), usuario)
   );
   return <Quadro servico={servico} usuario={usuario} />;
 }
 function Quadro({ servico, usuario }) {
   const [reuniao, apresentar] = useState(false);
-  const [alterado, alterou] = useState(false);
-  useEffect(() => {
-    if (!servico.somenteRH || !alterado) return;
-    function avisarSaida(e) {
-      e.preventDefault();
-      e.returnValue = '';
-    }
-    function navegar(e) {
-      const link = e.target.closest?.('a[href]');
-      if (
-        !link ||
-        link.target === '_blank' ||
-        link.hasAttribute('download') ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.shiftKey
-      )
-        return;
-      if (!window.confirm('Sair e descartar a simulação desta aba?')) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    }
-    window.addEventListener('beforeunload', avisarSaida);
-    document.addEventListener('click', navegar, true);
-    return () => {
-      window.removeEventListener('beforeunload', avisarSaida);
-      document.removeEventListener('click', navegar, true);
-    };
-  }, [servico, alterado]);
   const [base, carregar] = useState(null),
     [erro, falha] = useState(''),
     [em, marcar] = useState(agora);
@@ -172,10 +146,48 @@ function Quadro({ servico, usuario }) {
   const [secao, mudar] = useState('Posições');
   const [visao, modo] = useState('auto');
   const [equipesPendentes, marcarEquipes] = useState(false);
+  useEffect(() => {
+    if (!servico.nuvem || !(pendente || equipesPendentes || salvando)) return;
+    function avisarSaida(e) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+    function navegar(e) {
+      const link = e.target.closest?.('a[href]');
+      if (
+        !link ||
+        link.target === '_blank' ||
+        link.hasAttribute('download') ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey
+      )
+        return;
+      if (!window.confirm('Há alterações sem confirmação no Supabase. Sair mesmo assim?')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    window.addEventListener('beforeunload', avisarSaida);
+    document.addEventListener('click', navegar, true);
+    return () => {
+      window.removeEventListener('beforeunload', avisarSaida);
+      document.removeEventListener('click', navegar, true);
+    };
+  }, [servico, pendente, equipesPendentes, salvando]);
   const podeFechar = () =>
     !salvando &&
     (!equipesPendentes || window.confirm('Descartar as alterações nas equipes que ainda não foram salvas?'));
   const emEdicao = !!editor || salvando || pendente;
+  function negarAcesso(e) {
+    if (![401, 403].includes(e.status)) return;
+    carregar(null);
+    exibir(null);
+    form(null);
+    apresentar(false);
+    mudou(false);
+    falha(e.message);
+  }
   useEffect(() => {
     let cancelado = false,
       ctrl;
@@ -189,18 +201,12 @@ function Quadro({ servico, usuario }) {
         const r = await servico.consultar(ctrl.signal);
         if (!cancelado) {
           carregar(r);
-          if (!r.simulacao) alterou(false);
           falha('');
           marcar(agora());
         }
       } catch (e) {
         if (!cancelado) {
-          if ([401, 403].includes(e.status)) {
-            carregar(null);
-            exibir(null);
-            alterou(false);
-            apresentar(false);
-          }
+          negarAcesso(e);
           falha(
             e.status
               ? e.message
@@ -244,6 +250,7 @@ function Quadro({ servico, usuario }) {
   const podeDescartarMapa = () =>
     !pendente || window.confirm('Descartar as posições e ligações que ainda não foram salvas?');
   function navegar(destino, confirmado = false) {
+    if (salvando && !confirmado) return;
     if (aba === 'Organizar' && destino === secao) return;
     if (!confirmado && !podeDescartarMapa()) return;
     mudou(false);
@@ -262,6 +269,7 @@ function Quadro({ servico, usuario }) {
   }
   const lista = servico.local ? alertas : base?.alertas || [];
   function abrir(nome, f = '') {
+    if (salvando) return;
     if (nome !== aba && !podeDescartarMapa()) return;
     if (nome !== aba) mudou(false);
     if (nome === 'Organograma' && f) modo('arvore');
@@ -300,19 +308,15 @@ function Quadro({ servico, usuario }) {
     gravar(true);
     try {
       const r = await servico.salvar(novo, base.versao, edicaoEquipes);
-      if (servico.somenteRH) alterou(true);
+      falha('');
       const dados = revalidarAtribuicoes(base.dados, base.estado, r.estado);
-      carregar({
-        ...base,
-        dados,
-        estado: r.estado,
-        versao: r.versao,
-        aviso: r.aviso,
-        simulacao: r.simulacao,
-      });
+      carregar({ ...base, ...r, dados });
       marcar(agora());
       form(null);
       if (painel?.id && !r.estado.setores.some((s) => s.ativo && s.id === painel.id)) exibir(null);
+    } catch (e) {
+      negarAcesso(e);
+      throw e;
     } finally {
       gravar(false);
     }
@@ -331,12 +335,10 @@ function Quadro({ servico, usuario }) {
     : null;
   const fora = base?.fora || [];
   const alterarVisibilidade = editar && servico.somenteRH && servico.exibirPessoa ? mudarVisibilidade : null;
-  function mudarVisibilidade(pessoa, exibirPessoa) {
+  async function mudarVisibilidade(pessoa, exibirPessoa) {
     if (salvando) return false;
     if (!exibirPessoa) {
-      const duracao = base.soNestaAba
-        ? 'A mudança vale só nesta aba.'
-        : 'A escolha fica salva neste navegador.';
+      const duracao = 'A mudança será salva para a Direção no Supabase.';
       const aviso = editor ? ' Os ajustes não salvos desta ficha serão descartados.' : '';
       if (
         !window.confirm(
@@ -352,14 +354,19 @@ function Quadro({ servico, usuario }) {
         return false;
     }
     try {
-      const r = servico.exibirPessoa(pessoa.id, exibirPessoa, base.versao);
+      gravar(true);
+      const r = await servico.exibirPessoa(pessoa.id, exibirPessoa, base.versao);
+      falha('');
       carregar({ ...base, ...r });
       form(null);
       if (painel?.nome === 'Fora do organograma' && !r.fora.length) exibir(null);
       return true;
     } catch (e) {
+      negarAcesso(e);
       window.alert(e.message);
       return false;
+    } finally {
+      gravar(false);
     }
   }
   const vinculados = painel?.ref
@@ -431,7 +438,7 @@ function Quadro({ servico, usuario }) {
           setores={setores}
           fontes={dados.fontes}
           antigas={antigas}
-          local={servico.local}
+          local={servico.local && !servico.nuvem}
           fechar={() => apresentar(false)}
         />
       )}
@@ -477,7 +484,7 @@ function Quadro({ servico, usuario }) {
         <div className="ov-warn" role="alert">
           {erro}
           {base && servico.somenteRH ? ' Exibindo a última leitura desta aba.' : ''}{' '}
-          <button className="ov-btn" onClick={() => reler(versao + 1)}>
+          <button className="ov-btn" disabled={emEdicao || ocupado} onClick={() => reler(versao + 1)}>
             Tentar de novo
           </button>
         </div>
@@ -504,14 +511,15 @@ function Quadro({ servico, usuario }) {
                 </p>
                 <p>
                   Para remover uma pessoa, abra o setor e selecione o nome ou vá a Organizar e escolha
-                  Equipes. A lista Fora do organograma permite recolocar a pessoa. Essa escolha vale para
-                  {base.soNestaAba ? ' esta aba.' : ' sua conta neste navegador.'}
+                  Equipes. Use “Fora do organograma” para recolocar a pessoa.
                 </p>
-                <p>
-                  O quadro previsto começa igual à lotação do RH. Novas pessoas, nomes, cargos e fotos vêm do
-                  RH. Os ajustes de organização são simulações nesta aba e não alteram o cadastro. Uma mudança
-                  na composição do RH reinicia a simulação.
-                </p>
+                {servico.nuvem && (
+                  <p>
+                    A Direção compartilha a estrutura salva no Supabase. Use “Salvar mapa” para guardar
+                    posições e ligações. Nomes, cargos e fotos vêm do RH. Nenhuma edição aqui altera o
+                    cadastro do RH.
+                  </p>
+                )}
                 {!dados.fontes.length && <p>Esta consulta traz apenas os dados da equipe.</p>}
               </details>
             )}
@@ -549,39 +557,44 @@ function Quadro({ servico, usuario }) {
               <Imprimir setores={setores} dataRH={cadastro?.data} />
               {servico.somenteRH ? (
                 <div className="ov-privada">
-                  {base.simulacao && (
+                  {servico.nuvem && (
                     <>
-                      <span role="status">Simulação nesta aba</span>
+                      <span
+                        className={
+                          'ov-nuvem' + (salvando || pendente || !base.versao ? ' ov-nuvem-pendente' : '')
+                        }
+                        role="status"
+                      >
+                        {salvando || pendente || !base.versao ? <CloudUpload /> : <CircleCheck />}
+                        {salvando
+                          ? 'Salvando…'
+                          : pendente
+                            ? 'Mapa ainda não salvo'
+                            : base.versao
+                              ? 'Salvo no Supabase · v' + base.versao + ' · ' + quando(base.salvoEm)
+                              : 'Primeira versão ainda não salva'}
+                      </span>
+                      {!base.versao && !pendente && (
+                        <button
+                          className="ov-btn ov-primary"
+                          disabled={emEdicao || ocupado}
+                          onClick={() => salvar(estado).catch((e) => falha(e.message))}
+                        >
+                          <CloudUpload /> Salvar organograma
+                        </button>
+                      )}
                       <button
                         className="ov-btn"
                         disabled={emEdicao || ocupado}
-                        onClick={() => {
-                          baixar(arquivoPrivado(base), 'Organograma-Impresilk');
-                          alterou(false);
-                        }}
+                        onClick={() => baixar(arquivoPrivado(base), 'Organograma-Impresilk')}
                       >
                         <Download /> Exportar cópia
-                      </button>
-                      <button
-                        className="ov-btn"
-                        disabled={emEdicao || ocupado}
-                        onClick={() => {
-                          if (
-                            alterado &&
-                            !window.confirm('Descartar os ajustes desta aba e voltar ao quadro do RH?')
-                          )
-                            return;
-                          carregar({ ...base, ...servico.descartar() });
-                          alterou(false);
-                          reler((v) => v + 1);
-                        }}
-                      >
-                        Voltar ao RH
                       </button>
                     </>
                   )}
                   <button
                     className="ov-btn ov-atualizar-rh"
+                    title="Recarregar a estrutura salva e consultar o RH"
                     disabled={emEdicao || ocupado}
                     onClick={() => reler((v) => v + 1)}
                   >
@@ -696,7 +709,9 @@ function Quadro({ servico, usuario }) {
             <Cobertura key={filtro} setores={setores} editar={editar} soDescobertos={filtro === 'postos'} />
           )}
           {aba === 'Histórico' && <Historico estado={estado} />}
-          {aba === 'Alertas' && <Alertas alertas={lista} local={servico.local} editar={editar} />}
+          {aba === 'Alertas' && (
+            <Alertas alertas={lista} local={servico.local && !servico.nuvem} editar={editar} />
+          )}
           {titulo && (
             <Lateral
               key={editor ? titulo : atual?.id || titulo}
@@ -743,6 +758,7 @@ function Quadro({ servico, usuario }) {
                   {fora.map((p) => (
                     <button
                       className="ov-row ov-recolocar"
+                      disabled={salvando}
                       key={p.id}
                       aria-label={'Recolocar ' + p.nome + ' no organograma'}
                       onClick={() => alterarVisibilidade(p, true)}
