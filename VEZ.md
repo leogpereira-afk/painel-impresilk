@@ -1,3 +1,7 @@
+## Organograma Vivo · codex · 15/12/2026
+
+Publicação da interface autorizada pelo dono em paralelo às demais revisões. Direção organiza gerentes, líderes, equipes e quadro no arquivo privado aberto na aba. Inclui leitura de indicadores do arquivo, vagas, cobertura, simulação de alertas e PDF. Sem incluir cadastros, publicar servidor, aplicar esquema, agendar envios ou alterar o ERP.
+
 ## Central Comercial · mapas e procedimentos · codex · 15/12/2026
 
 Publicação autorizada em paralelo, preservando as demais revisões. Consulta de treinamento protegida pelo acesso comercial, apresentação no cabeçalho, materiais por etapa e teste. Sem mudança nas permissões, nas rotinas do ERP ou na caixa de e-mail.

@@ -1,0 +1,624 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  UsersRound,
+  ShieldAlert,
+  BriefcaseBusiness,
+  Activity,
+  Sparkles,
+  Settings2,
+  Network,
+  X,
+  RefreshCw,
+  FileClock,
+  Bell,
+  ChevronLeft,
+  Clock3,
+  Download,
+  Presentation,
+  LayoutGrid,
+} from 'lucide-react';
+import { avaliar, brasilia, atrasada } from '../components/organograma/organograma-motor.mjs';
+import AbrirQuadro from '../components/organograma/AbrirQuadro.jsx';
+import { arquivoPrivado } from '../components/organograma/arquivo.mjs';
+import { ambiente, local } from '../components/organograma/dados.js';
+import { registrar, revalidarAtribuicoes } from '../components/organograma/estrutura.mjs';
+import {
+  Arvore,
+  Vagas,
+  Cobertura,
+  Historico,
+  Alertas,
+  Assistente,
+  Estrutura,
+} from '../components/organograma/Visoes.jsx';
+import Editores, { tituloEditor } from '../components/organograma/Editores.jsx';
+import { Detalhe, quando } from '../components/organograma/Detalhe.jsx';
+import '../components/organograma/organograma.css';
+import Reuniao from '../components/organograma/Reuniao.jsx';
+import { Organizar, Mapa } from '../components/organograma/Organizar.jsx';
+import { Imprimir } from '../components/organograma/Impressao.jsx';
+import '../components/organograma/lideranca.css';
+
+const abas = {
+  Organograma: Network,
+  Organizar: LayoutGrid,
+  'Quadro de vagas': BriefcaseBusiness,
+  Cobertura: ShieldAlert,
+  Alertas: Bell,
+  Histórico: FileClock,
+};
+const agora = () => new Date().toISOString();
+function Lateral({ titulo, children, fechar, voltar, salvando }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const d = ref.current;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="ov-drawer"
+      aria-labelledby="ov-title"
+      onCancel={(ev) => {
+        ev.preventDefault();
+        fechar();
+      }}
+    >
+      <div className="ov-dhead">
+        {voltar && (
+          <button className="ov-icon" aria-label="Voltar" onClick={voltar} disabled={salvando}>
+            <ChevronLeft />
+          </button>
+        )}
+        <h2 id="ov-title">{titulo}</h2>
+        <button className="ov-icon" aria-label="Fechar" onClick={fechar} disabled={salvando}>
+          <X />
+        </button>
+      </div>
+      <div className="ov-body">{children}</div>
+    </dialog>
+  );
+}
+function baixar(estado, prefixo = 'estrutura-organograma') {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' }));
+  link.download = prefixo + '-' + brasilia(agora()).dia + '.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+export default function OrganogramaVivo({ adaptador, usuario }) {
+  const [servico, iniciar] = useState(() => adaptador || ambiente());
+  if (!servico) return <AbrirQuadro abrir={(base) => iniciar({ ...local(base, null), arquivo: true })} />;
+  return <Quadro servico={servico} usuario={usuario} fecharArquivo={() => iniciar(null)} />;
+}
+function Quadro({ servico, usuario, fecharArquivo }) {
+  const [reuniao, apresentar] = useState(false);
+  const [alterado, alterou] = useState(false);
+  useEffect(() => {
+    if (!servico.arquivo || !alterado) return;
+    function avisarSaida(e) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+    function navegar(e) {
+      const link = e.target.closest?.('a[href]');
+      if (
+        !link ||
+        link.target === '_blank' ||
+        link.hasAttribute('download') ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey
+      )
+        return;
+      if (!window.confirm('Sair sem baixar as mudanças no organograma?')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    window.addEventListener('beforeunload', avisarSaida);
+    document.addEventListener('click', navegar, true);
+    return () => {
+      window.removeEventListener('beforeunload', avisarSaida);
+      document.removeEventListener('click', navegar, true);
+    };
+  }, [servico, alterado]);
+  const [base, carregar] = useState(null),
+    [erro, falha] = useState(''),
+    [em, marcar] = useState(agora);
+  const [aba, selecionar] = useState('Organograma'),
+    [filtro, filtrar] = useState('');
+  const [painel, exibir] = useState(null),
+    [editor, form] = useState(null),
+    [salvando, gravar] = useState(false);
+  const [versao, reler] = useState(0);
+  // Fragmento local. Não envia a referência ao servidor nem pesquisa o ERP.
+  useEffect(() => {
+    function referencia() {
+      if (!window.location.hash.startsWith('#ficha=')) return;
+      const f = new URLSearchParams(window.location.hash.slice(1));
+      exibir({
+        nome: 'Ficha do item',
+        ref: f.get('ficha'),
+        origem: f.get('origem'),
+        metrica: f.get('indicador'),
+      });
+    }
+    referencia();
+    window.addEventListener('hashchange', referencia);
+    return () => window.removeEventListener('hashchange', referencia);
+  }, []);
+  const [ocupado, aguardar] = useState(false);
+  const [pendente, mudou] = useState(false);
+  const [secao, mudar] = useState('Posições');
+  const [visao, modo] = useState('auto');
+  const [equipesPendentes, marcarEquipes] = useState(false);
+  const podeFechar = () =>
+    !salvando &&
+    (!equipesPendentes || window.confirm('Descartar as alterações nas equipes que ainda não foram salvas?'));
+  const emEdicao = !!editor || salvando || pendente;
+  useEffect(() => {
+    let cancelado = false,
+      ctrl;
+    async function consultar() {
+      marcar(agora());
+      if (document.hidden || emEdicao || ctrl) return;
+      ctrl = new AbortController();
+      aguardar(true);
+      const limite = setTimeout(() => ctrl?.abort(), 30000);
+      try {
+        const r = await servico.consultar(ctrl.signal);
+        if (!cancelado) {
+          carregar(r);
+          falha('');
+          marcar(agora());
+        }
+      } catch (e) {
+        if (!cancelado) {
+          if ([401, 403].includes(e.status)) {
+            carregar(null);
+            exibir(null);
+          }
+          falha(
+            e.status
+              ? e.message
+              : 'Não foi possível atualizar o organograma. Confira a conexão e tente novamente.'
+          );
+        }
+      } finally {
+        clearTimeout(limite);
+        ctrl = null;
+        if (!cancelado) aguardar(false);
+      }
+    }
+    consultar();
+    const timer = setInterval(consultar, 60000);
+    document.addEventListener('visibilitychange', consultar);
+    return () => {
+      cancelado = true;
+      ctrl?.abort();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', consultar);
+    };
+  }, [servico, versao, emEdicao]);
+  const estado = base?.estado;
+  const dados = useMemo(() => {
+    if (!base) return null;
+    return erro ? { ...base.dados, fontes: base.dados.fontes.map((f) => ({ ...f, ok: false })) } : base.dados;
+  }, [base, erro]);
+  const { setores: leitura, alertas } = useMemo(
+    () => (estado ? avaliar(estado, dados, em, base.alertas) : { setores: [], alertas: [] }),
+    [estado, dados, em, base]
+  );
+  const setores = useMemo(
+    () =>
+      leitura.map((s) => ({
+        ...s,
+        equipe: s.equipe.map((p) => ({ ...p, foto: base?.retratos?.[p.rhId]?.fotoDataUrl || '' })),
+      })),
+    [leitura, base]
+  );
+  const mapaAtivo = visao === 'livre' || (visao === 'auto' && setores.some((s) => !!s.posicao));
+  function navegar(destino, confirmado = false) {
+    if (aba === 'Organizar' && destino === secao) return;
+    if (!confirmado && pendente && !window.confirm('Descartar as posições que ainda não foram salvas?'))
+      return;
+    mudou(false);
+    if (destino === 'Meu mapa' || destino === 'Organograma') {
+      modo(destino === 'Meu mapa' ? 'livre' : 'arvore');
+      selecionar('Organograma');
+      filtrar('');
+      return;
+    }
+    if (destino === 'Organizar') {
+      mudar('Posições');
+      selecionar('Organizar');
+      return;
+    }
+    mudar(destino);
+  }
+  const lista = servico.local ? alertas : base?.alertas || [];
+  function abrir(nome, f = '') {
+    if (pendente && nome !== aba && !window.confirm('Descartar as posições que ainda não foram salvas?'))
+      return;
+    if (nome !== aba) mudou(false);
+    if (nome === 'Organograma' && f) modo('arvore');
+    selecionar(nome);
+    filtrar(f);
+    exibir(null);
+    form(null);
+  }
+  const detalhar = (s) => exibir({ id: s.id });
+  function sair() {
+    if (podeFechar()) {
+      if (window.location.hash.startsWith('#ficha='))
+        window.history.replaceState(
+          window.history.state,
+          '',
+          window.location.pathname + window.location.search
+        );
+      form(null);
+      exibir(null);
+    }
+  }
+  async function salvar(novo) {
+    gravar(true);
+    try {
+      const r = await servico.salvar(novo, base.versao);
+      if (servico.arquivo) alterou(true);
+      const dados = revalidarAtribuicoes(base.dados, base.estado, r.estado);
+      carregar({ ...base, dados, estado: r.estado, versao: r.versao, aviso: r.aviso });
+      marcar(agora());
+      form(null);
+      if (painel?.id && !r.estado.setores.some((s) => s.ativo && s.id === painel.id)) exibir(null);
+    } finally {
+      gravar(false);
+    }
+  }
+  const editar = base?.podeEditar
+    ? (tipo, obj = {}) => {
+        const org = Array.isArray(estado[tipo]) && obj.id ? estado[tipo].find((v) => v.id === obj.id) : null;
+        const raw =
+          tipo === 'equipes'
+            ? estado.setores.find((s) => s.id === obj.id)
+            : tipo === 'cobertura'
+              ? estado.pessoas.find((p) => p.id === obj.id)
+              : org;
+        form({ tipo, obj: raw || obj });
+      }
+    : null;
+  const atual = setores.find((s) => s.id === painel?.id);
+  const vinculados = painel?.ref
+    ? setores.flatMap((s) =>
+        s.metricas
+          .filter((m) => m.fonte === painel.origem && (m.id === painel.metrica || painel.origem === 'pcp'))
+          .flatMap((m) => m.itens.filter((i) => i.id === painel.ref).map((i) => ({ m, i, s })))
+      )
+    : [];
+  const titulo = editor ? tituloEditor(editor.tipo, editor.obj) : atual?.nome || painel?.nome;
+  const avisos = setores.filter((s) => s.cor === 'amarelo').length,
+    criticos = setores.filter((s) => s.cor === 'vermelho').length;
+  const soma = (fn) => setores.reduce((n, s) => n + fn(s), 0);
+  const resumo = [
+    [
+      'Pessoas',
+      soma((s) => s.efetivo),
+      soma((s) => s.alvo) + ' previstas · ' + setores.length + ' setores',
+      UsersRound,
+      'azul',
+      'Organograma',
+      '',
+    ],
+    ['Setores críticos', criticos, avisos + ' em atenção', Activity, 'vermelho', 'Organograma', 'vermelho'],
+    [
+      'Postos únicos',
+      soma((s) => s.descobertos.length),
+      'Sem cobertura registrada ou disponível',
+      ShieldAlert,
+      'amarelo',
+      'Cobertura',
+      'postos',
+    ],
+    [
+      'Vagas abertas',
+      soma((s) => s.vagas.reduce((n, v) => n + v.quantidade, 0)),
+      soma((s) => s.faltam) + ' a preencher no quadro',
+      BriefcaseBusiness,
+      'verde',
+      'Quadro de vagas',
+    ],
+  ];
+  const antigas = dados?.fontes.filter((f) => atrasada(f, em)) || [];
+  return (
+    <div className="ov">
+      {reuniao && estado && (
+        <Reuniao
+          setores={setores}
+          fontes={dados.fontes}
+          antigas={antigas}
+          local={servico.local}
+          fechar={() => apresentar(false)}
+        />
+      )}
+      <div className="ov-head">
+        <div>
+          <div className="ov-label">Impresilk · Painel de gestão</div>
+          <h1>Organograma Vivo</h1>
+        </div>
+        {estado && (
+          <div className="ov-actions">
+            <button
+              className="ov-btn ov-apresentar"
+              onClick={() => apresentar(true)}
+              title="Modo reunião"
+              aria-label="Modo reunião"
+            >
+              <Presentation />
+              <span>Reunião</span>
+            </button>
+            <button className="ov-btn ov-magic" onClick={() => exibir({ nome: 'Assistente de IA' })}>
+              <Sparkles /> Assistente de IA
+            </button>
+            {editar && (
+              <>
+                <button className="ov-btn ov-primary" onClick={() => exibir({ nome: 'Editar estrutura' })}>
+                  <Network />
+                  Editar estrutura
+                </button>
+                <button
+                  className="ov-icon"
+                  aria-label="Parâmetros do farol"
+                  title="Parâmetros do farol"
+                  onClick={() => editar('parametros')}
+                >
+                  <Settings2 />
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {erro && (
+        <div className="ov-warn" role="alert">
+          {erro}{' '}
+          <button className="ov-btn" onClick={() => reler(versao + 1)}>
+            Tentar de novo
+          </button>
+        </div>
+      )}
+      {!base && !erro && <p role="status">Carregando setores…</p>}
+
+      {estado && (
+        <>
+          <div className="ov-sync">
+            <details>
+              <summary>
+                <Clock3 />
+                {!dados.fontes.length && <span>Sem dados do ERP</span>}
+                {antigas.length > 0 || erro ? <b>Dados desatualizados</b> : null}
+                {dados.fontes.map((f) => (
+                  <span key={f.id}>
+                    {f.nome} · {quando(f.em)}
+                  </span>
+                ))}
+                <span>Brasília</span>
+              </summary>
+              {dados.fontes.map((f) => (
+                <p key={f.id}>
+                  <b>{f.nome}</b> · {f.detalhe}{' '}
+                  {atrasada(f, em) ? 'Leitura inválida ou com mais de 2 horas. Farol suspenso.' : ''}
+                </p>
+              ))}
+              <p>
+                O farol só considera indicadores atuais com limites definidos. Cinza indica ausência de
+                avaliação.
+              </p>
+            </details>
+            <div className="ov-sync-acoes">
+              <Imprimir setores={setores} />
+              {servico.arquivo ? (
+                <div className="ov-privada">
+                  <span role="status">
+                    {alterado ? 'Alterações só nesta aba' : 'Arquivo privado · dados locais'}
+                  </span>
+                  <button
+                    className="ov-btn ov-primary"
+                    disabled={salvando || pendente}
+                    onClick={() => {
+                      baixar(arquivoPrivado(base), 'Organograma-Impresilk');
+                      alterou(false);
+                    }}
+                  >
+                    <Download />
+                    Salvar arquivo
+                  </button>
+                  <button
+                    className="ov-btn"
+                    disabled={salvando}
+                    onClick={() => {
+                      if (
+                        !(pendente || alterado) ||
+                        window.confirm('Fechar sem baixar as mudanças no organograma?')
+                      )
+                        fecharArquivo();
+                    }}
+                  >
+                    Fechar arquivo
+                  </button>
+                </div>
+              ) : servico.local ? (
+                <div className="ov-preview">
+                  Prévia local · dados fixos
+                  <button className="ov-btn" onClick={() => baixar(estado)}>
+                    <Download />
+                    Exportar estrutura
+                  </button>
+                </div>
+              ) : (
+                <button
+                  className="ov-icon"
+                  aria-label="Atualizar"
+                  disabled={ocupado}
+                  onClick={() => reler(versao + 1)}
+                >
+                  <RefreshCw />
+                </button>
+              )}
+            </div>
+          </div>
+          {servico.local && base.aviso && (
+            <div className="ov-warn" role="alert">
+              {base.aviso}
+            </div>
+          )}
+          <div className="ov-stats">
+            {resumo.map(([nome, n, hint, Icon, cor, destino, f]) => (
+              <button key={nome} onClick={() => abrir(destino, f)}>
+                <span className={'ov-tile ov-' + cor}>
+                  <Icon />
+                </span>
+                <span>
+                  <small>{nome}</small>
+                  <strong>{n}</strong>
+                  <small>{hint}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+          <nav className="ov-tabs" aria-label="Seções do organograma">
+            {Object.entries(abas)
+              .filter(([n]) => editar || n !== 'Organizar')
+              .map(([nome, Icon]) => (
+                <button
+                  aria-label={nome}
+                  aria-current={nome === aba ? 'page' : undefined}
+                  key={nome}
+                  onClick={() => abrir(nome)}
+                >
+                  <Icon />
+                  {nome}
+                  {nome === 'Alertas' && lista.length > 0 && <b>{lista.length}</b>}
+                </button>
+              ))}
+          </nav>
+          {aba === 'Organograma' &&
+            (mapaAtivo ? (
+              <section className="ov-canvas">
+                <Mapa
+                  setores={setores}
+                  estado={estado}
+                  detalhar={detalhar}
+                  ir={navegar}
+                  podeOrganizar={!!editar}
+                />
+              </section>
+            ) : (
+              <Arvore
+                setores={setores}
+                detalhar={detalhar}
+                filtro={filtro}
+                filtrar={filtrar}
+                verMapa={() => navegar('Meu mapa')}
+              />
+            ))}
+          {aba === 'Organizar' && editar && (
+            <Organizar
+              secao={secao}
+              mudar={navegar}
+              setores={setores}
+              estado={estado}
+              retratos={base.retratos}
+              sugestoes={base.sugestoes}
+              servico={servico}
+              aoSalvar={salvar}
+              salvando={salvando}
+              detalhar={detalhar}
+              editar={editar}
+              mudou={mudou}
+              ir={navegar}
+            />
+          )}
+          {aba === 'Quadro de vagas' && <Vagas setores={setores} estado={estado} editar={editar} />}
+          {aba === 'Cobertura' && (
+            <Cobertura key={filtro} setores={setores} editar={editar} soDescobertos={filtro === 'postos'} />
+          )}
+          {aba === 'Histórico' && <Historico estado={estado} />}
+          {aba === 'Alertas' && <Alertas alertas={lista} local={servico.local} editar={editar} />}
+          {titulo && (
+            <Lateral
+              key={titulo}
+              titulo={titulo}
+              fechar={sair}
+              voltar={
+                editor && painel
+                  ? () => {
+                      if (podeFechar()) form(null);
+                    }
+                  : null
+              }
+              salvando={salvando}
+            >
+              {editor ? (
+                <Editores
+                  {...editor}
+                  marcarEquipes={marcarEquipes}
+                  retratos={base.retratos}
+                  estado={estado}
+                  dados={dados}
+                  aoSalvar={(tipo, x) => salvar(registrar(estado, tipo, x, agora()))}
+                  salvando={salvando}
+                />
+              ) : atual ? (
+                <Detalhe
+                  setores={setores}
+                  detalhar={detalhar}
+                  s={atual}
+                  dia={brasilia(em).dia}
+                  fontes={dados.fontes}
+                  editar={editar}
+                  abrir={abrir}
+                />
+              ) : painel.nome === 'Ficha do item' ? (
+                <>
+                  {vinculados.length ? (
+                    <>
+                      <h2>{vinculados[0].i.titulo}</h2>
+                      <small>Referência {painel.ref} · Registro sincronizado</small>
+                      {vinculados.map(({ m, i, s }, j) => (
+                        <div className="ov-ref" key={j}>
+                          <h3>{s.nome}</h3>
+                          <b>{m.nome}</b>
+                          <p>{i.detalhe}</p>
+                          <button
+                            className="ov-btn"
+                            onClick={() => {
+                              sair();
+                              detalhar(s);
+                            }}
+                          >
+                            Ver setor
+                          </button>
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    <p>Esta referência não consta na leitura atual. Confira a atualização da fonte.</p>
+                  )}
+                </>
+              ) : painel.nome === 'Assistente de IA' ? (
+                <Assistente
+                  setores={setores}
+                  detalhar={detalhar}
+                  memoria={servico.arquivo ? null : 'impresilk:ov:ia:' + (usuario || 'privado')}
+                />
+              ) : (
+                <Estrutura setores={setores} editar={editar} />
+              )}
+            </Lateral>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

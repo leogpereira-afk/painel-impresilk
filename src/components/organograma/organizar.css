@@ -1,0 +1,670 @@
+.ov .ov-ava.ov-face {
+  overflow: hidden;
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  justify-content: stretch;
+}
+.ov .ov-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+  display: block;
+}
+.ov .ov-root > .ov-ava {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-color: #ffffff73;
+  background: #455f80;
+  color: white;
+}
+.ov .ov-root:has(> .ov-ava) {
+  padding-left: 71px;
+}
+.ov .ov-root .ov-overall {
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.ov .ov-dot .ov-ava {
+  width: 33px;
+  height: 33px;
+  box-shadow: 0 1px 3px #1428450c;
+}
+.ov .ov-dot:after {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--paper);
+}
+.ov .ov-row .ov-ava {
+  width: 39px;
+  height: 39px;
+}
+.ov .ov-mapbar,
+.ov .ov-hint,
+.ov-map-zoom,
+.ov .ov-worker,
+.ov-departamentos .ov-spread > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ov .ov-mapbar {
+  padding: 13px 18px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.ov-estudio > .ov-mapbar {
+  background: linear-gradient(110deg, var(--paper), var(--bg));
+}
+.ov .ov-mapbar .ov-seg button {
+  padding: 8px 14px;
+}
+.ov .ov-mapbar .ov-seg button[aria-pressed='true'] {
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 5px #13265410;
+}
+.ov .ov-hint {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.ov .ov-hint select {
+  width: auto;
+}
+.ov-map-zoom {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  gap: 0;
+  padding: 2px;
+  color: var(--muted);
+}
+.ov .ov-map-zoom button {
+  font-size: 12px;
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.ov .ov-map-zoom button:hover {
+  background: var(--paper);
+  color: var(--accent);
+}
+.ov .ov-mapbar button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.ov-map-scroll {
+  position: relative;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--wire) 0.75px, transparent 0.9px);
+  background-size: 16px 16px;
+  overflow: auto;
+  max-height: 80vh;
+  min-height: 250px;
+  overscroll-behavior: contain;
+}
+.ov .ov-paper {
+  position: relative;
+  transform-origin: 0 0;
+}
+.ov .ov-paper .ov-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--wire);
+  fill: none;
+  pointer-events: none;
+}
+.ov .ov-wires path {
+  stroke: currentColor;
+  stroke-width: 1.4px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.ov .ov-wires path.ativo {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+.ov .ov-place {
+  position: absolute;
+  user-select: none;
+}
+.ov .ov-place.ov-floating {
+  z-index: 3;
+}
+.ov .ov-place .ov-node {
+  height: 100%;
+  gap: 8px;
+  padding: 12px 14px;
+  overflow: hidden;
+}
+.ov .ov-place .ov-node b {
+  font-size: 14px;
+  line-height: 1.24;
+}
+.ov .ov-place .ov-node .ov-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ov .ov-place .ov-flags {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+}
+.ov .ov-place .ov-node:has(.ov-flags) .ov-members {
+  display: none;
+}
+.ov .ov-place.ov-focus .ov-node {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 10px 26px #152d571a;
+}
+.ov .ov-place.ov-floating .ov-node {
+  box-shadow: 0 20px 42px #152d573b;
+  opacity: 0.95;
+}
+.ov .ov-grip {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: calc(100% - 2px);
+  height: 39px;
+  padding: 6px 10px;
+  justify-content: start;
+  border-radius: 11px 11px 0 0;
+  cursor: grab;
+  touch-action: none;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--area) 7%, var(--paper));
+  text-align: left;
+}
+.ov .ov-grip span {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.12;
+  font-weight: 695;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ov .ov-grip svg {
+  width: 15px;
+  color: var(--area);
+}
+.ov .ov-grip:hover {
+  background: color-mix(in srgb, var(--area) 12%, var(--paper));
+}
+.ov .ov-grip:active {
+  cursor: grabbing;
+}
+.ov .ov-place:has(.ov-grip) .ov-node > .ov-spread:first-child {
+  height: 22px;
+  visibility: hidden;
+}
+.ov .ov-departamentos {
+  background: var(--bg);
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(276px, 100%), 1fr));
+  align-items: stretch;
+}
+.ov .ov-departamentos section {
+  padding: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.ov-departamentos .ov-spread {
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.ov-departamentos .ov-spread > button {
+  font-size: 14px;
+  font-weight: 660;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.ov-departamentos .ov-spread > button:before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  height: 16px;
+  width: 4px;
+  background: var(--area);
+  border-radius: 6px;
+}
+.ov .ov-departamentos section.ov-alvo {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.ov .ov-departamentos button:hover {
+  color: var(--accent);
+}
+.ov .ov-worker {
+  padding: 6px 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  flex-wrap: nowrap;
+}
+.ov .ov-worker .ov-ava {
+  width: 37px;
+  height: 37px;
+}
+.ov .ov-worker button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  text-align: left;
+  cursor: grab;
+  font-size: 13px;
+}
+.ov .ov-worker span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ov .ov-worker small {
+  font-weight: 450;
+  font-size: 11.5px;
+}
+.ov .ov-worker:hover,
+.ov .ov-worker[aria-selected='true'] {
+  background: var(--soft);
+}
+.ov .ov-worker[aria-selected='true'] {
+  border-color: var(--accent);
+}
+.ov .ov-worker button:last-child {
+  padding: 8px;
+}
+.ov .ov-departamentos svg {
+  width: 14px;
+  color: var(--muted);
+}
+.ov .ov-gestao-equipe {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.ov .ov-gestao-equipe button {
+  min-height: 34px;
+  padding: 6px 9px;
+  font-size: 12px;
+  color: var(--muted);
+  justify-content: flex-start;
+  border-radius: 9px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ov .ov-gestao-equipe .ov-editar-lideranca,
+.ov .ov-selo-lider {
+  background: color-mix(in srgb, var(--area) 9%, var(--paper));
+  color: color-mix(in srgb, var(--area) 50%, var(--ink));
+}
+.ov .ov-editar-lideranca span {
+  flex: 1;
+  min-width: 0;
+}
+.ov .ov-gestao-chefia {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 0;
+}
+.ov .ov-gestao-chefia:not([data-funcao='Líder']) :is(svg, b) {
+  color: #87520b;
+}
+:is([data-theme='dark'], .dark) .ov .ov-gestao-chefia:not([data-funcao='Líder']) :is(svg, b) {
+  color: #ffda98;
+}
+.ov .ov-gestao-equipe button:hover {
+  border-color: var(--wire);
+  background: var(--soft);
+}
+.ov .ov-gestao-equipe button svg {
+  color: currentColor;
+}
+.ov .ov-selo-lider {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  margin-left: 5px;
+  font-size: 11px;
+  font-weight: 650;
+}
+.ov .ov-selo-lider:not([data-funcao='Líder']) {
+  color: #794605;
+  background: #ffedc5;
+}
+.ov .ov-add {
+  width: 100%;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  margin-top: 6px;
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 12px;
+}
+@container org (max-width:760px) {
+  .ov .ov-dot .ov-ava {
+    width: 27px;
+    height: 27px;
+  }
+  .ov .ov-mapbar {
+    padding: 10px;
+    gap: 8px;
+  }
+  .ov .ov-mapbar .ov-seg button {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .ov .ov-mapbar .ov-seg {
+    flex: 1;
+  }
+  .ov .ov-mapbar .ov-seg button {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .ov .ov-mapbar .ov-actions {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .ov .ov-hint {
+    font-size: 12px;
+    padding: 10px;
+  }
+  .ov .ov-hint select {
+    max-width: 100%;
+  }
+  .ov .ov-mapbar .ov-actions .ov-btn,
+  .ov .ov-mapbar .ov-actions .ov-primary {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .ov .ov-departamentos {
+    grid-template-columns: 1fr;
+    padding: 10px;
+  }
+  .ov .ov-layout svg {
+    display: none;
+  }
+  .ov .ov-tools select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .ov .ov-tools .ov-btn {
+    flex: 1;
+  }
+  .ov .ov-root:has(> .ov-ava) {
+    padding-left: 62px;
+    gap: 5px;
+  }
+  .ov .ov-root > .ov-ava {
+    width: 38px;
+    height: 38px;
+  }
+}
+@container org (max-width:380px) {
+  .ov .ov-mapbar .ov-seg svg {
+    display: none;
+  }
+  .ov .ov-root .ov-overall {
+    white-space: normal;
+  }
+  .ov .ov-root .ov-summary {
+    font-size: 10px;
+    line-height: 1.3;
+  }
+  .ov .ov-branch .ov-node .ov-count {
+    font-size: 11px;
+  }
+  .ov .ov-branch .ov-node .ov-tag {
+    font-size: 10.5px;
+    padding: 2px 5px;
+  }
+}
+
+.ov .ov-locar {
+  display: flex;
+  position: relative;
+  align-items: center;
+  width: 222px;
+  max-width: 100%;
+  margin-right: auto;
+  flex: 0 1 222px;
+}
+.ov .ov-locar svg {
+  position: absolute;
+  left: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.ov .ov-locar select {
+  padding-left: 33px;
+  min-height: 39px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+}
+.ov .ov-map-scroll {
+  cursor: grab;
+  max-height: max(460px, 80vh);
+  scrollbar-color: var(--wire) transparent;
+  scrollbar-width: thin;
+}
+.ov .ov-map-scroll[data-pan='sim'] {
+  cursor: grabbing;
+}
+.ov .ov-place .ov-node {
+  gap: 6px;
+  padding: 10px 13px;
+}
+.ov .ov-place .ov-node .ov-count {
+  font-size: 11px;
+}
+.ov .ov-place .ov-node .ov-tag {
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+.ov .ov-place .ov-node .ov-dot .ov-ava {
+  width: 30px;
+  height: 30px;
+}
+.ov .ov-place .ov-node .ov-simbolo {
+  width: 23px;
+  height: 23px;
+}
+.ov .ov-place .ov-node .ov-node-head b {
+  font-size: 13.5px;
+}
+.ov .ov-place .ov-node .ov-node-head {
+  min-height: 31px;
+}
+.ov .ov-place .ov-grip {
+  height: 36px;
+  border-radius: 14px 14px 0 0;
+}
+.ov .ov-place:has(.ov-grip) .ov-node > .ov-spread:first-child {
+  min-height: 25px;
+}
+/* No mapa, cada função ocupa uma linha dentro do cartão de altura fixa. */
+.ov .ov-place .ov-node:has(.ov-lideranca[data-mista='true']) {
+  gap: 2px;
+  padding: 7px 11px;
+}
+.ov .ov-place .ov-node .ov-lideranca[data-mista='true'] {
+  display: flex;
+  flex: none;
+  gap: 0;
+  padding-block: 1px;
+}
+.ov .ov-place .ov-lideranca[data-mista='true'] .ov-lider-nomes {
+  display: grid;
+  grid-template-columns: 85px minmax(0, 1fr);
+  align-items: center;
+  flex: 1;
+}
+.ov .ov-place .ov-lideranca[data-mista='true'] small {
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  gap: 3px;
+}
+.ov .ov-place .ov-lideranca[data-mista='true'] .ov-ava {
+  width: 16px;
+  height: 16px;
+  border-width: 1px;
+  font-size: 8px;
+}
+.ov .ov-place .ov-node:has(.ov-nivel:nth-child(3)) .ov-regua {
+  display: none;
+}
+.ov .ov-place .ov-node:has(.ov-nivel:nth-child(3)) .ov-members {
+  min-height: 18px;
+}
+.ov .ov-place .ov-node:has(.ov-nivel:nth-child(3)) .ov-dot .ov-ava {
+  width: 18px;
+  height: 18px;
+  font-size: 8px;
+}
+.ov .ov-place.ov-trocar button.ov-node {
+  border-color: #18bf8d;
+  box-shadow: 0 0 0 3px #18bf8d55;
+}
+.ov .ov-trocar-msg {
+  z-index: 4;
+  position: absolute;
+  bottom: -15px;
+  white-space: nowrap;
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  background: #0e7059;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 12px;
+  box-shadow: 0 3px 14px #0e705933;
+  border-radius: 15px;
+  pointer-events: none;
+}
+.ov .ov-map .ov-hint {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+.ov .ov-map .ov-hint strong {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--accent);
+}
+.ov .ov-map .ov-hint svg {
+  flex: none;
+}
+.ov .ov-mapbar .ov-seg button[aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--accent);
+}
+.ov .ov-map .ov-mapbar:first-child {
+  gap: 9px;
+}
+@container org (max-width:860px) {
+  .ov .ov-estudio > .ov-mapbar {
+    align-items: stretch;
+  }
+  .ov .ov-estudio > .ov-mapbar > div:first-child {
+    display: none;
+  }
+  .ov .ov-estudio > .ov-mapbar .ov-seg {
+    flex: 1;
+  }
+  .ov .ov-estudio > .ov-mapbar .ov-seg button {
+    flex: 1;
+    padding: 7px 5px;
+  }
+  .ov .ov-map .ov-mapbar:first-child > .ov-actions {
+    margin-left: auto;
+  }
+  .ov .ov-locar {
+    width: 160px;
+    flex: 1;
+  }
+  .ov .ov-map .ov-hint strong {
+    display: none;
+  }
+}
+@container org (max-width:740px) {
+  .ov .ov-map .ov-mapbar:first-child > .ov-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ov .ov-map .ov-mapbar:first-child .ov-actions :is(.ov-primary, .ov-btn) {
+    flex: 1;
+  }
+  .ov .ov-locar {
+    min-width: 0;
+  }
+  .ov .ov-map-zoom button {
+    padding: 7px;
+  }
+  .ov .ov-estudio > .ov-mapbar .ov-seg button {
+    font-size: 12px;
+  }
+}
+@container org (max-width:540px) {
+  .ov .ov-estudio > .ov-mapbar .ov-seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+  }
+  .ov .ov-estudio > .ov-mapbar .ov-seg button {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .ov .ov-map .ov-hint {
+    padding: 7px 10px;
+    font-size: 11.5px;
+  }
+  .ov .ov-locar select {
+    min-height: 36px;
+    font-size: 12px;
+  }
+  .ov .ov-mapbar .ov-map-zoom button {
+    padding: 6px;
+  }
+  .ov .ov-map .ov-mapbar:first-child {
+    padding: 8px;
+    gap: 6px;
+  }
+  .ov .ov-mapbar .ov-map-zoom svg {
+    width: 15px;
+  }
+}
+@container org (max-width:370px) {
+  .ov .ov-locar svg {
+    display: none;
+  }
+  .ov .ov-locar select {
+    padding-left: 7px;
+  }
+  .ov .ov-mapbar .ov-map-zoom button {
+    padding: 5px;
+  }
+  .ov .ov-map .ov-mapbar .ov-actions .ov-btn svg {
+    display: none;
+  }
+}

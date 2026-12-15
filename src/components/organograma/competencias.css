@@ -1,0 +1,217 @@
+.ov .ov-cp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: clamp(12px, 1.6vw, 24px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ov .ov-cp-cabecalho,
+.ov .ov-cp-resumo,
+.ov .ov-cp-form,
+.ov .ov-cp-extras,
+.ov .ov-cp-alerta,
+.ov .ov-cp-pessoa,
+.ov .ov-cp-requisito {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ov .ov-cp-cabecalho,
+.ov .ov-cp-resumo,
+.ov .ov-cp-form,
+.ov .ov-cp-extras {
+  flex-wrap: wrap;
+}
+.ov .ov-cp-cabecalho {
+  justify-content: space-between;
+}
+.ov .ov-cp-navegar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 5px;
+  width: min(100%, 350px);
+}
+.ov .ov-cp-navegar select {
+  border-inline-start: 4px solid var(--area, var(--accent));
+  font-weight: 650;
+}
+.ov .ov-cp-resumo span,
+.ov .ov-cp-extras button,
+.ov .ov-cp-alerta {
+  padding: 6px 10px;
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--tint, var(--bg));
+}
+.ov .ov-cp-form {
+  align-items: flex-end;
+  max-width: 610px;
+}
+.ov .ov-cp-form label {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+.ov .ov-cp-extras button {
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 12px;
+  max-width: 100%;
+}
+.ov .ov-cp [role='status']:empty {
+  display: none;
+}
+.ov .ov-cp-rolagem {
+  overflow: auto;
+  position: relative;
+  isolation: isolate;
+  max-height: min(62vh, 640px);
+  scroll-padding: 80px 5px 10px 245px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.ov .ov-cp-tabela {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.ov .ov-cp-tabela :is(th, td) {
+  background: var(--paper);
+  padding: 8px;
+  min-width: 134px;
+  max-width: 240px;
+  text-align: center;
+  white-space: normal;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.ov .ov-cp-tabela thead th {
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.ov .ov-cp-tabela th:first-child {
+  min-width: 235px;
+  width: 235px;
+  padding-inline: 12px;
+  text-align: left;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.ov .ov-cp-tabela thead th:first-child {
+  z-index: 3;
+}
+.ov .ov-cp-tabela tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.ov .ov-cp-tabela tr > :last-child {
+  border-right: 0;
+}
+.ov .ov-cp-tabela tbody tr:is(:hover, :focus-within) > * {
+  background: var(--soft);
+}
+.ov .ov-cp-requisito {
+  justify-content: center;
+  gap: 2px;
+}
+.ov .ov-cp-pessoa small,
+.ov .ov-cp-tabela th > small {
+  font-weight: 500;
+}
+.ov .ov-cp-pessoa button,
+.ov .ov-cp-requisito button {
+  color: var(--muted);
+  min-width: 30px;
+  height: 32px;
+  border-radius: 7px;
+}
+.ov .ov-cp-pessoa button {
+  margin-left: auto;
+}
+.ov .ov-cp-celula {
+  padding: 6px 9px;
+  min-height: 36px;
+  min-width: min(100%, 86px);
+  color: var(--tone, var(--muted));
+  background: var(--tint, var(--bg));
+  border-radius: 9px;
+  font-size: 12px;
+}
+.ov .ov-cp :is(.ov-cp-tabela, .ov-cp-extras) button:enabled:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--paper);
+}
+.ov .ov-cp-dialog {
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  width: min(410px, calc(100vw - 32px));
+  margin: auto;
+  padding: 20px;
+}
+.ov .ov-cp-dialog::backdrop {
+  background: #13263d66;
+}
+.ov .ov-cp-dialog .ov-actions {
+  margin-top: 15px;
+}
+@container org (max-width: 575px) {
+  .ov .ov-cp-tabela :is(th, td),
+  .ov .ov-cp-tabela th:first-child {
+    min-width: 110px;
+    padding: 6px;
+  }
+  .ov .ov-cp-tabela th:first-child {
+    width: 110px;
+  }
+  .ov .ov-cp-rolagem {
+    scroll-padding-left: 112px;
+  }
+  .ov .ov-cp-pessoa {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px;
+  }
+  .ov .ov-cp-pessoa span:not(.ov-ava) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .ov .ov-cp-celula,
+  .ov .ov-cp-pessoa button,
+  .ov .ov-cp-requisito button {
+    min-height: 40px;
+  }
+}
+@container org (max-width: 430px) {
+  .ov .ov-cp-form > * {
+    width: 100%;
+    flex-basis: 100%;
+  }
+}
+
+.ov .ov-cp-pessoa .ov-ava {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+.ov .ov-cp-extras button {
+  min-height: 32px;
+  border: 1px solid var(--line);
+}
+@container org (max-width:575px) {
+  .ov .ov-cp {
+    gap: 10px;
+  }
+  .ov .ov-cp-extras {
+    gap: 5px;
+  }
+  .ov .ov-cp-extras small {
+    width: 100%;
+  }
+}
