@@ -1,0 +1,415 @@
+.ov .rh-contexto {
+  max-width: min(100%, 720px);
+  flex-shrink: 1;
+}
+.ov .rh-contexto summary span {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 580;
+}
+.ov .rh-contexto summary span:after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+  margin-top: -3px;
+}
+.ov .rh-contexto[open] summary span:after {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+.rh-contexto p {
+  padding: 5px 0 0;
+}
+
+.ov .rh-ficha {
+  font-size: 13px;
+  line-height: 1.43;
+  color: var(--muted);
+  padding: 12px;
+  background: var(--bg);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  margin: 10px 0;
+}
+.rh-ficha dl {
+  margin: 6px 0 0;
+}
+.rh-ficha dl div {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding: 5px 0;
+}
+.rh-ficha dd {
+  margin: 0;
+  color: var(--ink);
+}
+.ov .ov-row small.rh-origem {
+  font-size: 11.5px;
+  color: #355e90;
+  white-space: normal;
+}
+.ov .ov-row small.rh-pendente,
+.ov .rh-nome em {
+  font-size: 10.5px;
+  color: #8e4a0f;
+  font-weight: 650;
+  font-style: normal;
+}
+.rh-ramos {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.rh-grid,
+.rh-titulos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.rh-titulos .ov-parent:last-of-type {
+  grid-column: 2/-1;
+}
+.ov .ov-tree button.rh-cartao {
+  padding: 12px 14px;
+  gap: 10px;
+  isolation: isolate;
+}
+.ov .ov-tree button.rh-cartao:focus-visible {
+  outline: 3px solid #2967dc;
+  outline-offset: 2px;
+}
+.ov .ov-tree .rh-cartao .ov-node-head {
+  min-height: 26px;
+}
+.ov .ov-tree .rh-cartao .ov-node-head b {
+  font-size: 15px;
+  letter-spacing: -0.024em;
+  line-height: 1.24;
+}
+.ov .rh-cartao .rh-corpo,
+.ov .rh-cartao .rh-pessoas,
+.ov .rh-chefia {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: center;
+}
+.ov .rh-cartao .rh-corpo {
+  flex: 1;
+}
+.ov .rh-cartao .rh-duas {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+.ov .rh-individuo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.ov .rh-nome {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ov .rh-nome strong {
+  font-size: 13px;
+  letter-spacing: -0.007em;
+  font-weight: 630;
+  line-height: 1.25;
+}
+.ov .rh-nome small {
+  font-size: 11.5px;
+  line-height: 1.26;
+  font-weight: 460;
+}
+.ov .rh-duas .rh-individuo {
+  gap: 5px;
+}
+.ov .rh-duas .rh-nome strong {
+  font-weight: 550;
+  font-size: 12px;
+}
+.ov .rh-cartao .ov-ava {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px #1b406a19;
+  background: color-mix(in srgb, var(--area) 10%, white);
+  color: color-mix(in srgb, var(--area) 72%, var(--ink));
+}
+.ov .rh-cartao .rh-duas .ov-ava {
+  width: 30px;
+  height: 30px;
+}
+.ov .rh-chefia {
+  background: color-mix(in srgb, var(--area) 8%, #fff);
+  padding: 7px 9px;
+  border-radius: 10px;
+  gap: 7px;
+}
+.ov .rh-chefia .ov-ava {
+  box-shadow: 0 0 0 1.3px #deab50;
+}
+.ov .rh-chefe .rh-nome small {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #835009;
+  font-weight: 700;
+}
+.ov .rh-chefe .rh-nome svg {
+  width: 13px;
+  height: 13px;
+  color: #a66c0b;
+  fill: #f8d36740;
+}
+.ov .rh-risco,
+.ov .rh-extras span {
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.ov .rh-risco,
+.ov .rh-risco svg {
+  color: #b53d45;
+}
+.ov .rh-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ov .rh-extras span {
+  color: var(--accent);
+  background: var(--soft);
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.ov .rh-vazio {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-weight: 490;
+  font-size: 12px;
+  padding: 10px 11px;
+  border: 1px dashed #c1cfe0;
+  border-radius: 9px;
+}
+.ov .ov-tree .ov-roots .rh-cartao.ov-root {
+  max-width: 590px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 10px;
+  padding: 11px 17px 14px;
+}
+.ov .ov-tree .rh-cartao.ov-root .ov-node-head {
+  grid-column: 1;
+  grid-row: 1;
+  justify-content: start;
+}
+.ov .ov-tree .rh-cartao.ov-root .ov-node-head b {
+  flex: none;
+  font-size: 16px;
+}
+.ov .rh-cartao.ov-root .ov-simbolo {
+  background: none;
+  width: auto;
+}
+.ov .rh-cartao.ov-root .ov-simbolo svg {
+  color: #ffda89;
+}
+.ov .rh-cartao.ov-root .ov-lotacao {
+  grid-column: 2;
+  grid-row: 1;
+}
+.ov .rh-cartao.ov-root .rh-corpo {
+  display: flex;
+  align-items: center;
+  grid-column: 1/-1;
+  gap: 15px;
+}
+.ov .rh-cartao.ov-root .rh-pessoas {
+  flex: 1;
+  display: flex;
+  gap: 14px;
+  justify-content: space-around;
+}
+.ov .rh-cartao.ov-root .rh-individuo {
+  min-width: 0;
+}
+.ov .rh-cartao.ov-root .rh-nome small {
+  color: #cfdef1;
+}
+.ov .rh-cartao.ov-root .rh-nome svg {
+  color: #ffda89;
+}
+.ov .rh-cartao.ov-root .rh-chefia {
+  background: none;
+  padding: 0 14px 0 0;
+  border-radius: 0;
+  border-right: 1px solid #a9bfd263;
+}
+.ov .rh-cartao.ov-root .ov-ava {
+  border: 1px solid #90aaca;
+  background: #365880;
+  color: white;
+}
+.ov .rh-cartao.ov-root .rh-chefia .ov-ava {
+  width: 39px;
+  height: 39px;
+}
+.ov .rh-cartao.ov-root .rh-chefe strong {
+  font-size: 14px;
+}
+.ov .rh-cartao.ov-root .rh-extras {
+  grid-column: 1/-1;
+}
+@container org (max-width:1100px) {
+  .ov .ov-tree button.rh-cartao {
+    padding: 10px;
+    gap: 8px;
+  }
+  .ov .ov-tree .rh-cartao .ov-node-head b {
+    font-size: 14px;
+  }
+  .ov .rh-cartao .rh-duas .ov-ava {
+    width: 26px;
+    height: 26px;
+  }
+}
+@container org (max-width:840px) {
+  .rh-grid,
+  .rh-titulos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .rh-titulos {
+    margin-top: 9px;
+  }
+  .ov .rh-titulos .ov-parent {
+    font-size: 11px;
+  }
+  .ov .rh-titulos .ov-parent:last-of-type {
+    grid-column: 2;
+  }
+}
+@container org (max-width:620px) {
+  .ov .rh-cartao.ov-root .rh-corpo {
+    gap: 10px;
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .ov .rh-cartao.ov-root .rh-chefia {
+    border: 0;
+    padding: 0;
+  }
+  .ov .rh-cartao.ov-root .rh-pessoas {
+    justify-content: flex-start;
+    gap: 18px;
+  }
+  .ov .rh-cartao.ov-root .rh-pessoas .ov-ava {
+    width: 28px;
+    height: 28px;
+    font-size: 10px;
+  }
+  .ov .rh-cartao .ov-node-head .rh-risco {
+    display: none;
+  }
+  .ov .rh-cartao .ov-ava {
+    width: 31px;
+    height: 31px;
+  }
+  .ov .rh-individuo {
+    gap: 6px;
+  }
+  .ov .rh-nome strong {
+    font-size: 12px;
+  }
+  .ov .rh-nome small {
+    font-size: 11px;
+  }
+  .ov .rh-titulos .ov-parent {
+    height: auto;
+    margin-bottom: 9px;
+    gap: 4px;
+  }
+  .ov .rh-titulos .ov-parent:after {
+    display: none;
+  }
+  .ov .rh-titulos .ov-parent svg {
+    display: none;
+  }
+  .ov .ov-tree .rh-cartao .ov-node-head b {
+    font-size: 13px;
+  }
+  .ov .ov-tree .rh-cartao .ov-node-head {
+    gap: 5px;
+  }
+  .ov .rh-cartao .rh-chefia {
+    padding: 6px;
+  }
+  .ov .rh-cartao.ov-root .rh-chefia {
+    padding: 0;
+  }
+}
+@container org (max-width:510px) {
+  .ov .ov-tree .ov-branch,
+  .ov .rh-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov .ov-tree button.rh-cartao {
+    padding: 11px 14px;
+    gap: 9px;
+  }
+  .ov .ov-tree .rh-cartao .ov-node-head b {
+    font-size: 15px;
+  }
+  .ov .rh-cartao .ov-node-head .rh-risco {
+    display: inline-flex;
+  }
+  .ov .rh-cartao .ov-ava {
+    width: 35px;
+    height: 35px;
+  }
+  .ov .rh-titulos {
+    display: none;
+  }
+  .ov .rh-ramos {
+    margin-top: 10px;
+  }
+  .ov .rh-nome strong {
+    font-size: 13px;
+  }
+  .ov .rh-cartao .rh-nome small {
+    font-size: 11.5px;
+  }
+  .ov .rh-cartao .rh-chefe .rh-nome small {
+    font-size: 10px;
+  }
+  .ov .rh-cartao.ov-root .rh-nome strong {
+    font-size: 12px;
+  }
+  .ov .rh-cartao.ov-root .rh-pessoas {
+    gap: 14px;
+  }
+  .ov .ov-actions button.ov-btn {
+    white-space: normal;
+  }
+  .ov .rh-contexto summary {
+    gap: 5px;
+  }
+}

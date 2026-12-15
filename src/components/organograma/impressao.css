@@ -46,12 +46,12 @@
     justify-content: space-between;
     background: linear-gradient(108deg, #102641, #1e4776);
     color: white;
-    padding: 6mm 8mm;
+    padding: 4mm 7mm;
     border-radius: 4mm;
-    margin-bottom: 5mm;
+    margin-bottom: 3mm;
   }
   .ov-print header h1 {
-    font-size: 25pt;
+    font-size: 22pt;
     letter-spacing: -0.04em;
     margin: 1mm 0;
   }
@@ -76,134 +76,192 @@
     padding: 1mm 2mm 1mm 6mm;
   }
   .ov-p-somas strong {
-    font-size: 23pt;
+    font-size: 21pt;
     letter-spacing: -0.04em;
     font-weight: 680;
+  }
+  .ov-print .ov-p-pagina {
+    min-height: 269mm;
+    display: flex;
+    flex-direction: column;
+  }
+  .ov-print .ov-p-pagina > * {
+    flex-shrink: 0;
   }
   .ov-p-raizes {
     display: flex;
     justify-content: center;
-    gap: 4mm;
     flex-wrap: wrap;
+    gap: 3mm;
   }
   .ov-p-raizes .ov-p-setor {
-    width: 93mm;
+    width: 71%;
+    background: #eaf1fb;
+    border-color: #c7d7ea;
+    border-top-color: var(--area);
+  }
+  .ov-p-raizes .ov-p-pessoas {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3mm;
   }
   .ov-p-nivel {
-    display: flex;
-    gap: 4mm;
-    flex-wrap: wrap;
-    margin-top: 3mm;
+    margin-top: 2.4mm;
   }
-  .ov-p-grupo {
-    flex: var(--cols) 1 calc(58mm * var(--cols));
-    min-width: 0;
-  }
-  .ov-p-grupo h2 {
+  .ov-p-nivel h2 {
     display: flex;
-    gap: 2mm;
+    gap: 1.8mm;
     align-items: center;
-    font-size: 10pt;
-    color: #526886;
-    margin: 1mm 0 2.5mm;
+    font-size: 10.5pt;
+    color: #425e80;
+    margin: 0 0 1.5mm;
     break-after: avoid;
   }
-  .ov-p-grupo h2 span {
-    height: 1px;
-    background: var(--line);
+  .ov-p-nivel h2::after {
+    content: '';
+    height: 0.3mm;
+    background: #d4dfec;
     flex: 1;
   }
-  .ov-p-grupo > div {
+  .ov-p-grade {
     display: grid;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-    gap: 4mm;
+    gap: 2.6mm 3.5mm;
   }
   .ov-p-setor {
-    padding: 3.5mm;
-    border: 1px solid var(--line);
-    border-top: 1mm solid var(--area);
-    border-radius: 3.5mm;
-    background: #f8fafd;
+    padding: 2.1mm 2.7mm;
+    border: 0.28mm solid var(--line);
+    border-top: 0.85mm solid var(--area);
+    border-radius: 3mm;
+    background: linear-gradient(125deg, color-mix(in srgb, var(--area) 4%, white), white 75%);
     break-inside: avoid;
     overflow-wrap: anywhere;
-    min-height: 35mm;
+  }
+  .ov-p-origem {
+    font-size: 7.3pt;
+    line-height: 1;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 1mm;
   }
   .ov-p-nome {
     display: flex;
-    gap: 2mm;
+    gap: 1.8mm;
     align-items: center;
-    font-size: 11.5pt;
+    font-size: 11pt;
     letter-spacing: -0.02em;
+  }
+  .ov-print .ov-p-nome .ov-simbolo {
+    width: 5.3mm;
+    height: 5.3mm;
+    border-radius: 1.4mm;
+  }
+  .ov-print .ov-p-nome .ov-simbolo svg {
+    width: 3.6mm;
+    height: 3.6mm;
   }
   .ov-p-nome > span:last-child {
     margin-left: auto;
     white-space: nowrap;
     color: var(--muted);
-    font-size: 10pt;
+    font-size: 9pt;
     font-weight: 680;
   }
   .ov-p-pessoas {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(30mm, 100%), 1fr));
-    gap: 1.8mm;
-    margin-top: 3mm;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.8mm;
+    margin-top: 1.4mm;
   }
   .ov-p-pessoas > div {
     display: flex;
     align-items: center;
-    gap: 1.5mm;
-    font-size: 10pt;
+    gap: 1.4mm;
+    font-size: 9pt;
+    line-height: 1.15;
+    min-width: 0;
   }
   .ov-p-pessoas .ov-ava {
-    height: 8.7mm;
-    width: 8.7mm;
-    border: 1px solid var(--line);
-    font-size: 8pt;
+    flex: none;
+    height: 7.6mm;
+    width: 7.6mm;
+    border: 0.25mm solid var(--line);
+    font-size: 7pt;
+  }
+  .ov-p-ficha {
+    display: grid;
+    gap: 0.25mm;
+    min-width: 0;
+  }
+  .ov-p-ficha strong {
+    font-weight: 630;
+    letter-spacing: -0.01em;
+  }
+  .ov-print .ov-p-ficha small {
+    color: #43586e;
+    font-size: 7.8pt;
+    line-height: 1.14;
+  }
+  .ov-p-etiquetas {
+    margin-left: auto;
+    display: grid;
+    gap: 0.45mm;
+  }
+  .ov-p-etiquetas em {
+    white-space: nowrap;
+    border-radius: 1.1mm;
+    background: #fff1cd;
+    color: #794511;
+    padding: 0.5mm 0.95mm;
+    font-size: 7.3pt;
+    font-weight: 640;
+    font-style: normal;
   }
   .ov-p-pessoas .ov-p-lider {
-    grid-column: 1/-1;
     background: #e6effc;
-    border-radius: 2.5mm;
-    padding: 1.1mm 2.2mm;
-    font-size: 11pt;
+    border-radius: 1.8mm;
+    padding: 0.55mm 1.25mm;
   }
   .ov-p-pessoas .ov-p-lider:not([data-funcao='Líder']) {
-    background: #fff0ce;
+    background: #fff3de;
   }
-  .ov-p-lider small {
-    display: inline-flex;
-    align-items: center;
-    gap: 1mm;
-    font-size: 8pt;
-    font-weight: 690;
-    text-transform: uppercase;
-    color: #2056a0;
-    margin-left: 3mm;
+  .ov-p-pessoas .ov-p-lider strong {
+    font-weight: 730;
   }
+  .ov-p-lider .ov-p-ficha small,
   .ov-print td [data-funcao='Líder'] b {
     color: #2056a0;
+    font-weight: 650;
   }
-  .ov-p-lider:not([data-funcao='Líder']) small,
+  .ov-p-lider:not([data-funcao='Líder']) .ov-p-ficha small,
   .ov-print td [data-funcao]:not([data-funcao='Líder']) b {
     color: #815009;
   }
-  .ov-p-lider svg {
-    width: 3.5mm;
-    height: 3.5mm;
+  .ov-p-lider .ov-p-ficha svg {
+    width: 2.85mm;
+    height: 2.85mm;
+    margin-right: 1mm;
   }
   .ov-print footer {
-    color: #536981;
-    font-size: 10pt;
-    padding-top: 3mm;
-    margin-top: 5mm;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 5mm;
+    color: #435e7c;
+    font-size: 9.2pt;
+    padding-top: 2.4mm;
+    margin-top: auto;
     border-top: 1px solid var(--line);
+  }
+  .ov-print .ov-p-nivel:last-of-type,
+  .ov-print table {
+    margin-bottom: 2.7mm;
   }
   .ov-print table {
     width: 100%;
     border-spacing: 0;
     border-collapse: collapse;
-    font-size: 10.5pt;
-    line-height: 1.3;
+    font-size: 10pt;
+    line-height: 1.23;
     table-layout: fixed;
   }
   .ov-print tr {
@@ -211,7 +269,7 @@
   }
   .ov-print :is(td, th) {
     text-align: center;
-    padding: 4.1mm 2.6mm;
+    padding: 2.9mm 2.1mm;
     overflow-wrap: anywhere;
     border-bottom: 1px solid var(--line);
   }
@@ -224,13 +282,13 @@
     text-align: left;
   }
   .ov-print thead th:first-child {
-    width: 18%;
+    width: 16%;
   }
   .ov-print thead th:nth-child(2) {
-    width: 15%;
+    width: 19%;
   }
   .ov-print thead th:nth-child(3) {
-    width: 32%;
+    width: 33%;
   }
   .ov-print tbody th {
     border-left: 1mm solid var(--area);
@@ -239,7 +297,7 @@
     background: #f7f9fc;
   }
   .ov-print td:nth-child(n + 4) {
-    font-size: 12pt;
+    font-size: 11.5pt;
     font-weight: 650;
   }
   .ov-print td:nth-child(5) {

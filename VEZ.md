@@ -1,3 +1,7 @@
+## Organograma Vivo por setores · codex · 15/12/2026
+
+Publicação da interface por setores autorizada pela Direção. Manter o cadastro de referência e os retratos somente no arquivo privado aberto na aba. Destacar os agrupamentos sugeridos, preservar os arquivos antigos, a edição de equipes e o relatório de lotação. Sem mudanças de acesso, integrações, ERP ou banco de produção.
+
 ## Publicação da Central e dos salvamentos · codex · 15/12/2026
 
 Publicação autorizada pelo dono, preservando o Organograma Vivo e os mapas. A consulta agregada e a função de backup foram publicadas e conferidas antes da interface. Em Sistemas e configurações, a Direção pode consultar o armazenamento e registrar uma medição diária. A leitura não grava histórico. A equipe continua com os acessos dos próprios módulos. Sem restauração, troca de credenciais, limpeza de filas ou alteração no ERP.

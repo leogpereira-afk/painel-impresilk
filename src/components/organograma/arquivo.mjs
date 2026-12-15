@@ -1,3 +1,4 @@
+import { cadastroDoQuadro } from './cadastro.mjs';
 import { validar, estrutura } from './estrutura.mjs';
 import { avaliar } from './organograma-motor.mjs';
 const formato = 'impresilk.organograma.v1';
@@ -17,9 +18,16 @@ function retratosDoQuadro(estado, fotos) {
 }
 
 // A cópia não inclui sugestões de fichas, fotos avulsas ou registros de outras sessões.
-export function arquivoPrivado({ estado, dados, retratos }) {
+export function arquivoPrivado({ estado, dados, retratos, cadastro }) {
   validar(estado);
-  return { formato, estado, retratos: retratosDoQuadro(estado, retratos), dados: dados || padrao() };
+  const rh = cadastroDoQuadro(cadastro, estado);
+  return {
+    formato,
+    estado,
+    ...(rh ? { cadastro: rh } : {}),
+    retratos: retratosDoQuadro(estado, retratos),
+    dados: dados || padrao(),
+  };
 }
 export function lerArquivo(entrada = estrutura()) {
   const bruto = entrada?.formato === formato ? entrada : { estado: entrada };
@@ -32,7 +40,9 @@ export function lerArquivo(entrada = estrutura()) {
   if (
     estado.historico.some((h) => !camposTexto(h, ['em', 'acao'])) ||
     [...estado.pessoas, ...estado.setores].some(
-      (s) => !s.skills.every((v) => typeof v === 'string') || !camposTexto(s, ['area', 'vinculo'])
+      (s) =>
+        !s.skills.every((v) => typeof v === 'string') ||
+        !camposTexto(s, ['area', 'vinculo', 'origemRH', 'setorBase'])
     ) ||
     dados.fontes.some((f) => !camposTexto(f, ['id', 'nome', 'em', 'detalhe'])) ||
     dados.metricas.some(

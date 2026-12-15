@@ -1,0 +1,129 @@
+import { ChevronRight, Crown, Star, UsersRound, ShieldAlert, UserRoundPlus, Network } from 'lucide-react';
+import { IconeSetor } from './Setor.jsx';
+import { Farol, Iniciais, quadroDoSetor } from './Detalhe.jsx';
+import { chefias, funcaoChefia } from './chefia.mjs';
+import { origem, sugerida } from './cadastro.mjs';
+
+function Pessoa({ p, s, gestao = false, compacto = false }) {
+  const funcao = funcaoChefia(s, p);
+  const Icone = funcao === 'Líder' ? Star : Crown;
+  const identificacao = [
+    p.nome,
+    p.cargo,
+    origem(p),
+    p.ausente ? 'Ausente' : '',
+    p.semEmpresa ? 'Sem empresa informada' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const proposta = sugerida(p);
+  return (
+    <span className={'rh-individuo' + (gestao ? ' rh-chefe' : '')} title={identificacao}>
+      <Iniciais foto={p.foto} nome={p.nome} />
+      <span className="rh-nome">
+        {gestao && (
+          <small>
+            <Icone aria-hidden="true" />
+            {s.id === 'diretoria' && p.cargo === 'Diretor' ? 'Diretor' : funcao}
+          </small>
+        )}
+        <strong>
+          {p.nome}
+          {proposta && <i className="rh-sugestao" aria-label="Setor proposto" title={origem(p)} />}
+        </strong>
+        {((!gestao && !compacto) || (s.id === 'diretoria' && !gestao)) && <small>{p.cargo}</small>}
+        {p.ausente && <em>Ausente</em>}
+        {p.semEmpresa && <em>Empresa não informada</em>}
+      </span>
+    </span>
+  );
+}
+export default function CartaoRH({ s, detalhar, raiz }) {
+  const gestores = chefias(s),
+    demais = s.equipe.filter((p) => !gestores.includes(p));
+  const vagas = s.vagas.reduce((n, v) => n + v.quantidade, 0);
+  const compacto = demais.length > 2 || gestores.length > 1;
+  const previstos = s.alvo > 0;
+  const aviso = s.faltam
+    ? s.faltam + ' a preencher'
+    : s.efetivo > s.alvo
+      ? s.efetivo - s.alvo + ' acima'
+      : '';
+  return (
+    <button
+      type="button"
+      className={'ov-node rh-cartao' + (raiz ? ' ov-root' : '')}
+      onClick={() => detalhar(s)}
+      aria-label={'Abrir ' + s.nome}
+      aria-description={[quadroDoSetor(s), ...s.equipe.map((p) => p.nome)].join('. ')}
+      data-area={s.area}
+      data-farol={s.cor}
+      data-setor={s.id}
+    >
+      <span className="ov-spread ov-node-head">
+        <IconeSetor id={s.id} />
+        <b>{s.nome}</b>
+        {s.cor !== 'cinza' && <Farol cor={s.cor} />}
+        {s.descobertos.length > 0 && !raiz && (
+          <span className="rh-risco" title="Postos únicos sem substituto registrado">
+            <ShieldAlert />
+            {s.descobertos.length}
+          </span>
+        )}
+        <ChevronRight aria-hidden="true" />
+      </span>
+      <span className="rh-corpo">
+        {gestores.length > 0 && (
+          <span className="rh-chefia">
+            {gestores.map((p) => (
+              <Pessoa key={p.id} s={s} p={p} gestao />
+            ))}
+          </span>
+        )}
+        {demais.length > 0 && (
+          <span className={'rh-pessoas' + (compacto ? ' rh-duas' : '')}>
+            {demais.map((p) => (
+              <Pessoa key={p.id} s={s} p={p} compacto={compacto} />
+            ))}
+          </span>
+        )}
+        {!s.efetivo && (
+          <span className="rh-vazio">
+            <UserRoundPlus />
+            Sem pessoa vinculada
+          </span>
+        )}
+      </span>
+      {(s.equipes?.length > 0 || vagas > 0 || s.cap.sugerir) && (
+        <span className="rh-extras">
+          {!!s.equipes?.length && (
+            <span>
+              <Network /> {s.equipes.length} {s.equipes.length === 1 ? 'equipe' : 'equipes'}
+            </span>
+          )}
+          {vagas > 0 && (
+            <span>
+              {vagas} {vagas === 1 ? 'vaga aberta' : 'vagas abertas'}
+            </span>
+          )}
+          {s.cap.sugerir && <span>Rever capacidade</span>}
+        </span>
+      )}
+      <span className="ov-lotacao" title={quadroDoSetor(s)}>
+        <span>
+          <UsersRound />
+          {previstos ? 'Preenchidas' : 'Previsão a definir'}
+          {previstos && (
+            <strong>
+              {s.efetivo} de {s.alvo}
+            </strong>
+          )}
+        </span>
+        {aviso && <em>{aviso}</em>}
+        <span className="ov-regua" aria-hidden="true">
+          <i style={{ width: (previstos ? Math.min(100, (100 * s.efetivo) / s.alvo) : 0) + '%' }} />
+        </span>
+      </span>
+    </button>
+  );
+}

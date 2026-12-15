@@ -58,7 +58,7 @@ export default function AbrirQuadro({ abrir }) {
             <FolderOpen />
             {lendo ? 'Lendo arquivo…' : 'Abrir arquivo privado'}
           </button>
-          <small>Organograma-Impresilk.json ou uma cópia salva por você</small>
+          <small>Organograma-Setores.json ou a última cópia que você salvou</small>
           {erro && <p role="alert">{erro}</p>}
           <button className="ov-btn" type="button" onClick={() => abrir(lerArquivo())} disabled={lendo}>
             Começar com setores vazios

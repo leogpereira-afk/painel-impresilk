@@ -1,3 +1,5 @@
+import { DadosRH, gestor } from './FichaSetor.jsx';
+import { origem } from './cadastro.mjs';
 import { rotuloEquipe } from './equipes-setor.mjs';
 import { idsLideres } from './organograma-lideranca.mjs';
 import { chefias, equipePorChefia, funcaoChefia } from './chefia.mjs';
@@ -51,6 +53,7 @@ export function Iniciais({ nome, foto }) {
       {nome
         .trim()
         .split(/\s+/)
+        .filter((p, i) => !i || !/^(?:d[ao]s?|de|e)$/i.test(p))
         .slice(0, 2)
         .map((p) => p[0])
         .join('')
@@ -96,7 +99,9 @@ export function Lideranca({ s, compacta = false }) {
               <small>
                 <Icone aria-hidden="true" />
                 {pessoas.length === 1
-                  ? funcao
+                  ? s.id === 'diretoria' && pessoas[0].cargo === 'Diretor'
+                    ? 'Diretor'
+                    : funcao
                   : pessoas.length +
                     (funcao === 'Gerente' ? ' gerentes' : funcao === 'CEO' ? ' CEOs' : ' líderes')}
               </small>
@@ -306,8 +311,9 @@ function Medidas({ s, metricas, dia, fontes }) {
     </>
   );
 }
-export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar }) {
-  const [aba, setAba] = useState('Indicadores');
+export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar, cadastro }) {
+  const ficha = (p) => cadastro?.pessoas.find((v) => v.id === p.rhId);
+  const [aba, setAba] = useState(cadastro ? 'Pessoas' : 'Indicadores');
   const [idPessoa, setPessoa] = useState('');
   const pessoa = s.equipe.find((p) => p.id === idPessoa);
   const cap = s.cap;
@@ -321,11 +327,13 @@ export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar }) {
         <Farol
           cor={s.cor}
           texto={
-            s.cor === 'cinza' && s.principal
-              ? s.principal.velha
-                ? 'Desatualizado'
-                : 'Sem limite'
-              : undefined
+            s.cor === 'cinza' && !s.principal && cadastro
+              ? 'Sem dado do ERP'
+              : s.cor === 'cinza' && s.principal
+                ? s.principal.velha
+                  ? 'Desatualizado'
+                  : 'Sem limite'
+                : undefined
           }
         />
         {editar && (
@@ -461,6 +469,11 @@ export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar }) {
               </button>
             )}
           </div>
+          {!s.efetivo && (
+            <div className="rh-ficha">
+              Nenhuma pessoa vinculada. Para mover alguém do quadro, abra Organizar e escolha Equipes.
+            </div>
+          )}
           {ordenados.map((p) => (
             <button
               className="ov-row"
@@ -473,17 +486,26 @@ export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar }) {
                 <b>{p.nome}</b>
                 {ids.includes(p.id) && <small className="ov-lider-lista">{funcaoChefia(s, p)}</small>}
                 <small>
-                  {p.cargo} ·{' '}
+                  {p.cargo} {p.ausente || p.carga != null ? ' · ' : ''}
                   {p.ausente
                     ? 'Ausente'
                     : s.desatualizado && p.carga != null
                       ? 'Carga desatualizada'
                       : p.carga == null
-                        ? 'Carga sem dado'
+                        ? ''
                         : 'Carga ' + formatar(p.carga)}
                 </small>
+                {ficha(p) && (
+                  <small className="rh-origem">
+                    {origem(p)} · {ficha(p).gestor != null ? 'Gestor · ' : ''}
+                    {gestor(cadastro, ficha(p))}
+                  </small>
+                )}
+                {ficha(p) && !ficha(p).empresa && (
+                  <small className="rh-pendente">Empresa não informada</small>
+                )}
               </span>
-              <Farol cor={p.cor} texto={estadoPessoa(p)} />
+              {(!cadastro || p.cor !== 'cinza') && <Farol cor={p.cor} texto={estadoPessoa(p)} />}
               <ChevronRight />
             </button>
           ))}
@@ -498,6 +520,7 @@ export function Detalhe({ s, dia, fontes, editar, abrir, setores, detalhar }) {
                   </button>
                 )}
               </div>
+              <DadosRH p={pessoa} cadastro={cadastro} />
               <p>Competências · {pessoa.skills.join(', ') || 'Não informadas'}</p>
               <p>
                 Substituição ·{' '}

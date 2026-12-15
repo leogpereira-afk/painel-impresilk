@@ -1,3 +1,4 @@
+import { sugerida } from '../components/organograma/cadastro.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   UsersRound,
@@ -39,8 +40,12 @@ import { Organizar, Mapa } from '../components/organograma/Organizar.jsx';
 import { Imprimir } from '../components/organograma/Impressao.jsx';
 import '../components/organograma/lideranca.css';
 
+import { Cadastro } from '../components/organograma/Cadastro.jsx';
+import '../components/organograma/setores-rh.css';
+
 const abas = {
   Organograma: Network,
+  'Cadastro RH': UsersRound,
   Organizar: LayoutGrid,
   'Quadro de vagas': BriefcaseBusiness,
   Cobertura: ShieldAlert,
@@ -300,21 +305,41 @@ function Quadro({ servico, usuario, fecharArquivo }) {
   const avisos = setores.filter((s) => s.cor === 'amarelo').length,
     criticos = setores.filter((s) => s.cor === 'vermelho').length;
   const soma = (fn) => setores.reduce((n, s) => n + fn(s), 0);
+  const cadastro = base?.cadastro;
   const resumo = [
     [
       'Pessoas',
       soma((s) => s.efetivo),
-      soma((s) => s.alvo) + ' previstas · ' + setores.length + ' setores',
+      soma((s) => s.alvo) +
+        (cadastro ? ' posições previstas' : ' previstas · ' + setores.length + ' setores'),
       UsersRound,
       'azul',
       'Organograma',
       '',
     ],
-    ['Setores críticos', criticos, avisos + ' em atenção', Activity, 'vermelho', 'Organograma', 'vermelho'],
+    cadastro && !criticos && !avisos
+      ? [
+          'Setores',
+          setores.length,
+          setores.filter((s) => s.efetivo).length + ' com pessoas',
+          Network,
+          'azul',
+          'Organograma',
+          '',
+        ]
+      : [
+          'Setores críticos',
+          criticos,
+          avisos + ' em atenção',
+          Activity,
+          'vermelho',
+          'Organograma',
+          'vermelho',
+        ],
     [
       'Postos únicos',
       soma((s) => s.descobertos.length),
-      'Sem cobertura registrada ou disponível',
+      'Sem substituto registrado',
       ShieldAlert,
       'amarelo',
       'Cobertura',
@@ -329,6 +354,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
       'Quadro de vagas',
     ],
   ];
+  const propostas = estado?.pessoas.filter((p) => p.ativo && sugerida(p)).length || 0;
   const antigas = dados?.fontes.filter((f) => atrasada(f, em)) || [];
   return (
     <div className="ov">
@@ -392,31 +418,53 @@ function Quadro({ servico, usuario, fecharArquivo }) {
       {estado && (
         <>
           <div className="ov-sync">
-            <details>
-              <summary>
-                <Clock3 />
-                {!dados.fontes.length && <span>Sem dados do ERP</span>}
-                {antigas.length > 0 || erro ? <b>Dados desatualizados</b> : null}
-                {dados.fontes.map((f) => (
-                  <span key={f.id}>
-                    {f.nome} · {quando(f.em)}
+            {cadastro && (
+              <details className="rh-contexto">
+                <summary>
+                  <Clock3 /> RH · {cadastro.data}{' '}
+                  <span>
+                    <i className="rh-sugestao" />
+                    {propostas ? propostas + ' sugestões de setor' : 'Origem dos setores'}
                   </span>
-                ))}
-                <span>Brasília</span>
-              </summary>
-              {dados.fontes.map((f) => (
-                <p key={f.id}>
-                  <b>{f.nome}</b> · {f.detalhe}{' '}
-                  {atrasada(f, em) ? 'Leitura inválida ou com mais de 2 horas. Farol suspenso.' : ''}
+                </summary>
+                <p>
+                  O losango dourado identifica propostas por área ou cargo quando o RH não informa setor ou
+                  subárea. Abra um cartão para conferir os vínculos de cada pessoa.
                 </p>
-              ))}
-              <p>
-                O farol só considera indicadores atuais com limites definidos. Cinza indica ausência de
-                avaliação.
-              </p>
-            </details>
+                <p>
+                  Cadastro RH mostra a referência do arquivo. O quadro previsto começou igual à lotação. As
+                  edições ficam nesta aba e não alteram o RH. Use Salvar arquivo para guardar as mudanças.
+                </p>
+                {!dados.fontes.length && <p>Este arquivo não traz indicadores do ERP.</p>}
+              </details>
+            )}
+            {(!cadastro || dados.fontes.length > 0) && (
+              <details>
+                <summary>
+                  <Clock3 />
+                  {!dados.fontes.length && <span>Sem dados do ERP</span>}
+                  {antigas.length > 0 || erro ? <b>Dados desatualizados</b> : null}
+                  {dados.fontes.map((f) => (
+                    <span key={f.id}>
+                      {f.nome} · {quando(f.em)}
+                    </span>
+                  ))}
+                  <span>Brasília</span>
+                </summary>
+                {dados.fontes.map((f) => (
+                  <p key={f.id}>
+                    <b>{f.nome}</b> · {f.detalhe}{' '}
+                    {atrasada(f, em) ? 'Leitura inválida ou com mais de 2 horas. Farol suspenso.' : ''}
+                  </p>
+                ))}
+                <p>
+                  O farol só considera indicadores atuais com limites definidos. Cinza indica ausência de
+                  avaliação.
+                </p>
+              </details>
+            )}
             <div className="ov-sync-acoes">
-              <Imprimir setores={setores} />
+              <Imprimir setores={setores} dataRH={cadastro?.data} />
               {servico.arquivo ? (
                 <div className="ov-privada">
                   <span role="status">
@@ -488,7 +536,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
           </div>
           <nav className="ov-tabs" aria-label="Seções do organograma">
             {Object.entries(abas)
-              .filter(([n]) => editar || n !== 'Organizar')
+              .filter(([n]) => (editar || n !== 'Organizar') && (cadastro || n !== 'Cadastro RH'))
               .map(([nome, Icon]) => (
                 <button
                   aria-label={nome}
@@ -502,6 +550,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
                 </button>
               ))}
           </nav>
+          {aba === 'Cadastro RH' && cadastro && <Cadastro cadastro={cadastro} retratos={base.retratos} />}
           {aba === 'Organograma' &&
             (mapaAtivo ? (
               <section className="ov-canvas">
@@ -515,6 +564,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
               </section>
             ) : (
               <Arvore
+                comRH={!!cadastro}
                 setores={setores}
                 detalhar={detalhar}
                 filtro={filtro}
@@ -571,6 +621,7 @@ function Quadro({ servico, usuario, fecharArquivo }) {
                 />
               ) : atual ? (
                 <Detalhe
+                  cadastro={cadastro}
                   setores={setores}
                   detalhar={detalhar}
                   s={atual}

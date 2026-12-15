@@ -1,4 +1,7 @@
 import {
+  DoorOpen,
+  PackageCheck,
+  Factory,
   Building2,
   Crown,
   Handshake,
@@ -16,6 +19,9 @@ import {
   Truck,
 } from 'lucide-react';
 const icones = {
+  portas: DoorOpen,
+  suprimentos: PackageCheck,
+  interna: Factory,
   diretoria: Crown,
   comercial: Handshake,
   recepcao: Headset,

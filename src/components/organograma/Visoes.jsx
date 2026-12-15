@@ -1,3 +1,5 @@
+import CartaoRH from './CartaoRH.jsx';
+import { sugerida } from './cadastro.mjs';
 import { listaChefia } from './chefia.mjs';
 import { useState } from 'react';
 import { idsLideres } from './organograma-lideranca.mjs';
@@ -123,17 +125,45 @@ export function Card({ s, detalhar, raiz, resumoGeral }) {
     </button>
   );
 }
-export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa }) {
+export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH }) {
+  const No = comRH ? CartaoRH : Card;
   const [q, buscar] = useState(''),
     [lista, trocar] = useState(false);
   const filtrados = setores.filter(
-    (s) => combina(s, q) && (!set || s.cor === set || (set === 'postos' && s.descobertos.length > 0))
+    (s) =>
+      combina(s, q) &&
+      (!set ||
+        s.cor === set ||
+        (set === 'postos' && s.descobertos.length > 0) ||
+        (set === 'vazio' && !s.efetivo) ||
+        (set === 'proposta' && s.equipe.some(sugerida)))
   );
   const busca = !!(q || set || lista);
   const nivel = (pais, prof = 0) => {
     const filhos = setores.filter((s) => pais.some((p) => s.pai === p.id));
     if (!filhos.length) return null;
     const grupos = pais.map((p) => [p, filhos.filter((f) => f.pai === p.id)]).filter(([, g]) => g.length);
+    // Mantém o ramo com um único cartão na primeira coluna. A árvore genérica
+    // assume os demais casos, inclusive quando a Direção reorganiza os setores.
+    if (comRH && prof === 1 && grupos.length === 2 && grupos[0][1].length === 1) {
+      return (
+        <div className="rh-ramos">
+          <div className="rh-titulos">
+            {grupos.map(([g, filhos]) => (
+              <div className="ov-parent" key={g.id}>
+                <Network />
+                {g.nome}
+                <span>{filhos.length}</span>
+              </div>
+            ))}
+          </div>
+          <div className="rh-grid">
+            {grupos.map(([, filhos]) => filhos.map((s) => <CartaoRH key={s.id} s={s} detalhar={detalhar} />))}
+          </div>
+          {nivel(filhos, prof + 1)}
+        </div>
+      );
+    }
     return (
       <div
         className={'ov-level ' + (prof ? 'ov-lower' : '')}
@@ -150,7 +180,7 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa }) {
             )}
             <div className="ov-branch" style={{ '--cols': Math.min(g.length, 4) }}>
               {g.map((s) => (
-                <Card key={s.id} s={s} detalhar={detalhar} />
+                <No key={s.id} s={s} detalhar={detalhar} />
               ))}
             </div>
           </div>
@@ -185,6 +215,8 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa }) {
             </option>
           ))}
           <option value="postos">Posto sem cobertura</option>
+          {comRH && <option value="proposta">Com proposta de setor</option>}
+          <option value="vazio">Sem pessoa vinculada</option>
         </select>
         <button className="ov-btn ov-layout" onClick={verMapa}>
           <Move />
@@ -210,8 +242,8 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa }) {
                 {s.equipes?.length > 0 && <small>{s.equipes.map((g) => g.nome).join(' · ')}</small>}
                 <small>{quadroDoSetor(s)}</small>
               </span>
-              <span>{s.resumo}</span>
-              <Farol cor={s.cor} />
+              <span>{comRH && s.cor === 'cinza' && !s.principal ? s.efetivo + ' no quadro' : s.resumo}</span>
+              {(!comRH || s.cor !== 'cinza' || s.principal) && <Farol cor={s.cor} />}
               <ChevronRight />
             </button>
           ))}
@@ -231,13 +263,7 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa }) {
         <div className="ov-tree">
           <div className="ov-roots">
             {raizes.map((s) => (
-              <Card
-                key={s.id}
-                s={s}
-                raiz={raizes.length === 1}
-                resumoGeral={resumoGeral}
-                detalhar={detalhar}
-              />
+              <No key={s.id} s={s} raiz={raizes.length === 1} resumoGeral={resumoGeral} detalhar={detalhar} />
             ))}
           </div>
           {nivel(raizes)}
@@ -250,6 +276,7 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa }) {
         <span>
           <ShieldAlert /> Posto único sem substituto disponível
         </span>
+        {comRH && <span>Previsão inicial igual à lotação da proposta</span>}
         <span>Sem dado · sem medição disponível</span>
         <span>Sem limite · falta configurar o farol</span>
       </div>
