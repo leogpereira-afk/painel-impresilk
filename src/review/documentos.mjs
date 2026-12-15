@@ -1,3 +1,4 @@
+import { documentosProntidao } from './prontidao-licitacoes.mjs';
 // A prévia local usa o mesmo handler do servidor. O kit de habilitação de
 // 14/12/2026 espelha o acervo; o restante desta memória continua fictício.
 // O acervo publicado fica no Supabase e não é gravado por este arquivo.
@@ -43,11 +44,15 @@ export const DOCUMENTOS_KIT_HABILITACAO = [
   kit('kit-atestado-sicoob', { nome: 'Atestado Sicoob Credinor', categoria: 'Atestado de capacidade técnica', kitItemId: 'atestado-sicoob', responsavelKit: 'comercial', emissao: '2026-12-14', linkOficial: arquivoDrive('1lDtNQ-DRdHQrOECQL8i5Ex5EkS3u08t5'), observacao: 'Para assinatura. R$ 187.534,63.' }),
   kit('kit-atestado-santa-casa', { nome: 'Atestado Santa Casa', categoria: 'Atestado de capacidade técnica', kitItemId: 'atestado-santa-casa', responsavelKit: 'comercial', emissao: '2026-12-14', linkOficial: arquivoDrive('1kueP6lgCQJ9TOVdoxSGqHc8Kr1AKejXd'), observacao: 'Para assinatura. R$ 168.147,76.' }),
 ];
+const mostrarProntidao = new URLSearchParams(globalThis.location?.search || '').get('mostra') === 'prontidao';
+const registrosKit = mostrarProntidao ? documentosProntidao(kit) : DOCUMENTOS_KIT_HABILITACAO;
+const idsArquivos = mostrarProntidao ? registrosKit.filter(d => d.temArquivo).map(d => d.id)
+  : ['contrato-licitacoes-demo', 'cnd-licitacoes-demo', 'fgts-licitacoes-demo'];
 const linhas = [
-  registro('documentos_titulares', empresa, { tipo: 'empresa', nome: 'Impresilk' }),
+  registro('documentos_titulares', empresa, { tipo: 'empresa', nome: mostrarProntidao ? 'Impresilk · simulação' : 'Impresilk' }),
   registro('documentos_titulares', pessoa, { tipo: 'pessoa', nome: pessoas[0].nome, pessoaId: pessoaRH }),
   registro('ativo', 'certidao-demo', { tipo: 'documento', nome: 'Certidão fiscal · exemplo', categoria: 'Certidão fiscal', titularId: empresa, usoLicitacoes: false, emissao: '2026-01-01', validade: '2026-10-05', alertaDias: 30, estado: 'ativo', responsavelId: pessoaRH, responsavel: pessoas[0].nome, temArquivo: true, arquivoNome: 'certidao-exemplo.pdf', linkOficial: 'https://example.com/certidao-ficticia' }),
-  ...DOCUMENTOS_KIT_HABILITACAO.map(item => registro('ativo', item.id, item)),
+  ...registrosKit.map(item => registro('ativo', item.id, item)),
   registro('ativo', 'crlv-demo', { tipo: 'documento', nome: 'CRLV · exemplo', categoria: 'CRLV / licenciamento', titularId: empresa, ativoIds: ['car-demo'], validade: '2026-12-31', alertaDias: 30, estado: 'ativo' }),
   registro('ativo', 'ipva-demo', { tipo: 'documento', nome: 'IPVA · exemplo', categoria: 'IPVA', titularId: empresa, ativoIds: ['car-demo'], validade: '2026-11-01', alertaDias: 30, estado: 'ativo', obrigacaoPagamento: 'Parcela de demonstração', pagamentoSituacao: 'pendente' }),
   registro('ativo', 'garantia-demo', { tipo: 'garantia', nome: 'Garantia da impressora · exemplo', categoria: 'Equipamento', titularId: empresa, ativoIds: ['maq-demo'], compra: '2026-01-10', emissao: '2026-01-10', validade: '', alertaDias: 30, estado: 'ativo', fornecedor: 'Fornecedor fictício', acionamentos: [] }),
@@ -55,7 +60,7 @@ const linhas = [
   registro('ativo', 'pessoal-demo', { tipo: 'documento', nome: 'Documento pessoal · exemplo', categoria: 'Documento pessoal', titularId: pessoa, validade: '2026-10-20', estado: 'ativo' }),
   registro('documentos_requisitos', 'requisito-demo', { titularId: empresa, categoria: 'Alvará de funcionamento', estabelecimento: 'Estabelecimento fictício', estado: 'aplicavel', documentoId: '' }),
   registro('arquivo', 'certidao-demo', { nome: 'certidao-exemplo.pdf', mime: 'application/pdf' }),
-  ...['contrato-licitacoes-demo', 'cnd-licitacoes-demo', 'fgts-licitacoes-demo'].map(id => registro('arquivo', id, { nome: `${id}.pdf`, mime: 'application/pdf' })),
+  ...idsArquivos.map(id => registro('arquivo', id, { nome: `${id}.pdf`, mime: 'application/pdf' })),
 ];
 function pdfExemplo() {
   const texto = 'BT /F1 16 Tf 40 140 Td (Documento ficticio de demonstracao) Tj ET';
@@ -66,7 +71,7 @@ function pdfExemplo() {
   pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map(n => String(n).padStart(10,'0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${inicio}\n%%EOF`;
   return new TextEncoder().encode(pdf);
 }
-const arquivos = new Map(['certidao-demo', 'contrato-licitacoes-demo', 'cnd-licitacoes-demo', 'fgts-licitacoes-demo'].map(id => [id, { bytes: pdfExemplo(), mime: 'application/pdf' }]));
+const arquivos = new Map(['certidao-demo', ...idsArquivos].map(id => [id, { bytes: pdfExemplo(), mime: 'application/pdf' }]));
 let fisicos;
 function prepararFisicos(bens = []) {
   if (fisicos) return;

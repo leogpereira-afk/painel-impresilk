@@ -1,3 +1,11 @@
+## Licitações · Prontidão, Indústrias e Atas · codex · 14/12/2026
+
+Publicação da interface autorizada pelo dono após a prévia. Inclui Documentos, prontidão por edital, carteira industrial e atas. Os novos registros e anexos de Indústrias e Atas ficam na memória da aba. Sem migração, alteração de cadastros, envio de comunicações ou transferência da vez da Central Comercial.
+
+## Licitações · Documentos · codex · 14/12/2026
+
+Em paralelo à Central Comercial, a pedido do dono e sem transferência da vez. Painel compacto, categorias por tipo, datas e situação, leitura local de PDF, impacto por edital e download do kit. Escopo local em codex/licitacoes-documentos, sem alteração do acervo de produção ou publicação.
+
 ## Licitações · ajustes do kit · cursor · 14/12/2026
 
 Trabalho em paralelo, pedido pelo dono, sem tomar a vez da Central Comercial. O certificado digital fica com validade 10/09/2027, o contrato da 11ª alteração está confirmado, os recibos SPED/DEFIS/PGDAS aparecem como não arquivados no kit e o alvará nº 102662 fica no histórico, vencido em 31/03/2026. O alvará 2026 e o balanço com índices de liquidez continuam pendentes com a Olis. A prévia local e os testes acompanham isso. O acervo de produção não foi gravado: o script `scripts/acervo-kit-20261214-ajustes.sql` espera a aprovação do dono. Sem merge e sem deploy.

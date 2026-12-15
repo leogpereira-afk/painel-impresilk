@@ -1,0 +1,28 @@
+.imp-ind .janela-formulario-corpo { display:grid; gap:12px; font-size:14px; overflow-wrap:anywhere; grid-template-columns:minmax(0,1fr) }
+.imp-ind .imp-ind-acoes { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between }
+.imp-ind .imp-ind-acoes:first-child { justify-content:flex-start }
+.imp-ind .imp-ind-acoes > span { flex:1 1 250px }
+.imp-ind .imp-ind-acoes > * { max-width:100%; min-width:0 }
+.imp-ind .imp-ind-acoes .input { width:265px }
+.imp-ind [aria-pressed=true] { color:white; background:#3637b9; border-color:#3637b9 }
+.imp-ind .imp-ind-demo { color:#3761a0; font-weight:600 }
+.imp-ind ul { list-style:none; margin:0; padding:0 }
+.imp-ind li { border-top:1px solid var(--hairline,#dce3ef); padding:10px 0; display:grid; gap:4px }
+.imp-ind li label { display:grid; align-items:center; grid-template-columns:20px minmax(0,2fr) minmax(0,1fr); gap:8px }
+.imp-ind input[type=checkbox] { width:18px; height:18px; accent-color:#3637b9 }
+.imp-ind small { display:block; font-size:12px; opacity:.85 }
+.imp-ind li p, .imp-ind details { margin-left:28px; font-size:13px }
+.imp-ind li p, .imp-ind [role=alert] { color:#935010 }
+.imp-ind .imp-ind-erro p { color:#a82b2b }
+.imp-ind summary { width:fit-content; cursor:pointer; color:#315b99 }
+.imp-ind footer { position:sticky; bottom:0; padding:12px 0; background:var(--surface,#fff); border-top:1px solid var(--hairline,#dce3ef) }
+html.dark .imp-ind footer { background:#172033 }
+html.dark .imp-ind li p,html.dark .imp-ind [role=alert] { color:#fbb869 }
+html.dark .imp-ind .imp-ind-erro p { color:#fca5a5 }
+html.dark .imp-ind summary,html.dark .imp-ind .imp-ind-demo { color:#adccff }
+@media(max-width:580px) {
+  .imp-ind li label { grid-template-columns:20px minmax(0,1fr); gap:4px 8px }
+  .imp-ind li label span:last-child { grid-column:2 }
+  .imp-ind .imp-ind-acoes .input,.imp-ind .imp-ind-acoes .btn-primary { width:100% }
+  .imp-ind footer { font-size:12px }
+}

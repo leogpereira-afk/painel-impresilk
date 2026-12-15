@@ -1,138 +1,237 @@
 import { useMemo, useState } from 'react';
-import { Building2, Check, Copy, FolderOpen, Landmark } from 'lucide-react';
 import {
-  ATALHOS_DRIVE_LICITACOES, CONTA_LICITACOES, RESPONSAVEIS_KIT,
-  montarKitHabilitacao, textoContaLicitacoes,
-} from '../lib/licitacoes-kit-habilitacao.mjs';
-import { linkExibivelDocumento, rotuloLinkDocumento, rotuloSituacaoKit, textoValidadeKit } from '../lib/calc/documentos-licitacoes.js';
+  Archive, ArrowLeft, Bell, Building2, Check, ChevronDown, CircleAlert, CircleCheck, CircleX,
+  Clock3, Copy, Download, ExternalLink, Eye, FileCheck2, FileMinus2, Files, FolderOpen, HardHat,
+  Landmark, Link2, ListChecks, Paperclip, Pencil, Plus, RefreshCw, Search, ScrollText, X,
+} from 'lucide-react';
+import { ATALHOS_DRIVE_LICITACOES, CONTA_LICITACOES, textoContaLicitacoes } from '../lib/licitacoes-kit-habilitacao.mjs';
+import { CATEGORIAS_KIT, FILTROS_KIT, painelDocumentos } from '../lib/painel-documentos-licitacoes.mjs';
+import { impactoDocumentosLicitacoes } from '../lib/impacto-documentos-licitacoes.mjs';
+import { dataValida } from '../lib/calc/documentos.js';
+import { linkExibivelDocumento, rotuloLinkDocumento, textoBuscaDocumento } from '../lib/calc/documentos-licitacoes.js';
+import { EMISSORES_KIT } from '../lib/emissores-licitacoes.mjs';
 import './licitacoes-operacao.css';
 
 const CAMPOS_CONTA = [
-  ['banco', 'Banco', valor => `${valor.banco} (${valor.codigo})`],
+  ['banco', 'Banco', valor => valor.banco + ' (' + valor.codigo + ')'],
   ['agencia', 'Agência', valor => valor.agencia],
   ['conta', 'Conta corrente', valor => valor.conta],
 ];
+const indicadores = [
+  ['todos', 'Total', Files], ['regular', 'Regulares', CircleCheck], ['atencao', 'Até 30 dias', Clock3],
+  ['vencido', 'Vencidos', CircleX], ['pendente', 'Pendentes', CircleAlert], ['semArquivo', 'Sem arquivo', FileMinus2],
+];
+const icones = { certidoes: ScrollText, seguranca: HardHat, atestados: FileCheck2, empresa: Building2 };
+const data = valor => dataValida(valor) ? valor.split('-').reverse().join('/') : '—';
 
-function tomSituacao(grupo) {
-  if (grupo === 'ok') return 'ok';
-  if (grupo === 'vencido') return 'bad';
-  if (grupo === 'urgente' || grupo === 'conferir') return 'warn';
-  return 'neutro';
+function prazo(dias) {
+  if (!Number.isFinite(dias)) return '';
+  if (dias === 0) return 'Vence hoje';
+  if (dias === 1) return 'Vence amanhã';
+  if (dias < 0) return 'Há ' + -dias + (dias === -1 ? ' dia' : ' dias');
+  return 'Em ' + dias + ' dias';
 }
 
-export default function OperacaoLicitacoes({ documentos = [], hoje }) {
+const simular = import.meta.env?.MODE === 'review' && new URLSearchParams(globalThis.location?.search).get('mostra') === 'prontidao';
+function Conta() {
+  const conta = simular ? { banco:'Banco de demonstração', codigo:'000', agencia:'Exemplo', conta:'Exemplo' } : CONTA_LICITACOES;
   const [copiado, setCopiado] = useState('');
-  const [avisoCopia, setAvisoCopia] = useState('');
-  const [responsavel, setResponsavel] = useState('');
-  const [recorte, setRecorte] = useState('');
-  const [busca, setBusca] = useState('');
-  const grupos = useMemo(() => montarKitHabilitacao(documentos, hoje), [documentos, hoje]);
-  const termo = busca.trim().toLocaleLowerCase('pt-BR');
-  async function copiar(texto, id) {
-    try {
-      await navigator.clipboard.writeText(texto);
-      setCopiado(id);
-      setAvisoCopia('');
-    } catch {
-      setCopiado('');
-      setAvisoCopia('Não foi possível copiar automaticamente. Selecione o valor na tela.');
-    }
+  async function copiar(valor, id) {
+    try { await navigator.clipboard.writeText(valor); setCopiado(id); }
+    catch { setCopiado('erro'); }
   }
-  return <section className="lic-op" aria-labelledby="lic-op-titulo">
-    <header className="lic-op-heading">
-      <div>
-        <span className="lac-eyebrow"><Landmark size={14} aria-hidden="true" />DADOS CADASTRAIS</span>
-        <h2 id="lic-op-titulo">Conta, arquivos e kit de habilitação</h2>
-        <p>Conta oficial para licitações, atalhos do Drive e o kit único organizado por quem precisa agir.</p>
+  return <div className="ld-conta">
+    {CAMPOS_CONTA.map(([id, nome, obter]) => <button key={id} onClick={() => copiar(obter(conta), id)}
+      title={'Copiar ' + nome} aria-label={'Copiar ' + nome}>
+      <span>{nome}</span><b>{obter(conta)}</b>{copiado === id ? <Check/> : <Copy/>}
+    </button>)}
+    <button className="ld-botao" onClick={() => copiar(textoContaLicitacoes(conta), 'tudo')}><Copy/>Copiar conta completa</button>
+    <span role="status">{copiado && (copiado === 'erro' ? 'Selecione e copie os dados manualmente.' : 'Copiado')}</span>
+  </div>;
+}
+
+function Impacto({ impacto, abrir }) {
+  if (!impacto.disponivel) return <span>Não foi possível cruzar os editais e os documentos. Confira os kits por edital.</span>;
+  return <div className="ld-impacto">
+    <div><strong>{impacto.comKit} de {impacto.total} editais selecionados com requisitos cadastrados</strong>
+      <button className="ld-botao" onClick={abrir}>Kits por edital</button></div>
+    {impacto.afetadas.map(e => <div key={e.id}><b>{e.nome}{e.data && ' · ' + data(e.data)}</b>
+      <ul>{e.motivos.map((m, i) => <li key={i}>{m.nome} · {m.motivo}</li>)}</ul></div>)}
+    {impacto.semKit.map(e => <div key={e.id}>{e.nome} · Sem requisitos vinculados</div>)}
+    {impacto.semAcompanhamento.map(e => <div key={e.id}>{e.nome} · Sem acompanhamento</div>)}
+    <small>O cruzamento considera os requisitos registrados. Confira o edital antes do envio.</small>
+  </div>;
+}
+
+function Historico({ doc, baixar, ocupado }) {
+  const anexos = (lista, versao) => lista.map(a => <button className="ld-botao" key={a.id}
+    disabled={ocupado} onClick={() => baixar(doc, versao, a.id)}><Download/>{a.nome}</button>);
+  return <div className="ld-historico">
+    {!!doc.anexos?.length && <div>{anexos(doc.anexos)}</div>}
+    <b>Histórico de versões</b>
+    {!doc.versoes?.length && <span>Sem versões anteriores.</span>}
+    {[...(doc.versoes || [])].reverse().map(v => <div key={v.id}>
+      <span>{v.arquivo?.nome || 'Versão registrada'} · Emissão {data(v.emissao)} · {v.semVencimento ? 'Sem vencimento' : 'Vencimento ' + data(v.validade)}</span>
+      {v.observacao && <span>{v.observacao}</span>}
+      {v.anexos?.length ? anexos(v.anexos, v.id) : v.arquivo && <button className="ld-botao" disabled={ocupado} onClick={() => baixar(doc, v.id)}><Download/>Baixar versão</button>}
+    </div>)}
+  </div>;
+}
+
+function LinhaDocumento({ item, editais, empresa, acoes }) {
+  const [aberto, setAberto] = useState(false);
+  const { documento: doc, nome, statusKit, driveId, situacao, nomeResponsavel } = item;
+  const { ocupado, aoNovo, aoEditar, aoVisualizar, aoBaixar, aoVincular } = acoes;
+  const link = linkExibivelDocumento(doc?.linkOficial);
+  const emissor = EMISSORES_KIT[item.id];
+  const Icone = icones[item.categoria];
+  const abrir = () => setAberto(valor => !valor);
+  const edicao = () => doc ? aoEditar(doc) : aoNovo(nome, empresa);
+  const acao = doc ? 'Editar ' + nome : 'Anexar ' + nome;
+  const detalhes = 'Detalhes e histórico de ' + nome;
+  const prazoTexto = item.rotulo === 'Conferir datas' && situacao.dias < 0 ? '' : prazo(situacao.dias);
+  return <article className="ld-item" data-estado={statusKit}>
+    <div className="ld-grade">
+      <button className="ld-nome" aria-expanded={aberto} onClick={abrir}>
+        <span className="ld-simbolo"><Icone/></span>
+        <span><b>{nome}</b><small>{doc?.orgaoEmissor || CATEGORIAS_KIT[item.categoria]}
+          <span className="ld-mobile"> · {nomeResponsavel}</span>
+          {acoes.variasEmpresas && doc && <span> · {doc.titularNome || acoes.empresas.find(t => t.id === doc.titularId)?.nome || 'Sem empresa'}</span>}
+          {!!editais.length && <em> · Ver impacto</em>}</small></span>
+      </button>
+      <div className="ld-estado"><span className="ld-selo" title={!doc ? situacao.rotulo : undefined}>{item.rotulo}</span></div>
+      <div className="ld-data"><small>Emissão</small>{data(doc?.emissao)}</div>
+      <div className="ld-data ld-vencimento"><small>Vencimento</small>{doc?.semVencimento && !doc.validade ? 'Sem prazo' : data(doc?.validade)}
+        {prazoTexto && <em className={item.alerta ? 'ld-alerta' : ''}>{prazoTexto}</em>}</div>
+      <div className="ld-responsavel"><small>Responsável</small>{nomeResponsavel}</div>
+      <div className="ld-acoes">
+        {doc?.temArquivo ? <>
+          <button disabled={ocupado} aria-label={'Visualizar ' + nome} title="Visualizar" onClick={() => aoVisualizar(doc)}><Eye/></button>
+          <button disabled={ocupado} aria-label={'Baixar ' + nome} title="Baixar" onClick={() => aoBaixar(doc)}><Download/></button>
+        </> : driveId ? <>
+          <a href={link} target="_blank" rel="noopener noreferrer" aria-label={'Visualizar ' + nome + ' no Drive'} title="Visualizar no Drive"><Eye/></a>
+          <a href={'https://drive.google.com/uc?export=download&id=' + driveId} target="_blank" rel="noopener noreferrer" aria-label={'Baixar ' + nome + ' pelo Drive'} title="Baixar pelo Drive"><Download/></a>
+        </> : <>
+          {link && <a href={link} target="_blank" rel="noopener noreferrer" title={rotuloLinkDocumento(link)} aria-label={rotuloLinkDocumento(link) + ' · ' + nome}><FolderOpen/></a>}
+          <button className="ld-anexar" disabled={ocupado} onClick={edicao} aria-label={'Anexar ' + nome}><Paperclip/>Anexar</button>
+        </>}
+        {item.temArquivo && <button disabled={ocupado} title="Editar" aria-label={acao} onClick={edicao}><Pencil/></button>}
+        <button className="ld-expandir" aria-label={detalhes} title="Detalhes e histórico" aria-expanded={aberto} onClick={abrir}><ChevronDown/></button>
+      </div>
+    </div>
+    {aberto && <div className="ld-detalhes">
+      <div className="ld-info">
+        <span>{CATEGORIAS_KIT[item.categoria]} · {doc?.orgaoEmissor || 'Emissor não informado'} · {nomeResponsavel}</span>
+        {doc?.observacao && <p>{doc.observacao}</p>}
+        {!doc && <p>{situacao.rotulo}. Confira se o edital exige esse item.</p>}
+        {doc && !item.temArquivo && <p>{link ? 'Há um link de consulta, mas falta vincular o arquivo individual.' : 'Sem arquivo vinculado.'}</p>}
+        {item.rotulo === 'Conferir datas' && <p>{situacao.rotulo}</p>}
+        {editais.map((e, i) => <p key={i}><b>{e.nome}</b> · {e.motivo}</p>)}
+      </div>
+      <div className="ld-links">
+        {doc && <button className="ld-botao" disabled={ocupado} onClick={() => aoEditar(doc, true)}><RefreshCw/>Renovar</button>}
+        {doc && <button className="ld-botao" disabled={ocupado} onClick={edicao}><Pencil/>Editar</button>}
+        {!doc && <button className="ld-botao" disabled={ocupado} onClick={aoVincular}><Link2/>Vincular existente</button>}
+        {link && <a href={link} target="_blank" rel="noopener noreferrer"><ExternalLink/>{rotuloLinkDocumento(link)}</a>}
+        {emissor && emissor !== link && <a href={emissor} target="_blank" rel="noopener noreferrer"><ExternalLink/>Portal do emissor</a>}
+      </div>
+      {doc && <Historico doc={doc} baixar={aoBaixar} ocupado={ocupado}/>}
+    </div>}
+  </article>;
+}
+
+export default function OperacaoLicitacoes({
+  documentos = [], pessoas = [], titulares = [], hoje, licitacoes, kits, gruposInteresse,
+  secao = 'documentos', foco, aoMudarSecao, carregando, desatualizado, aoAtualizar, aoBaixarKit, ...acoes
+}) {
+  const [aba, setAba] = useState('todos');
+  const [filtro, setFiltro] = useState('todos');
+  const [busca, setBusca] = useState(() => foco?.modelo || documentos.find(d => d.id === foco?.documentoId)?.nome || '');
+  const [empresa, setEmpresa] = useState(foco?.titularId || '');
+  const [alvo, setAlvo] = useState(foco?.documentoId || '');
+  const [painel, setPainel] = useState('');
+  const empresaId = titulares.some(t => t.id === empresa) ? empresa : '';
+  const itens = useMemo(() => painelDocumentos(documentos.filter(d => !empresaId || d.titularId === empresaId),
+    hoje, pessoas), [documentos, hoje, pessoas, empresaId]);
+  const impacto = useMemo(() => impactoDocumentosLicitacoes({ licitacoes, kits, documentos, hoje, gruposInteresse }),
+    [licitacoes, kits, documentos, hoje, gruposInteresse]);
+  const alertas = itens.filter(i => i.alerta).sort((a, b) => a.situacao.dias - b.situacao.dias);
+  const termo = textoBuscaDocumento(busca);
+  const grupo = itens.filter(i => (!alvo || i.documento?.id === alvo) && (aba === 'todos' || i.categoria === aba) && i.termo.includes(termo));
+  const visiveis = grupo.filter(FILTROS_KIT[filtro]);
+  const filtrado = !!termo || filtro !== 'todos' || aba !== 'todos';
+  const mudar = id => setPainel(anterior => anterior === id ? '' : id);
+  const limpar = () => { setAlvo(''); setBusca(''); setAba('todos'); setFiltro('todos'); };
+  const abrirKits = () => { setPainel(''); aoMudarSecao('kits'); };
+  const ocupacao = acoes.ocupado || carregando;
+  const impactos = impacto.afetadas.length + impacto.semKit.length + impacto.semAcompanhamento.length;
+
+  if (secao !== 'documentos') return <div className="ld-painel ld-voltar">
+    <button className="ld-botao" onClick={() => aoMudarSecao('documentos')}><ArrowLeft/>Voltar a Documentos</button>
+  </div>;
+
+  return <section className="ld-painel" aria-label="Documentos de licitações">
+    <header className="ld-topo">
+      <h2>Documentos</h2>
+      <div className="ld-atalhos">
+        <button aria-label="Conta bancária" aria-expanded={painel === 'conta'} onClick={() => mudar('conta')}><Landmark/><span>Conta<span className="ld-ext"> bancária</span></span><ChevronDown/></button>
+        <button aria-label="Google Drive" aria-expanded={painel === 'drive'} onClick={() => mudar('drive')}><FolderOpen/><span><span className="ld-ext">Google </span>Drive</span><ChevronDown/></button>
+      </div>
+      <div className="ld-comandos">
+        <button className="ld-botao" onClick={abrirKits}><ListChecks/>Kits por edital</button>
+        <button className="ld-botao" disabled={ocupacao || desatualizado} onClick={() => mudar('zip')} aria-expanded={painel === 'zip'}><Archive/>Baixar kit</button>
+        <button className="ld-botao ld-principal" onClick={() => acoes.aoNovo('', empresaId)} disabled={acoes.ocupado}><Plus/>Novo documento</button>
       </div>
     </header>
-    <div className="lic-op-topo">
-      <article className="lic-op-conta">
-        <header><Building2 size={18} aria-hidden="true" /><div><small>Conta oficial de licitações</small><h3>Banco do Brasil</h3></div></header>
-        <dl>
-          {CAMPOS_CONTA.map(([id, rotulo, ler]) => <div key={id}>
-            <dt>{rotulo}</dt>
-            <dd>
-              <span>{ler(CONTA_LICITACOES)}</span>
-              <button type="button" className="btn-ghost" onClick={() => copiar(ler(CONTA_LICITACOES), id)} aria-label={`Copiar ${rotulo.toLocaleLowerCase('pt-BR')}`}>
-                {copiado === id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                {copiado === id ? 'Copiado' : 'Copiar'}
-              </button>
-            </dd>
-          </div>)}
-        </dl>
-        {avisoCopia && <p className="lic-op-vazio" role="status">{avisoCopia}</p>}
-        <button type="button" className="btn-outline" onClick={() => copiar(textoContaLicitacoes(), 'tudo')}>
-          {copiado === 'tudo' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-          {copiado === 'tudo' ? 'Conta copiada' : 'Copiar conta completa'}
-        </button>
-      </article>
-      <article className="lic-op-drive">
-        <header><FolderOpen size={18} aria-hidden="true" /><div><small>Google Drive</small><h3>Atalhos da pasta de licitações</h3></div></header>
-        <ul>
-          {ATALHOS_DRIVE_LICITACOES.map(atalho => <li key={atalho.id}>
-            <a href={atalho.url} target="_blank" rel="noopener noreferrer">{atalho.rotulo}</a>
-          </li>)}
-        </ul>
-      </article>
+    <div hidden={painel !== 'conta'} className="ld-extra"><Conta/></div>
+    <div hidden={painel !== 'drive'} className="ld-extra ld-links">
+      {simular ? <span>Os atalhos privados do Drive ficam desativados nesta demonstração.</span> : ATALHOS_DRIVE_LICITACOES.map(a => <a key={a.id} href={a.url} target="_blank" rel="noopener noreferrer"><ExternalLink/>{a.rotulo}</a>)}
     </div>
-    <div className="lic-op-kit">
-      <div className="lic-op-kit-topo">
-        <div>
-          <h3>Documentos / kit de habilitação</h3>
-          <p>O status sai do acervo de Licitações quando o documento está vinculado. Sem vínculo, o item continua na lista até os dados serem atualizados.</p>
+    {painel === 'zip' && <div className="ld-extra ld-pacote">
+      <span>O kit geral inclui os anexos válidos da empresa e um índice de pendências. Os filtros de busca não alteram o ZIP. Baixe os arquivos do Drive separadamente.</span>
+      {titulares.length > 1 && !empresaId ? <b>Selecione uma empresa abaixo.</b> :
+        <button className="ld-botao" disabled={ocupacao || desatualizado} onClick={() => { setPainel(''); aoBaixarKit(itens); }}><Download/>Gerar ZIP</button>}
+    </div>}
+
+    <div className="ld-indicadores" role="group" aria-label="Filtrar por situação">
+      {indicadores.map(([id, titulo, Icone]) => <button key={id} data-estado={id} aria-pressed={filtro === id}
+        title={({ regular: 'Em dia ou sem vencimento, com arquivo individual', atencao: 'Vencem de hoje até 30 dias', semArquivo: 'Inclui pendências sem arquivo individual', todos: 'Itens do kit e do acervo' })[id]}
+        onClick={() => setFiltro(filtro === id ? 'todos' : id)}>
+        <Icone/><strong>{grupo.filter(FILTROS_KIT[id]).length}</strong><span>{titulo}</span>
+      </button>)}
+    </div>
+    <div className="ld-lista">
+      <div className="ld-abas" role="group" aria-label="Tipos de documento">
+        {Object.entries(CATEGORIAS_KIT).map(([id, nome]) => <button key={id} aria-pressed={aba === id} onClick={() => setAba(id)}>{nome}</button>)}
+      </div>
+      <div className="ld-barra">
+        <label className="ld-busca"><Search/><input type="search" aria-label="Buscar no kit" placeholder="Buscar documento, órgão ou responsável" value={busca} onChange={e => { setAlvo(''); setBusca(e.target.value); }}/></label>
+        {titulares.length > 1 && <select aria-label="Empresa do kit" value={empresaId} onChange={e => { setAlvo(''); setEmpresa(e.target.value); }}><option value="">Todas as empresas</option>{titulares.map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}</select>}
+        <div className="ld-util">
+          <button aria-expanded={painel === 'prazos'} onClick={() => mudar('prazos')}><Bell/>Alertas <b>{alertas.length}</b></button>
+          <button aria-expanded={painel === 'impacto'} onClick={() => mudar('impacto')}><ListChecks/>Impacto nos editais {impacto.disponivel && <b>{impactos}</b>}</button>
+          <button onClick={() => aoMudarSecao('acervo')} title="Cadastrar empresas e gerenciar vínculos"><Files/>Acervo</button>
+          <button disabled={ocupacao} onClick={aoAtualizar} aria-label="Atualizar painel" title="Atualizar painel"><RefreshCw/></button>
         </div>
-        <label className="label lic-op-busca">Buscar no kit
-          <input className="input" type="search" value={busca} onChange={evento => setBusca(evento.target.value)} placeholder="Documento ou situação" />
-        </label>
       </div>
-      <div className="lic-op-filtros" role="group" aria-label="Responsável do kit">
-        <button type="button" aria-pressed={responsavel === ''} onClick={() => setResponsavel('')}>Todos</button>
-        {RESPONSAVEIS_KIT.map(opcao => <button type="button" key={opcao.id} aria-pressed={responsavel === opcao.id} onClick={() => setResponsavel(atual => atual === opcao.id ? '' : opcao.id)}>{opcao.nome}</button>)}
-      </div>
-      <div className="lic-op-filtros" role="group" aria-label="Situação do kit">
-        <button type="button" aria-pressed={recorte === ''} onClick={() => setRecorte('')}>Todas as situações</button>
-        <button type="button" aria-pressed={recorte === 'atencao'} onClick={() => setRecorte(atual => atual === 'atencao' ? '' : 'atencao')}>Precisam de ação</button>
-        <button type="button" aria-pressed={recorte === 'ok'} onClick={() => setRecorte(atual => atual === 'ok' ? '' : 'ok')}>Em dia</button>
-        <button type="button" aria-pressed={recorte === 'acervo'} onClick={() => setRecorte(atual => atual === 'acervo' ? '' : 'acervo')}>Sem vínculo no acervo</button>
-      </div>
-      <div className="lic-op-grupos">
-        {grupos.filter(grupo => !responsavel || grupo.id === responsavel).map(grupo => {
-          const linhas = [...grupo.itens, ...grupo.extras].filter(item => {
-            const atencao = ['vencido', 'urgente', 'conferir'].includes(item.situacao.grupo);
-            if (recorte === 'atencao' && !atencao) return false;
-            if (recorte === 'ok' && item.situacao.grupo !== 'ok') return false;
-            if (recorte === 'acervo' && item.situacao.grupo !== 'acervo') return false;
-            if (!termo) return true;
-            return `${item.nome} ${item.documento?.nome || ''} ${item.situacao.rotulo} ${rotuloSituacaoKit(item)} ${textoValidadeKit(item.documento)} ${item.documento?.categoria || ''} ${item.documento?.observacao || ''}`.toLocaleLowerCase('pt-BR').includes(termo);
-          });
-          return <section key={grupo.id} aria-labelledby={`lic-op-${grupo.id}`}>
-            <header>
-              <h4 id={`lic-op-${grupo.id}`}>{grupo.nome}</h4>
-              <p>{grupo.descricao}</p>
-              <span>{linhas.length} {linhas.length === 1 ? 'item' : 'itens'}</span>
-            </header>
-            {linhas.length ? <ul>{linhas.map(item => {
-              const titulo = item.documento?.nome || item.nome;
-              const complemento = item.documento && item.documento.nome !== item.nome ? item.nome : (item.documento?.categoria || (item.fixo === 'conta' ? 'Conta do painel' : item.extra ? 'Incluído pelo responsável informado no acervo' : 'Catálogo do kit'));
-              const link = linkExibivelDocumento(item.documento?.linkOficial);
-              return <li key={item.id}>
-                <div>
-                  <strong>{titulo}</strong>
-                  <small>{complemento}{item.documento ? ` · ${textoValidadeKit(item.documento)}` : ''}</small>
-                  {item.documento?.observacao && <small>{item.documento.observacao}</small>}
-                  {link && <a href={link} target="_blank" rel="noopener noreferrer">{rotuloLinkDocumento(link)}</a>}
-                </div>
-                <span className={`lac-badge is-${tomSituacao(item.situacao.grupo)}`}>{rotuloSituacaoKit(item)}</span>
-                <button type="button" className="btn-ghost" onClick={() => copiar(titulo, item.id)} aria-label={`Copiar ${titulo}`}>
-                  {copiado === item.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                  {copiado === item.id ? 'Copiado' : 'Copiar'}
-                </button>
-              </li>;
-            })}</ul> : <p className="lic-op-vazio">Nenhum item deste responsável no recorte.</p>}
-          </section>;
-        })}
-      </div>
+      {painel === 'prazos' && <div className="ld-extra ld-prazos">
+        <strong>Vencidos e próximos vencimentos · {data(hoje)} em Brasília</strong>
+        {!alertas.length && <span>Nenhum vencimento registrado nos próximos 30 dias ou em atraso.</span>}
+        {alertas.map(i => <button key={i.id} onClick={() => { limpar(); setBusca(i.nome); setPainel(''); }}>
+          <b>{i.alerta}</b><span>{i.nome}</span>{data(i.documento.validade)}
+        </button>)}
+      </div>}
+      {painel === 'impacto' && <div className="ld-extra"><Impacto impacto={impacto} abrir={abrirKits}/></div>}
+      {filtrado && <div className="ld-recorte"><span role="status">{visiveis.length} de {itens.length} itens</span>
+        <button onClick={limpar}><X/>Limpar filtros</button></div>}
+      <div className="ld-grade ld-legenda" aria-hidden="true"><span>Documento</span><span>Situação</span><span>Emissão</span><span>Vencimento</span><span>Responsável</span><span>Ações</span></div>
+      {visiveis.map(item => <LinhaDocumento key={item.id + ':' + (item.documento?.id || '')} item={item} acoes={{ ...acoes, variasEmpresas: titulares.length > 1 && !empresaId, empresas: titulares }}
+        empresa={empresaId} editais={impacto.porDocumento.get(item.documento?.id) || []}/>)}
+      {!visiveis.length && <div className="ld-vazio">Nenhum documento encontrado. <button onClick={limpar}>Limpar filtros</button></div>}
+      <footer className="ld-rodape">
+        <span>Itens de referência · Confirme as exigências de cada edital. Os filtros de prazo e arquivo podem se sobrepor.</span>
+        <button onClick={acoes.aoVincular} disabled={acoes.ocupado}><Link2/>Vincular documento existente</button>
+      </footer>
     </div>
   </section>;
 }

@@ -4,6 +4,8 @@ import { podeAbrir } from '../lib/sessao.js';
 import { dataLonga } from '../lib/format.js';
 import { CATEGORIAS_DOCUMENTOS, FINALIDADES_DOCUMENTOS_EMPRESA, ESTADOS_CONTROLE, controleEditavel, dataValida, validarControle } from '../lib/calc/documentos.js';
 import { aplicarEscolhaConflito, mesclarDocumentoEmConflito, rotuloCampoConflito, textoValorConflito, correspondeBuscaDocumento, documentoEmpresa, documentoLicitacoes, hojeBrasilia, linkExibivelDocumento, resumirDocumentosLicitacoes, rotuloLinkDocumento, rotuloSituacaoKit, rotuloValidadeDocumento } from '../lib/calc/documentos-licitacoes.js';
+import SugestaoDatasPdf from './documentos/SugestaoDatasPdf.jsx';
+import { situacaoAcervo } from '../lib/painel-documentos-licitacoes.mjs';
 import OperacaoLicitacoes from './OperacaoLicitacoes.jsx';
 import * as api from '../services/documentos.js';
 import KitsEditalLicitacoes from './KitsEditalLicitacoes.jsx';
@@ -18,18 +20,23 @@ const GRUPOS = { ok: 'Em dia', urgente: 'Vencendo', vencido: 'Vencidos', conferi
 const TONS = { ok: 'chip-ok', urgente: 'chip-warn', vencido: 'chip-bad', conferir: 'chip-warn' };
 const data = valor => !valor ? 'Não informada' : dataValida(valor) ? dataLonga(valor) : 'Data inválida';
 
-export default function DocumentosLicitacoes({ sessao, licitacoes = [], licitacaoSelecionada = null, aoLimparSelecao }) {
+export default function DocumentosLicitacoes({ sessao, licitacoes = [], aoAcervo, foco, gruposInteresse, licitacoesDisponiveis = true, licitacaoSelecionada = null, aoLimparSelecao }) {
   const chave = JSON.stringify([sessao?.usuario, sessao?.id, sessao?.master, sessao?.permissoes || []]);
   const atual = useRef(chave);
   atual.current = chave;
   const sessaoVigente = useCallback(() => atual.current === chave, [chave]);
   if (!podeAbrir('licitacoes', sessao) || !podeAbrir('documentos', sessao)) return <section className="documentos"><p className="doc-notice is-error" role="alert">É necessário acesso a Licitações e Documentos para consultar os documentos da empresa.</p></section>;
-  return <AcervoDocumentos key={chave} sessaoVigente={sessaoVigente} licitacoes={licitacoes} licitacaoSelecionada={licitacaoSelecionada} aoLimparSelecao={aoLimparSelecao}/>;
+  return <AcervoDocumentos key={chave} aoAcervo={aoAcervo} foco={foco} sessaoVigente={sessaoVigente} gruposInteresse={gruposInteresse} licitacoesDisponiveis={licitacoesDisponiveis} licitacoes={licitacoes} licitacaoSelecionada={licitacaoSelecionada} aoLimparSelecao={aoLimparSelecao}/>;
 }
 
-function AcervoDocumentos({ sessaoVigente, licitacoes = [], licitacaoSelecionada = null, aoLimparSelecao }) {
+function AcervoDocumentos({ sessaoVigente, licitacoes = [], aoAcervo, foco, gruposInteresse, licitacoesDisponiveis = true, licitacaoSelecionada = null, aoLimparSelecao }) {
   const [dados, setDados] = useState(null), [erro, setErro] = useState(''), [mensagem, setMensagem] = useState('');
+  const [kits, setKits] = useState(null);
+  const [secao, setSecao] = useState(licitacaoSelecionada ? 'kits' : 'documentos');
+  useEffect(() => { if (licitacaoSelecionada?.id) setSecao('kits'); }, [licitacaoSelecionada?.id]);
   const [erroConsulta, setErroConsulta] = useState('');
+  useEffect(() => { aoAcervo?.(dados, kits, erroConsulta); }, [aoAcervo, dados, kits, erroConsulta]);
+  useEffect(() => { if (foco && !licitacaoSelecionada) setSecao('documentos'); }, [foco, licitacaoSelecionada]);
   const [conflito, setConflito] = useState(false), [preview, setPreview] = useState(null);
   useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview]);
   const [carregando, setCarregando] = useState(true), [ocupado, setOcupado] = useState(false), [janela, setJanela] = useState(null);
@@ -67,7 +74,7 @@ function AcervoDocumentos({ sessaoVigente, licitacoes = [], licitacaoSelecionada
     document.addEventListener('visibilitychange', aoVisivel);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', aoFocar); document.removeEventListener('visibilitychange', aoVisivel); };
   }, []);
-  const vm = useMemo(() => resumirDocumentosLicitacoes(dados?.itens, hoje), [dados?.itens, hoje]);
+  const vm = useMemo(() => resumirDocumentosLicitacoes(dados?.itens, hoje, situacaoAcervo), [dados?.itens, hoje]);
   const lista = vm.lista.filter(i => (!grupo ? i.sit.grupo !== 'encerrado' : i.sit.grupo === grupo) && (!titularId || i.titularId === titularId) && (!categoria || i.categoria === categoria) && correspondeBuscaDocumento({ ...i, titularNome: i.titularNome || dados?.titulares.find(t => t.id === i.titularId)?.nome }, busca));
   const candidatos = (dados?.itens || []).filter(i => i.usoLicitacoes !== true && !['cancelado', 'encerrado'].includes(i.estado));
   const categorias = [...new Set(vm.lista.map(i => i.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -144,17 +151,43 @@ function AcervoDocumentos({ sessaoVigente, licitacoes = [], licitacaoSelecionada
     } catch (e) { if (vigente()) setErro(e.message); }
     finally { operacao.current = false; if (vigente()) setOcupado(false); }
   }
+  function novoDocumento(nome = '', empresa = '') {
+    abrir({ tipo: 'documento', item: { cadastroId: crypto.randomUUID(), tipo: 'documento', usoLicitacoes: true,
+      nome, categoria: nome, titularId: empresa || (dados.titulares.length === 1 ? dados.titulares[0].id : ''), alertaDias: 30, estado: 'ativo' } });
+  }
+  async function baixarKit(itens) {
+    if (!vigente() || operacao.current || erroConsulta || carregando) return;
+    operacao.current = true;
+    setOcupado(true); setErro(''); setMensagem('Preparando o kit…');
+    try {
+      const { baixarKitGeral } = await import('../lib/kit-download-licitacoes.mjs');
+      if (!vigente()) return;
+      const resultado = await baixarKitGeral(itens, {
+        ...options(), hoje, vigente, progresso: texto => { if (vigente()) setMensagem(texto); },
+      });
+      if (vigente()) setMensagem((resultado.incluidos ? resultado.incluidos + (resultado.incluidos === 1 ? ' arquivo no ZIP' : ' arquivos no ZIP') : 'Somente índice de pendências') +
+        ' · ' + resultado.pendencias + (resultado.pendencias === 1 ? ' item' : ' itens') + ' a conferir. Arquivos externos do Drive são baixados separadamente.');
+    } catch (e) {
+      if (vigente()) { setMensagem(''); setErro(e.message); }
+    } finally { operacao.current = false; if (vigente()) setOcupado(false); }
+  }
   return <section className="documentos lic-docs">
-    <OperacaoLicitacoes documentos={(dados?.itens || []).filter(item => documentoEmpresa(item) && (documentoLicitacoes(item) || item.kitItemId || item.responsavelKit))} hoje={hoje} />
-    {dados && <KitsEditalLicitacoes documentos={dados.itens} titulares={dados.titulares} licitacoes={licitacoes} licitacaoSelecionada={licitacaoSelecionada} aoLimparSelecao={aoLimparSelecao} vigente={vigente}/>}
+    {erroConsulta && <p className="doc-notice is-error" role="alert">{erroConsulta}{dados && ' Os itens abaixo são da última consulta; a atualização não foi concluída.'}</p>}
+    {erro && !janela && <p className="doc-notice is-error" role="alert">{erro}</p>}{mensagem && <p className="doc-notice is-ok" role="status">{mensagem}</p>}
+    {dados && <OperacaoLicitacoes key={foco?.documentoId || foco?.modelo || "geral"} foco={foco} documentos={dados.itens} pessoas={dados.pessoas} titulares={dados.titulares}
+      hoje={hoje} licitacoes={licitacoesDisponiveis ? licitacoes : null} gruposInteresse={gruposInteresse} kits={erroConsulta ? null : kits}
+      secao={secao} aoMudarSecao={setSecao} ocupado={ocupado} carregando={carregando} desatualizado={!!erroConsulta}
+      aoNovo={novoDocumento} aoEditar={(item, renovacao = false) => abrir({ tipo: 'documento', item, renovacao })}
+      aoBaixarKit={baixarKit} aoVisualizar={visualizar} aoBaixar={baixar} aoAtualizar={carregar}
+      aoVincular={() => abrir({ tipo: 'vinculo' })}/>}
+    {dados && <div hidden={secao !== 'kits'}><KitsEditalLicitacoes aoListarKits={setKits} documentos={dados.itens} titulares={dados.titulares} licitacoes={licitacoes} licitacaoSelecionada={licitacaoSelecionada} aoLimparSelecao={aoLimparSelecao} vigente={vigente}/></div>}
+    <div className="lic-docs-acervo" hidden={!!dados && secao !== 'acervo'}>
     <header className="lic-docs-header"><div><h2><FolderOpen size={21}/>Documentos da empresa</h2><p>Validade do arquivo; confira as exigências de cada edital.</p></div><div className="doc-actions">
       <button type="button" className="btn-ghost" onClick={carregar} disabled={carregando || ocupado} aria-label="Atualizar documentos da empresa"><RefreshCw size={16}/></button>
       <button type="button" className="btn-ghost" onClick={() => abrir({ tipo: 'titular' })} disabled={!dados || ocupado}><Users size={16}/>Cadastrar empresa</button>
       <button type="button" className="btn-outline" onClick={() => abrir({ tipo: 'vinculo' })} disabled={!dados || ocupado}><Link2 size={16}/>Vincular documento existente</button>
-      <button type="button" className="btn-primary" onClick={() => abrir({ tipo: 'documento', item: { cadastroId: crypto.randomUUID(), tipo: 'documento', usoLicitacoes: true, titularId: dados.titulares.length === 1 ? dados.titulares[0].id : '', alertaDias: 30, estado: 'ativo' } })} disabled={!dados || ocupado}><Plus size={16}/>Novo documento</button>
+      <button type="button" className="btn-primary" onClick={() => novoDocumento()} disabled={!dados || ocupado}><Plus size={16}/>Novo documento</button>
     </div></header>
-    {erroConsulta && <p className="doc-notice is-error" role="alert">{erroConsulta}{dados && ' Os itens abaixo são da última consulta; a atualização não foi concluída.'}</p>}
-    {erro && !janela && <p className="doc-notice is-error" role="alert">{erro}</p>}{mensagem && <p className="doc-notice is-ok" role="status">{mensagem}</p>}
     {!dados ? <p role="status" className="doc-note">{carregando ? 'Carregando documentos…' : 'Não foi possível carregar o acervo. Use Atualizar para tentar novamente.'}</p> : <>
       <div className="doc-kpis lic-docs-counts">{Object.entries(GRUPOS).map(([id, rotulo]) => <button type="button" key={id} className={`doc-kpi ${id === 'vencido' ? 'is-bad' : ['urgente', 'conferir'].includes(id) ? 'is-warn' : ''}`} aria-pressed={grupo === id} onClick={() => setGrupo(g => g === id ? '' : id)}><span>{rotulo}</span><strong>{vm.contagens[id]}</strong></button>)}</div>
       <div className="doc-filters lic-docs-filters">
@@ -177,13 +210,14 @@ function AcervoDocumentos({ sessaoVigente, licitacoes = [], licitacaoSelecionada
       </article>)}</div>
       {!lista.length && <div className="lic-docs-empty"><FolderOpen size={26}/><strong>{vm.lista.length ? 'Nenhum documento neste recorte' : 'A pasta da empresa está vazia'}</strong><p>{vm.lista.length ? 'Ajuste a busca ou os filtros para conferir o acervo.' : 'Cadastre um documento ou vincule um arquivo existente da empresa.'}</p></div>}
     </>}
+    </div>
     {janela && <JanelaFormulario titulo={janela.tipo === 'titular' ? 'Cadastrar empresa titular' : janela.tipo === 'vinculo' ? 'Vincular documento existente' : janela.renovacao ? 'Renovar documento' : janela.item?.id ? 'Editar documento' : 'Novo documento'} classe="doc-modal lic-doc-modal" ocupado={ocupado} aoFechar={fechar}>
       {conflito && <button type="button" className="btn-outline" disabled={ocupado} onClick={relerConflito}>Recarregar versão sem apagar preenchimento</button>}
       {janela.tipo === 'documento' && <PessoasRHProvider pessoasFornecidas={dados.pessoas}><FormDocumento inicial={janela.item} titulares={dados.titulares} renovacao={janela.renovacao} ocupado={ocupado} erro={erro} aoSalvar={salvarDocumento} aoFechar={fechar}/></PessoasRHProvider>}
       {janela.tipo === 'titular' && <FormTitular pessoalPermitido={false} ocupado={ocupado} erro={erro} aoSalvar={salvarEmpresa} aoFechar={fechar}/>}
       {janela.tipo === 'vinculo' && <FormVinculo itens={candidatos} ocupado={ocupado} erro={erro} aoSalvar={vincular} aoFechar={fechar}/>}
     </JanelaFormulario>}
-    {preview && <JanelaFormulario titulo={preview.nome} classe="doc-modal lic-doc-modal lic-doc-preview" aoFechar={() => setPreview(null)}><div className="doc-actions"><button className="btn-primary" onClick={() => api.salvarDownload(preview.bytes, preview.mime, preview.nome)}><Download size={15}/>Baixar arquivo</button></div>{preview.mime === 'application/pdf' ? <object data={preview.url} type="application/pdf" aria-label={`Visualização de ${preview.nome}`}><p>Seu navegador não mostra este PDF. Use Baixar arquivo.</p></object> : <img src={preview.url} alt={preview.nome}/>}</JanelaFormulario>}
+    {preview && <JanelaFormulario titulo={preview.nome} classe="doc-modal lic-doc-modal lic-doc-preview" aoFechar={() => setPreview(null)}><div className="doc-actions"><button className="btn-primary" onClick={() => api.salvarDownload(preview.bytes, preview.mime, preview.nome)}><Download size={15}/>Baixar arquivo</button></div>{preview.mime === 'application/pdf' ? <iframe src={preview.url} title={`Visualização de ${preview.nome}`}/> : <img src={preview.url} alt={preview.nome}/>}</JanelaFormulario>}
   </section>;
 }
 
@@ -199,7 +233,9 @@ function FormVinculo({ itens, ocupado, erro, aoSalvar, aoFechar }) {
 }
 
 function FormDocumento({ inicial, titulares, renovacao, ocupado, erro, aoSalvar, aoFechar }) {
-  const [item, setItem] = useState(() => ({ alertaDias: 30, estado: 'ativo', ...controleEditavel(inicial) }));
+  const [item, setItem] = useState(() => ({ alertaDias: 30, estado: 'ativo', ...controleEditavel(inicial),
+    ...(renovacao ? { emissao: '', validade: '', semVencimento: false, estado: 'ativo' } : {}),
+  }));
   const [arquivo, setArquivo] = useState(null), [erroLocal, setErroLocal] = useState('');
   const [conflitosCampos, setConflitosCampos] = useState([]), [mesclado, setMesclado] = useState(false);
   const base = useRef(inicial), rascunho = useRef(item), arquivoAtual = useRef(arquivo), inputArquivo = useRef(null);
@@ -233,19 +269,20 @@ function FormDocumento({ inicial, titulares, renovacao, ocupado, erro, aoSalvar,
     {(erroLocal || erro) && <p className="doc-notice is-error" role="alert">{erroLocal || erro}</p>}
     {mesclado && <p className="doc-notice" role="status">Alterações do servidor em campos que você não modificou foram incorporadas. Arquivos selecionados permanecem no formulário. Diferenças que exigem sua escolha aparecem abaixo.</p>}
     {!!conflitosCampos.length && <section className="lic-doc-conflitos" aria-label="Campos em conflito"><strong>Escolha o conteúdo de cada campo alterado nas duas versões</strong>{conflitosCampos.map((c, i) => <div key={`${c.caminho.join(':')}:${i}`}><strong>{rotuloCampoConflito(c)}</strong><p>Meu preenchimento: {textoValorConflito(c.local)}</p><p>Versão do servidor: {textoValorConflito(c.remoto)}</p><div className="doc-actions"><button type="button" className="btn-outline" disabled={ocupado} onClick={() => escolherConflito(c, 'local')}>Manter meu preenchimento</button><button type="button" className="btn-outline" disabled={ocupado} onClick={() => escolherConflito(c, 'remoto')}>Usar versão do servidor</button></div></div>)}</section>}
-    {renovacao && <p className="doc-note">Anexe a nova versão. O arquivo e as datas anteriores serão preservados no histórico.</p>}
+    {renovacao && <p className="doc-note">Anexe a nova versão e confira datas, link e observações. Os anexos anteriores ficam no histórico.</p>}
     <details className="lic-doc-catalogo"><summary>Sugestões por finalidade</summary><p className="doc-note">Use como referência de classificação. Nenhum documento desta lista é automaticamente obrigatório.</p>{Object.entries(FINALIDADES_DOCUMENTOS_EMPRESA).map(([finalidade, categorias]) => <div key={finalidade}><strong>{finalidade}</strong><p>{categorias.join(' · ')}</p></div>)}</details>
     <fieldset className="doc-fields" disabled={ocupado}>
       <label className="label">Nome do documento<input className="input" required maxLength={200} value={item.nome || ''} onChange={campo('nome')}/></label>
       <label className="label">Empresa titular<select className="input" required value={item.titularId || ''} onChange={campo('titularId')}><option value="">Selecione a empresa</option>{titulares.map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}</select>{!titulares.length && <small>Feche o formulário e use “Cadastrar empresa” para incluir o titular.</small>}</label>
       <label className="label">Categoria<input className="input" required maxLength={200} list="categorias-licitacoes-documentos" value={item.categoria || ''} onChange={campo('categoria')}/><datalist id="categorias-licitacoes-documentos">{CATEGORIAS_DOCUMENTOS.empresa.map(c => <option key={c} value={c}/>)}</datalist><small>Classificação livre; a exigência depende do edital. <Link to="/patrimonio?aba=incendio">AVCB no Patrimônio</Link></small></label>
       <label className="label">Arquivo {renovacao ? '(obrigatório)' : '(opcional)'}<input className="input" ref={inputArquivo} type="file" required={renovacao} accept="application/pdf,image/png,image/jpeg,image/webp" onChange={e => setArquivo(e.target.files?.[0] || null)}/><small>PDF ou imagem, até 3 MB.{inicial.arquivoNome ? ` Atual: ${inicial.arquivoNome}.` : ' Sem arquivo, permanece a conferir.'}</small>{arquivo && <small>Selecionado: {arquivo.name}</small>}</label>
+      <SugestaoDatasPdf arquivo={arquivo} item={item} setItem={setItem} disabled={ocupado || conflitosCampos.length > 0} />
       <PessoaRH rotulo="Responsável do RH (opcional)" valor={item.responsavelId || ''} nome={item.responsavel || ''} aoMudar={(id, nome) => setItem(atual => ({ ...atual, responsavelId: id, responsavel: nome }))}/>
       <label className="label">Data de emissão<input className="input" type="date" value={item.emissao || ''} onChange={campo('emissao')}/></label>
       <div className="label"><label>{renovacao ? 'Nova validade' : 'Validade'}<input className="input" type="date" min={item.emissao || undefined} disabled={item.semVencimento} value={item.validade || ''} onChange={campo('validade')}/></label><label className="doc-check"><input type="checkbox" checked={!!item.semVencimento} onChange={e => setItem(i => ({ ...i, semVencimento: e.target.checked, validade: e.target.checked ? '' : i.validade }))}/>Sem vencimento</label><small>Ausência de data não confirma que o documento está em dia.</small></div>
-      <details className="doc-subsection doc-wide"><summary>Órgão, consulta e observações</summary><div className="doc-subfields">
+      <details className="doc-subsection doc-wide" open={renovacao || undefined}><summary>Órgão, consulta e observações</summary><div className="doc-subfields">
         <label className="label">Órgão emissor<input className="input" maxLength={200} value={item.orgaoEmissor || ''} onChange={campo('orgaoEmissor')}/></label>
-        <label className="label">Link de consulta<input className="input" type="url" placeholder="https://" maxLength={2000} value={item.linkOficial || ''} onChange={campo('linkOficial')}/></label>
+        <label className="label">Link do Drive ou do emissor<input className="input" type="url" placeholder="https://" maxLength={2000} value={item.linkOficial || ''} onChange={campo('linkOficial')}/></label>
         <label className="label">Alerta antes (dias)<input className="input" type="number" min={0} max={365} step={1} required value={item.alertaDias} onChange={campo('alertaDias')}/></label>
         <label className="label">Estado do controle<select className="input" value={item.estado} onChange={campo('estado')}>{Object.entries(ESTADOS_CONTROLE).map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></label>
         <label className="label doc-wide">Observação<textarea className="input" rows={3} maxLength={4000} value={item.observacao || ''} onChange={campo('observacao')}/></label>
