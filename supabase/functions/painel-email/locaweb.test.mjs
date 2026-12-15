@@ -285,10 +285,10 @@ Deno.test('busca por pasta, termo, período, não lidas, favoritas e anexo consu
 
 Deno.test('CC aparece no MIME e CCo existe apenas no envelope e na cópia privada',async()=>{
   const a=simular();
-  const e={...escrever,para:'a@example.org; b@example.org',cc:'c@example.org',cco:'d@example.org'};
+  const e={...escrever,para:'a@example.org; b@example.org',cc:'c@example.org',cco:'oculto@example.org'};
   const r=await a.executar(e);
   const {envelope,raw}=a.atos('smtp')[0][1];
-  assert.deepEqual(envelope.to,['a@example.org','b@example.org','c@example.org','d@example.org']);
+  assert.deepEqual(envelope.to,['a@example.org','b@example.org','c@example.org','oculto@example.org']);
   const msg=await PostalMime.parse(raw);
   assert.deepEqual(msg.to.map(a=>a.address),envelope.to.slice(0,2));
   assert.equal(msg.cc[0].address,e.cc);
