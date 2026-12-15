@@ -23,7 +23,9 @@ const campaignWarning=tree=>allNodes(tree).find(node=>node.type==='AvisoAtualiza
 
 // Real page, controlled hooks and deferred network responses. No browser, data
 // store or production service is contacted; response order is explicit.
-function mount({lerPlanejamento=async()=>[]}={}){
+function mount({lerPlanejamento=async()=>[],lerEmpresa=async()=>({eventos:[],hoje:'2026-11-03'}),planejamento=false}={}){
+  let params=new URLSearchParams(planejamento?'planejamento=1':'');
+  const chamadas=[],ouvintes=new Map();
   const hooks=[],effects=[],requests=[];let cursor=0,month='2026-11',currentSession=sessao;
   const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>Object.is(v,b[i]));
   const useState=initial=>{const i=cursor++;if(!(i in hooks))hooks[i]={value:typeof initial==='function'?initial():initial};return [hooks[i].value,value=>{hooks[i].value=typeof value==='function'?value(hooks[i].value):value;}];};
@@ -33,16 +35,23 @@ function mount({lerPlanejamento=async()=>[]}={}){
   const useEffect=(fn,deps)=>{const i=cursor++,before=hooks[i];if(!same(before?.deps,deps)){hooks[i]={deps,cleanup:before?.cleanup};effects.push(()=>{hooks[i].cleanup?.();hooks[i].cleanup=fn();});}};
   const context={module:{exports:{}},require:()=>({jsx,jsxs:jsx}),useState,useRef,useCallback,useMemo,useEffect,
     useMesCalendario:()=>[month,value=>{month=typeof value==='function'?value(month):value;}],
-    useSearchParams:()=>[new URLSearchParams(),()=>{}],URLSearchParams,
+    useSearchParams:()=>[params,fn=>{params=fn(params);}],URLSearchParams,
     combinarEventosCalendario,destinoDocumento:destinoEventoCalendario,
     podeAbrir:(name,s)=>!!s&&(s.master||s.permissoes?.includes('*')||s.permissoes?.includes(name)),
-    lerEmpresa:async()=>({eventos:[],hoje:'2026-11-03'}),
+    lerEmpresa,
     lerAgendaCampanhas:mes=>new Promise((resolve,reject)=>requests.push({mes,resolve,reject})),
     lerAgendaReunioes:async()=>[],lerAgendaProcessos:async()=>[],lerAgendaPatrimonio:async()=>[],lerAgendaDocumentos:async()=>[],lerAgendaComercial:async()=>({eventos:[]}),lerAgendaLicitacoes:async()=>[],lerAgendaPlanejamento:lerPlanejamento,
-    window:{addEventListener(){},removeEventListener(){}}};
-  for(const name of ['PageTitle','Card','Empty','CarregandoModulo','ErroModulo','AvisoAtualizacao','ChevronLeft','ChevronRight','RefreshCw','Eye','CalendarDays','Link'])context[name]=stub(name);
+    window:{
+      addEventListener(tipo,fn){ouvintes.set(tipo,fn);},
+      removeEventListener(tipo,fn){if(ouvintes.get(tipo)===fn)ouvintes.delete(tipo);}
+    }};
+  for(const name of Object.keys(context).filter(k=>k.startsWith('ler'))){
+    const consultar=context[name];
+    context[name]=mes=>{chamadas.push(name);return consultar(mes);};
+  }
+  for(const name of ['PlanejamentoAnual','PageTitle','Card','Empty','CarregandoModulo','ErroModulo','AvisoAtualizacao','ChevronLeft','ChevronRight','RefreshCw','Eye','CalendarDays','Link'])context[name]=stub(name);
   vm.runInNewContext(code,context);
-  const t={requests,render(nextSession=currentSession,{effects:run=true}={}){currentSession=nextSession;cursor=0;const tree=context.module.exports.default({sessao:currentSession});if(run)t.effects();return tree;},effects(){for(const fn of effects.splice(0))fn();},month(value){month=value;},reload(){const title=allNodes(t.render()).find(n=>n.type==='PageTitle');assert.ok(title);const button=allNodes(title.props.acao).find(n=>n.type==='button'&&text(n).includes('Atualizar'));assert.ok(button);return button.props.onClick();}};
+  const t={requests,chamadas,ouvintes,render(nextSession=currentSession,{effects:run=true}={}){currentSession=nextSession;cursor=0;const tree=context.module.exports.default({sessao:currentSession});if(run)t.effects();return tree;},effects(){for(const fn of effects.splice(0))fn();},month(value){month=value;},reload(){const title=allNodes(t.render()).find(n=>n.type==='PageTitle');assert.ok(title);const button=allNodes(title.props.acao).find(n=>n.type==='button'&&text(n).includes('Atualizar'));assert.ok(button);return button.props.onClick();}};
   return t;
 }
 async function loaded(){const t=mount();t.render();t.requests[0].resolve([evento]);await flush();assert.match(text(t.render()),/AÇÃO FICTÍCIA DE CAMPANHA/);return t;}
@@ -120,4 +129,74 @@ test('ação mensal aparece em faixa própria e link conserva mês para voltar a
   const links=allNodes(tree).filter(n=>n.type==='Link'&&String(n.props?.to||'').includes('acao=exemplo'));
   assert.equal(links.length,2); // faixa mensal e agenda; não cria evento diário.
   assert.ok(links.every(n=>n.props.to.endsWith('&mes=2026-11')));
+});
+
+const eventoRH={id:'rh:exemplo',titulo:'EVENTO FICTÍCIO DO RH',data:'2026-11-04',tipo:'Empresa',cor:'#566577'};
+test('RH fica visível com controles enquanto Campanhas ainda responde',async()=>{
+  const t=mount({lerEmpresa:async()=>({eventos:[eventoRH]})});
+  t.render();await flush();
+  const parcial=t.render();
+  assert.match(text(parcial),/EVENTO FICTÍCIO DO RH/);
+  assert.ok(allNodes(parcial).some(n=>n.props?.role==='status'&&text(n).includes('agendas complementares')));
+  assert.ok(allNodes(parcial).some(n=>n.props?.['aria-label']==='Próximo mês'&&!n.props.disabled));
+  t.requests[0].resolve([evento]);await flush();
+  const completa=text(t.render());
+  assert.match(completa,/EVENTO FICTÍCIO DO RH/);
+  assert.match(completa,/AÇÃO FICTÍCIA DE CAMPANHA/);
+  assert.doesNotMatch(completa,/agendas complementares/);
+});
+test('agenda vazia só é anunciada ao concluir as leituras',async()=>{
+  const t=mount();t.render();await flush();
+  const parcial=t.render();
+  assert.match(text(parcial),/agendas complementares/);
+  assert.ok(!allNodes(parcial).some(n=>n.type==='Empty'));
+  t.requests[0].resolve([]);await flush();
+  assert.match(text(t.render()),/Nenhum evento ou reunião lançado neste mês/);
+});
+test('erro da base aparece de imediato e a tentativa seguinte ignora retornos anteriores',async()=>{
+  let falhar=true;
+  const t=mount({lerEmpresa:async()=>{if(falhar)throw new Error('Falha fictícia do RH');return {eventos:[eventoRH]};}});
+  t.render();await flush();
+  const erro=t.render();assert.equal(erro.type,'ErroModulo');assert.match(erro.props.mensagem,/Falha fictícia do RH/);
+  falhar=false;const done=erro.props.aoTentar();
+  t.requests[1].resolve([]);await done;
+  t.requests[0].resolve([evento]);await flush();
+  const recuperada=text(t.render());assert.match(recuperada,/EVENTO FICTÍCIO DO RH/);assert.doesNotMatch(recuperada,/AÇÃO FICTÍCIA DE CAMPANHA/);
+});
+test('Planejamento aberto dispensa as nove fontes e volta consultando o mês atualizado',async()=>{
+  const t=mount({planejamento:true}),admin={...sessao,master:true};
+  const anual=t.render(admin);assert.equal(anual.type,'PlanejamentoAnual');
+  assert.equal(t.chamadas.length,0);assert.equal(t.ouvintes.size,0);
+  anual.props.onFechar();t.render();await flush();
+  assert.equal(t.chamadas.length,9);
+  const abrir=allNodes(t.render()).find(n=>n.type==='button'&&text(n).includes('Planejamento anual'));
+  abrir.props.onClick();const vista=t.render();
+  assert.equal(t.ouvintes.size,0);
+  t.month('2026-12');t.render();assert.equal(t.chamadas.length,9);
+  vista.props.onFechar();t.render();await flush();
+  assert.equal(t.chamadas.length,18);assert.equal(t.requests[1].mes,'2026-12');
+  t.requests[0].resolve([evento]);await flush();
+  assert.match(text(t.render()),/agendas complementares/);
+  t.requests[1].resolve([]);await flush();assert.doesNotMatch(text(t.render()),/AÇÃO FICTÍCIA DE CAMPANHA/);
+});
+test('a base do RH não atravessa troca de usuário, nem com resposta atrasada',async()=>{
+  const pendentes=[];
+  const t=mount({lerEmpresa:()=>new Promise(resolve=>pendentes.push(resolve))});
+  t.render();t.render({...sessao,usuario:'outra-pessoa'});
+  pendentes[1]({eventos:[]});await flush();
+  pendentes[0]({eventos:[eventoRH]});await flush();
+  assert.doesNotMatch(text(t.render()),/EVENTO FICTÍCIO DO RH/);
+  t.requests[1].resolve([]);t.requests[0].resolve([evento]);await flush();
+  assert.doesNotMatch(text(t.render()),/EVENTO FICTÍCIO DO RH|AÇÃO FICTÍCIA DE CAMPANHA/);
+});
+test('mudança pela seta mantém o mês escolhido e não mistura as agendas durante a nova consulta',async()=>{
+  const t=await loaded();
+  const avancar=allNodes(t.render()).find(n=>n.props?.['aria-label']==='Próximo mês');
+  avancar.props.onClick();t.render();await flush();
+  assert.equal(t.requests[1].mes,'2026-12');
+  const parcial=text(t.render());
+  assert.match(parcial,/agendas complementares/);
+  assert.doesNotMatch(parcial,/AÇÃO FICTÍCIA DE CAMPANHA|Nenhum evento/);
+  t.requests[1].resolve([]);await flush();
+  assert.match(text(t.render()),/Nenhum evento ou reunião/);
 });

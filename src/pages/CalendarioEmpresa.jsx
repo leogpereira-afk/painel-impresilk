@@ -51,7 +51,7 @@ export default function CalendarioEmpresa({sessao}) {
   const [mes, setMes] = useMesCalendario(mesAtual);
   const [foco, setFoco] = useState("");
   const [dados, setDados] = useState(null);
-  const [erro, setErro] = useState("");
+  const [erro, setErro] = useState(null);
   const [atualizando, setAtualizando] = useState(false);
   const [encontros,setEncontros]=useState([]),[erroReunioes,setErroReunioes]=useState('');
   const [processos,setProcessos]=useState([]),[erroProcessos,setErroProcessos]=useState('');
@@ -78,9 +78,24 @@ export default function CalendarioEmpresa({sessao}) {
     const meu = ++pedido.current;
     setAtualizando(true);
     setDados(null);
+    setErro(null);
     try {
-      const [empresa,reunioes,trabalhos,bens,prazos,atividades,planos,editais,anuais]=await Promise.allSettled([lerEmpresa(mes),temReunioes?lerAgendaReunioes(mes):Promise.resolve([]),temProcessos?lerAgendaProcessos(mes):Promise.resolve([]),temPatrimonio?lerAgendaPatrimonio(mes):Promise.resolve([]),temDocumentos?lerAgendaDocumentos(mes):Promise.resolve([]),temComercial?lerAgendaComercial(mes):Promise.resolve({eventos:[]}),temCampanhas?lerAgendaCampanhas(mes):Promise.resolve([]),temLicitacoes?lerAgendaLicitacoes(mes):Promise.resolve([]),lerAgendaPlanejamento(mes)]);
-      // Resposta fora de ordem não pinta a tela (ver Agenda.jsx).
+      // Iniciar em paralelo, mas liberar a grade assim que o RH responder.
+      const base = lerEmpresa(mes);
+      const complementos = Promise.allSettled([
+        temReunioes ? lerAgendaReunioes(mes) : [],
+        temProcessos ? lerAgendaProcessos(mes) : [],
+        temPatrimonio ? lerAgendaPatrimonio(mes) : [],
+        temDocumentos ? lerAgendaDocumentos(mes) : [],
+        temComercial ? lerAgendaComercial(mes) : {eventos:[]},
+        temCampanhas ? lerAgendaCampanhas(mes) : [],
+        temLicitacoes ? lerAgendaLicitacoes(mes) : [],
+        lerAgendaPlanejamento(mes),
+      ]);
+      const empresa = await base;
+      if (meu !== pedido.current) return;
+      setDados({...empresa,chave:chaveComercial});
+      const [reunioes,trabalhos,bens,prazos,atividades,planos,editais,anuais] = await complementos;
       if (meu !== pedido.current) return;
       setPlanejamento({chave:chaveComercial,eventos:anuais.status==='fulfilled'?anuais.value:[]});
       setErroPlanejamento(anuais.status==='rejected'?'Não foi possível conferir as ações do planejamento anual. Atualize para tentar novamente.':'');
@@ -90,7 +105,8 @@ export default function CalendarioEmpresa({sessao}) {
       else setCampanhas(anterior=>[401,403].includes(planos.reason?.status)||anterior.chave!==chaveComercial?{chave:'',eventos:[]}:anterior);
       setErroCampanhas({chave:chaveComercial,mensagem:planos.status==='rejected'?'Não foi possível carregar as ações de Campanhas. Atualize para tentar novamente.':''});
       if(atividades.status==='fulfilled')setComercial({chave:chaveComercial,eventos:atividades.value.eventos});
-      setErroComercial(atividades.status==='rejected'?'Não foi possível atualizar as atividades comerciais. A última consulta válida deste mês permanece visível.':'');
+      else if ([401,403].includes(atividades.reason?.status)) setComercial({chave:'',eventos:[]});
+      setErroComercial(atividades.status==='rejected'?'Não foi possível atualizar as atividades comerciais. Atualize para tentar novamente.':'');
       setProcessos(trabalhos.status==='fulfilled'?trabalhos.value:[]);
       setErroProcessos(trabalhos.status==='rejected'?'Não foi possível carregar demandas e consultorias. Atualize para tentar novamente.':'');
       setPatrimonio({chave:chaveDocumentos,eventos:bens.status==='fulfilled'?bens.value:[]});
@@ -99,30 +115,46 @@ export default function CalendarioEmpresa({sessao}) {
       setErroReunioes(reunioes.status==='rejected'?'Não foi possível carregar as reuniões. Atualize para tentar novamente.':'');
       setDocumentos({chave:chaveDocumentos,eventos:prazos.status==='fulfilled'?prazos.value:[]});
       setErroDocumentos(prazos.status==='rejected'?'Não foi possível carregar os vencimentos de documentos, seguros e garantias. Atualize para tentar novamente.':'');
-      if(empresa.status==='rejected')throw empresa.reason;
-      setDados({...empresa.value,chave:chaveDocumentos});
-      setErro("");
     } catch (e) {
-      if (meu === pedido.current) setErro(e.message || "Não foi possível ler o calendário.");
+      if (meu === pedido.current) setErro({chave:chaveComercial,mensagem:e?.message || "Não foi possível ler o calendário."});
     } finally {
       if (meu === pedido.current) setAtualizando(false);
     }
   }, [mes,temReunioes,temProcessos,temPatrimonio,temDocumentos,chaveDocumentos,temComercial,chaveComercial,temCampanhas,temLicitacoes]);
 
   useEffect(() => {
+    if (planejamentoAberto) {
+      setDados(null);
+      setErro(null);
+      return;
+    }
     const contador = pedido;
     void recarregar();
     window.addEventListener('reunioes-atualizadas',recarregar);
     window.addEventListener('licitacoes-atualizadas',recarregar);
     window.addEventListener('planejamento-atualizado',recarregar);
     return () => { contador.current++; window.removeEventListener('reunioes-atualizadas',recarregar);window.removeEventListener('licitacoes-atualizadas',recarregar);window.removeEventListener('planejamento-atualizado',recarregar); };
-  }, [recarregar]);
+  }, [recarregar, planejamentoAberto]);
 
-  const hoje = dados?.hoje || "";
-  const eventos = useMemo(
-    () => combinarEventosCalendario([dados?.chave===chaveDocumentos ? dados.eventos : [],temReunioes?encontros:[],temProcessos?processos:[],temPatrimonio&&patrimonio.chave===chaveDocumentos?patrimonio.eventos:[],temDocumentos&&documentos.chave===chaveDocumentos?documentos.eventos:[],temComercial&&comercial.chave===chaveComercial?comercial.eventos:[],temCampanhas&&campanhas.chave===chaveComercial?campanhas.eventos:[],temLicitacoes&&licitacoes.chave===chaveComercial?licitacoes.eventos:[],planejamento.chave===chaveComercial?planejamento.eventos:[]],mes),
-    [dados,encontros,temReunioes,mes,processos,temProcessos,temPatrimonio,patrimonio,temDocumentos,documentos,chaveDocumentos,temComercial,comercial,chaveComercial,temCampanhas,campanhas,temLicitacoes,licitacoes,planejamento],
-  );
+  const baseAtual = dados?.chave === chaveComercial ? dados : null;
+  const hoje = baseAtual?.hoje || "";
+  const eventos = useMemo(() => {
+    if (!baseAtual) return [];
+    // Enquanto o lote atual não chega, as demais agendas ainda pertencem
+    // à leitura anterior, possivelmente de outro mês ou outro usuário.
+    if (atualizando) return combinarEventosCalendario([baseAtual.eventos], mes);
+    return combinarEventosCalendario([
+      baseAtual.eventos,
+      temReunioes ? encontros : [],
+      temProcessos ? processos : [],
+      temPatrimonio && patrimonio.chave === chaveDocumentos ? patrimonio.eventos : [],
+      temDocumentos && documentos.chave === chaveDocumentos ? documentos.eventos : [],
+      temComercial && comercial.chave === chaveComercial ? comercial.eventos : [],
+      temLeituraCampanhas ? campanhas.eventos : [],
+      temLicitacoes && licitacoes.chave === chaveComercial ? licitacoes.eventos : [],
+      planejamento.chave === chaveComercial ? planejamento.eventos : [],
+    ], mes);
+  }, [baseAtual,atualizando,encontros,temReunioes,mes,processos,temProcessos,temPatrimonio,patrimonio,temDocumentos,documentos,chaveDocumentos,temComercial,comercial,chaveComercial,temLeituraCampanhas,campanhas,temLicitacoes,licitacoes,planejamento]);
 
   /* A legenda É o filtro, como no RH: clicar num tipo mostra só ele. Os tipos
      saem do que veio no mês, não de uma lista fixa -- a empresa cria tipo novo
@@ -154,20 +186,24 @@ export default function CalendarioEmpresa({sessao}) {
   }, [mes]);
 
   if (planejamentoAberto) return <PlanejamentoAnual sessao={sessao} onFechar={fecharPlanejamento}/>;
-  if (erro && dados === null) return <ErroModulo mensagem={erro} aoTentar={recarregar} />;
-  if (dados === null) return <CarregandoModulo />;
+  if (erro?.chave === chaveComercial) return <ErroModulo mensagem={erro.mensagem} aoTentar={recarregar} />;
+  if (!baseAtual) return <CarregandoModulo />;
+  const agendaIncompleta = erroReunioes || erroProcessos || erroPatrimonio || erroDocumentos || erroComercial || erroLicitacoes || erroCampanhasAtual || erroPlanejamento;
 
   return (
     <div className="space-y-6">
-      <AvisoAtualizacao erro={erro} aoTentar={recarregar} />
-      <AvisoAtualizacao erro={erroReunioes} aoTentar={recarregar} />
-      <AvisoAtualizacao erro={erroProcessos} aoTentar={recarregar} />
-      <AvisoAtualizacao erro={erroPatrimonio} aoTentar={recarregar} />
-      <AvisoAtualizacao erro={erroDocumentos} aoTentar={recarregar} />
-      <AvisoAtualizacao erro={erroCampanhasAtual&&`${erroCampanhasAtual}${temLeituraCampanhas?'':' Não há leitura válida de Campanhas disponível para este mês.'}`} leituraAnterior={temLeituraCampanhas} aoTentar={recarregar} />
-      <AvisoAtualizacao erro={erroComercial} aoTentar={recarregar} />
-      <AvisoAtualizacao erro={erroLicitacoes} aoTentar={recarregar} />
-      <AvisoAtualizacao erro={erroPlanejamento} leituraAnterior={false} aoTentar={recarregar} />
+      {atualizando ? (
+        <p role="status" className="text-sm text-slate-600">Calendário do RH disponível. Conferindo as agendas complementares…</p>
+      ) : <>
+        <AvisoAtualizacao erro={erroReunioes} leituraAnterior={false} aoTentar={recarregar} />
+        <AvisoAtualizacao erro={erroProcessos} leituraAnterior={false} aoTentar={recarregar} />
+        <AvisoAtualizacao erro={erroPatrimonio} leituraAnterior={false} aoTentar={recarregar} />
+        <AvisoAtualizacao erro={erroDocumentos} leituraAnterior={false} aoTentar={recarregar} />
+        <AvisoAtualizacao erro={erroCampanhasAtual&&`${erroCampanhasAtual}${temLeituraCampanhas?'':' Não há leitura válida de Campanhas disponível para este mês.'}`} leituraAnterior={temLeituraCampanhas} aoTentar={recarregar} />
+        <AvisoAtualizacao erro={erroComercial} leituraAnterior={comercial.chave===chaveComercial} aoTentar={recarregar} />
+        <AvisoAtualizacao erro={erroLicitacoes} leituraAnterior={false} aoTentar={recarregar} />
+        <AvisoAtualizacao erro={erroPlanejamento} leituraAnterior={false} aoTentar={recarregar} />
+      </>}
       <PageTitle
         titulo="Calendário da empresa"
         descricao="Eventos, reuniões, atividades comerciais e vencimentos em um só calendário."
@@ -261,20 +297,22 @@ export default function CalendarioEmpresa({sessao}) {
           <h3 className="font-display text-lg font-semibold text-slate-900">
             Agenda de {MESES[Number(mes.slice(5, 7)) - 1]}
           </h3>
-          <p className="mt-0.5 text-sm text-slate-500">
+          {!atualizando && !agendaIncompleta && <p className="mt-0.5 text-sm text-slate-500">
             {visiveis.length} {visiveis.length === 1 ? "evento" : "eventos"}{foco ? ` · só "${foco}"` : ""}
-          </p>
-          {visiveis.length === 0 ? (
+          </p>}
+          {visiveis.length === 0 ? (!atualizando && (
             <Empty className="mt-4">
               {erroCampanhasAtual&&!temLeituraCampanhas&&(!foco||foco==='Campanha')
                 ? "As ações de Campanhas ainda não puderam ser conferidas. Atualize para consultar este mês."
                 : erroPlanejamento&&(!foco||foco==='Planejamento')
                   ? 'As ações do planejamento anual ainda não puderam ser conferidas. Atualize para consultar este mês.'
+                : agendaIncompleta
+                  ? 'A consulta do mês está incompleta. Atualize para conferir as agendas pendentes.'
                 : foco
                   ? `Nenhum evento do tipo "${foco}" neste mês.`
                   : "Nenhum evento ou reunião lançado neste mês."}
             </Empty>
-          ) : (
+          )) : (
             <ul className="mt-3">
               {visiveis.map((e) => (
                 <li key={e.id} className="flex items-start gap-3 border-t border-[var(--fio-lista,#f0f0f5)] py-2.5 first:border-0 first:pt-0">
