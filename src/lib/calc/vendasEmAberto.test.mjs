@@ -270,3 +270,28 @@ test('vendas em aberto aceitam menor saldo e deixam sem data por último nas dua
     assert.deepEqual(ordenarVendas(dados,ordem).map(x=>x.saldo),esperado);
   }
 });
+
+test("recebimento agrupado sem rateio não cria venda sem título nem quitação",()=>{
+  const linhas=[os("41111",600),os("41112",250),os("41113",10)];
+  const base=resposta({semRateio:["41111","41112","41111"],pagosPorOS:{"41111":[50,0,1],"41112":[0,0,1]}});
+  const r=vendasEmAberto(linhas,base,{hoje:HOJE,corte:CORTE});
+  assert.deepEqual(r.linhas.map(x=>x.numero),["41113"]);
+  assert.equal(r.fora.quitadas.n,0);
+  assert.deepEqual(r.gruposSemRateio.map(x=>x.numero),["41111","41112"]);
+  assert.equal(totaisDe(r.linhas).semTitulo,10);
+  assert.equal(totaisDe(r.linhas).saldo,10);
+});
+
+test("grupo sem rateio preserva parcela independente e ignora somente a sobra incerta",()=>{
+  const base=resposta({semRateio:["41111","41112"],pagosPorOS:{"41111":[30,0,1],"41112":[300,0,1]},
+    abertos:[{id:"a",os:"41111",valor:110,pago:0,vencimento:"2026-09-01"}]});
+  const r=vendasEmAberto([os("41111",600),os("41112",300)],base,{hoje:HOJE,corte:CORTE});
+  assert.equal(r.linhas.length,1);
+  assert.equal(r.linhas[0].saldo,110);
+  assert.equal(r.linhas[0].atraso,110);
+  assert.equal(r.linhas[0].recebido,30);
+  assert.equal(r.linhas[0].semTitulo,0);
+  assert.equal(r.linhas[0].incerto,true);
+  assert.equal(r.fora.quitadas.n,1);
+  assert.deepEqual(r.gruposSemRateio.map(x=>x.numero),["41111"]);
+});

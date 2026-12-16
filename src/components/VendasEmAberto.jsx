@@ -124,7 +124,7 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
     () => (estado.resposta ? vendasEmAberto(ordens || [], estado.resposta, { hoje, corte }) : null),
     [estado.resposta, ordens, hoje, corte]
   );
-  const opcoes=useMemo(()=>[...new Set([...opcoesVendedor({vendas:calc?.linhas}),...vendedores])],[calc,vendedores]);
+  const opcoes=useMemo(()=>[...new Set([...opcoesVendedor({vendas:calc?.linhas,revisao:calc?.gruposSemRateio}),...vendedores])],[calc,vendedores]);
   const daCarteira=useMemo(()=>(calc?.linhas||[]).filter(l=>vendedorNoFiltro(l.vendedores,vendedores)),[calc,vendedores]);
   const empresas = useMemo(() => empresasDe(daCarteira), [daCarteira]);
   const selecionadas = useMemo(() => daCarteira.filter((l) => !fora.has(l.empresa)), [daCarteira, fora]);
@@ -203,6 +203,10 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
     ? Math.round((totalAtrasadoTitulos - tot.atraso) * 100) / 100 : 0;
   const empresasVisiveis = empresas.filter((e) => !buscaEmpresa || norm(`${e.nome} ${e.cnpj}`).includes(norm(buscaEmpresa)));
   const f = calc.fora;
+  const termo = norm(busca.trim());
+  const grupos = calc.gruposSemRateio.filter(l => !fora.has(l.empresa)
+    && vendedorNoFiltro(l.vendedores, vendedores)
+    && (!termo || norm([l.cliente,l.numero,...l.vendedores,l.cnpj].join(" ")).includes(termo)));
 
   return (
     <div className="space-y-4">
@@ -229,6 +233,17 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
       {!temFiltro&&!filtrandoEmpresas&&calc.conferir.length > 0 && <ConferenciaBaixas linhas={calc.conferir} />}
       <p className="text-xs text-slate-500">{calc.desdeDados?'O.S. desde '+dataLonga(calc.desdeDados)+'. ':''}Usamos o valor líquido da venda, já com o desconto. Esta base não confirma descontos negociados apenas na baixa.</p>
 
+
+      {grupos.length > 0 && <div className="rounded-xl border border-warn-200 bg-warn-50 p-4 text-sm text-warn-700">
+        <strong>{numero(grupos.length)} O.S. com recebimento agrupado</strong>
+        <p>O Mubi não detalhou o valor de cada O.S. Só as parcelas individuais confirmadas entram no saldo. As demais ficam em revisão.</p>
+        <details className="mt-2 sem-impressao">
+          <summary className="cursor-pointer font-semibold">Ver O.S. sem rateio antes do filtro de situação</summary>
+          <ul className="mt-2 space-y-1">
+            {grupos.map(l=><li key={l.numero}>O.S. {l.numero} · {l.cliente} · {l.vendedores.join(", ") || "Sem vendedor"}</li>)}
+          </ul>
+        </details>
+      </div>}
 
       {f.semTipo.n > 0 && <p role="status" className="rounded-xl border border-warn-200 bg-warn-50 p-4 text-sm text-warn-700">
         Apuração parcial: falta ler o tipo de {numero(f.semTipo.n)} pedidos do Mubisys. Eles ficam fora do saldo até ser possível distinguir venda de retrabalho.

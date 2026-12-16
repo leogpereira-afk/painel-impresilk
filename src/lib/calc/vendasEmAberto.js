@@ -121,6 +121,8 @@ export function vendasEmAberto(ordens, resposta, { hoje, corte = "" } = {}) {
 
   const linhas = [];
   const conferir = [];
+  const semRateio = new Set(Array.isArray(resposta.semRateio) ? resposta.semRateio.map(String) : []);
+  const gruposSemRateio = [];
   for (const l of linhasBase) {
     const f = fin.porNumero[l.numero];
     if (!f) continue;
@@ -129,6 +131,15 @@ export function vendasEmAberto(ordens, resposta, { hoje, corte = "" } = {}) {
     if (f.tipo === "semDado") { somar(fora.semDado, l.valor); continue; }
     if (f.tipo === "pago") { somar(fora.quitadas, l.valor); continue; }
     if (f.aberto <= 0 && l.valor <= TOLERANCIA) { somar(fora.valorZero, l.valor); continue; }
+    const vendedores=l.vendedores.every(Boolean)?[...new Set(l.vendedores)].sort((a,b)=>a.localeCompare(b,'pt-BR')):[];
+    // Um crédito coletivo não autoriza calcular a sobra de cada venda.
+    // Continuam valendo as parcelas individuais confirmadas pelo ERP.
+    const grupo = semRateio.has(l.numero);
+    if (grupo) {
+      gruposSemRateio.push({numero:l.numero, cliente:l.cliente || "Cliente", vendedores,
+        empresa:chaveEmpresa(l), cnpj:String(l.cnpj || "")});
+      if (f.aberto <= TOLERANCIA) continue;
+    }
     if (f.tipo === "pagoParcial" && f.aberto <= 0 && l.valor > 0 && f.resto <= l.valor * LIMIAR_CONFERENCIA) {
       somar(fora.conferencia, f.resto);
       conferir.push({ numero: l.numero, cliente: l.cliente, valor: l.valor, recebido: f.pago, diferenca: f.resto });
@@ -155,10 +166,9 @@ export function vendasEmAberto(ordens, resposta, { hoje, corte = "" } = {}) {
     const diasAtraso = vencMaisAntigo
       ? Math.round((Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${vencMaisAntigo}T12:00:00Z`)) / 86400000)
       : 0;
-    const semTitulo = f.resto || 0;
+    const semTitulo = grupo ? 0 : f.resto || 0;
     const estado = atraso > 0 ? "atraso" : aVencer > 0 ? "aVencer" : f.pago > 0 ? "parcialSemTitulo" : "semTitulo";
 
-    const vendedores=l.vendedores.every(Boolean)?[...new Set(l.vendedores)].sort((a,b)=>a.localeCompare(b,'pt-BR')):[];
     linhas.push({
       id: l.ids[0],
       ids: l.ids,
@@ -175,7 +185,7 @@ export function vendasEmAberto(ordens, resposta, { hoje, corte = "" } = {}) {
       sinalPago: f.sinalPago,
       sinalComplementar: f.sinalComplementar,
       pagoTitulos: f.pagoTitulos,
-      saldo: f.aReceber,
+      saldo: grupo ? f.aberto : f.aReceber,
       atraso,
       aVencer,
       antigo,
@@ -184,7 +194,7 @@ export function vendasEmAberto(ordens, resposta, { hoje, corte = "" } = {}) {
       estado,
       parcelas: ps.length,
       compartilhado: !!f.compartilhado,
-      incerto: !!f.incerto,
+      incerto: grupo || !!f.incerto,
       /* TÍTULO MAIOR QUE A VENDA: o saldo segue o título (é o que o ERP cobra),
          mas a linha avisa. Medido em 23/09/2026: 13 vendas, R$ 84 mil (a 22906
          foi paga duas vezes e ainda tem título aberto). */
@@ -192,7 +202,7 @@ export function vendasEmAberto(ordens, resposta, { hoje, corte = "" } = {}) {
     });
   }
 
-  return { linhas, conferir, fora, desdeDados: dados.desdeDados, temPagos: dados.temPagos };
+  return { linhas, conferir, gruposSemRateio, fora, desdeDados: dados.desdeDados, temPagos: dados.temPagos };
 }
 
 /* OS TOTAIS DE UM RECORTE -- somados das linhas, para o topo nunca discordar
