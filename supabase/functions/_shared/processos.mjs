@@ -1,4 +1,5 @@
 import {dataValida,idValido,ErroReuniao,validarArquivoReuniao} from './reunioes.mjs';
+import { conviteDireto, etapaDoPortal, projetarDesenvolvimento, camposDoPortal, LIMITE_FICHA } from './consultoria-acesso.mjs';
 export {validarArquivoReuniao as validarArquivoProcesso};
 export const COLECAO_PROCESSOS='processos_empresa';
 export const SITUACOES={nova:'Nova',analise:'Em análise',planejada:'Planejada',execucao:'Em execução',validacao:'Em validação',concluida:'Concluída',cancelada:'Cancelada'};
@@ -9,13 +10,14 @@ export const falhar=(texto,status=422)=>{throw new ErroReuniao(texto,status);};
 const txt=(v,max,rotulo,obrigatorio=false)=>{if(typeof v!=='string'||v.length>max||(obrigatorio&&!v.trim()))falhar('Confira '+rotulo+'.');return v.trim();};
 const data=(v,rotulo)=>{if(v&&!dataValida(v))falhar('Confira a data de '+rotulo+'.');return v||'';};
 export const podeGerir=(r,s)=>!!s&&!s.externo&&(s.master===true||r?.criadoPor===s.sub||!!s.rhId&&r?.responsavelRhId===s.rhId);
-export const podeLer=(r,s)=>podeGerir(r,s)||!!s?.rhId&&r?.envolvidos?.some(p=>p.rhId===s.rhId);
+export const podeLer=(r,s)=>podeGerir(r,s)||!s?.externo&&!!s?.rhId&&r?.envolvidos?.some(p=>p.rhId===s.rhId);
 export const NIVEIS_CONSULTORIA={administrador:'Administrador da consultoria',colaborador:'Colaborador',leitura:'Somente leitura'};
 export const nivelConsultoria=c=>c?.nivel??'colaborador';
 export const podeAdministrarConsultoria=(r,s)=>podeGerir(r,s)||r?.tipo==='consultoria'&&s?.externo===true&&s.nivel==='administrador';
 export const podeContribuirConsultoria=s=>!s?.externo||['administrador','colaborador'].includes(nivelConsultoria(s));
 export function permiteAcaoConsultoria(c,acao){
  const nivel=nivelConsultoria(c);if(!Object.hasOwn(NIVEIS_CONSULTORIA,nivel))return false;
+ if(acao==='desenvolvimento')return conviteDireto(c);
  return ['obter','arquivo'].includes(acao)||nivel!=='leitura'&&['registro','editarRegistro','anexar','etapa','implantacao','planejarEtapa'].includes(acao)||nivel==='administrador'&&['consultor','convidar','revogar','renovarConvite','substituirConvite','trabalho'].includes(acao);
 }
 export function editarTrabalho(r,b,s){
@@ -74,7 +76,13 @@ export function revogarConvite(r,b,s,agora=new Date().toISOString()){
  // Cada convite só transita para revogado uma vez; repetições não acrescentam eventos.
  return {...novo,versao:crypto.randomUUID(),atualizadoEm:agora,historico:[...(r.historico||[]),{id:crypto.randomUUID(),em:agora,por:s.sub,nome:s.nome||s.sub,acao:'Revogou convite',conviteId:b.conviteId}]};
 }
-export const etapaTemAtividade=(r,e)=>!!e&&(e.atividadeRegistrada===true||(e.avaliacoes||[]).length>0||(r?.registros||[]).some(x=>x.etapaId===e.id)||e.situacao!=='pendente'||!!e.inicioReal||!!e.fimReal||!!e.concluidaEm||Number(e.progresso)>0||!!e.nota?.trim());
+function vinculadaAoDesenvolvimento(r,e){
+ if(r?.tipo!=='consultoria')return false;
+ const d=r.desenvolvimento;
+ return !!e.arquivoIds?.length || !!d?.ferramentas?.some(x=>x.etapaId===e.id) ||
+  !!d?.avaliacoes?.some(x=>x.etapaId===e.id) || !!d?.pastas?.some(x=>x.tipo==='etapa'&&x.refId===e.id);
+}
+export const etapaTemAtividade=(r,e)=>!!e&&(vinculadaAoDesenvolvimento(r,e)||e.atividadeRegistrada===true||(e.avaliacoes||[]).length>0||(r?.registros||[]).some(x=>x.etapaId===e.id)||e.situacao!=='pendente'||!!e.inicioReal||!!e.fimReal||!!e.concluidaEm||Number(e.progresso)>0||!!e.nota?.trim());
 const CAMPOS_TEMPO_ETAPA=['inicioPrevisto','prazo','inicioReal','fimReal','progresso'];
 const valorEtapa=(e,k)=>k==='progresso'?(e?.progresso??(['validacao','concluida'].includes(e?.situacao)?100:0)):(e?.[k]||'');
 function andamentoEtapa(e,anterior,agora=new Date().toISOString(),forcar=false){
@@ -100,6 +108,13 @@ function validarDependenciasEtapas(etapas){
  function visitar(id){if(caminho.has(id))falhar('As dependências das etapas formam um ciclo.');if(feitas.has(id))return;const e=porId.get(id);if(!e)falhar('Dependência não encontrada.');caminho.add(id);for(const d of e.dependeDe)visitar(d);caminho.delete(id);feitas.add(id);}
  for(const e of etapas){visitar(e.id);if(['execucao','validacao','concluida'].includes(e.situacao)&&e.dependeDe.some(id=>porId.get(id).situacao!=='concluida'))falhar('Conclua as etapas anteriores primeiro.');if(e.situacao==='bloqueada'&&!e.nota)falhar('Registre o motivo do bloqueio.');}
 }
+function validarVinculosEtapa(etapa,campo,permitidos,rotulo){
+ if(!Object.hasOwn(etapa,campo))return;
+ const lista=etapa[campo];
+ if(!Array.isArray(lista)||lista.length>permitidos.size||new Set(lista).size!==lista.length||
+   lista.some(id=>!idValido(id)||!permitidos.has(id)))falhar('Confira '+rotulo+' desta etapa.');
+}
+
 export function prepararProcesso(c,antes,s,pessoasRH=[],agora=new Date().toISOString()){
  if(!c||!idValido(c.id)||!['demanda','consultoria'].includes(c.tipo))falhar('Identificação do processo inválida.');
  if(antes&&(!podeGerir(antes,s)||antes.tipo!==c.tipo))falhar('Você não pode alterar esta ficha.',403);
@@ -110,24 +125,47 @@ export function prepararProcesso(c,antes,s,pessoasRH=[],agora=new Date().toISOSt
  const ids=new Set(envolvidos.map(p=>p.rhId));if(ids.size!==envolvidos.length)falhar('Pessoa repetida na lista.');if(!ids.has(c.responsavelRhId))falhar('Selecione o responsável entre os envolvidos.');
  if(!Array.isArray(c.etapas)||c.etapas.length>100)falhar('Informe até 100 etapas.');
  if(antes?.etapas?.some(e=>!c.etapas.some(x=>x?.id===e.id)&&etapaTemAtividade(antes,e)))falhar('Etapas com atividade, registros ou avaliações não podem ser retiradas. Preserve a etapa e seu histórico.');
+ const arquivos=new Set((antes?.anexos||[]).map(a=>a.id));
  const etapas=c.etapas.map(e=>{
   if(!e||!idValido(e.id)||!ids.has(e.responsavelRhId)||!Object.hasOwn(ESTADOS_ETAPA,e.situacao)||!Array.isArray(e.dependeDe)||e.dependeDe.length>100)falhar('Confira os responsáveis e dados das etapas.');
   const anterior=antes?.etapas?.find(x=>x.id===e.id),tempos=Object.fromEntries(CAMPOS_TEMPO_ETAPA.filter(k=>Object.hasOwn(e,k)).map(k=>[k,e[k]]));
   const proxima={...anterior,...tempos,id:e.id,titulo:txt(e.titulo,180,'o título da etapa',true),descricao:txt(e.descricao||'',5000,'a descrição da etapa'),responsavelRhId:e.responsavelRhId,prazo:data(e.prazo,'prazo da etapa'),situacao:e.situacao,dependeDe:[...new Set(e.dependeDe)],nota:txt(e.nota||'',5000,'o andamento'),concluidaEm:e.situacao==='concluida'?(anterior?.situacao==='concluida'?anterior.concluidaEm:agora):null};
+  if(c.tipo==='consultoria'){
+   for(const campo of ['participantesRhIds','arquivoIds'])if(Object.hasOwn(e,campo))proxima[campo]=e[campo];
+   validarVinculosEtapa(proxima,'participantesRhIds',ids,'os participantes');
+   validarVinculosEtapa(proxima,'arquivoIds',arquivos,'os arquivos');
+  }
   return andamentoEtapa(proxima,anterior,agora,c.situacao==='concluida'&&antes?.situacao!=='concluida');
  });
  if(new Set(etapas.map(e=>e.id)).size!==etapas.length)falhar('Etapas repetidas.');
  validarDependenciasEtapas(etapas);
  if(c.situacao==='concluida'&&(!etapas.length||etapas.some(e=>e.situacao!=='concluida')))falhar('Conclua e valide todas as etapas antes de encerrar.');
  const item={id:c.id,tipo:c.tipo,titulo:txt(c.titulo,180,'o título',true),setor:c.setor,prioridade:c.prioridade,situacao:c.situacao,prazo:data(c.prazo,'prazo geral'),objetivo:txt(c.objetivo||'',10000,'o objetivo',true),analise:txt(c.analise||'',20000,'a análise'),solucao:txt(c.solucao||'',20000,'a solução'),empresa:txt(c.empresa||'',180,'a consultoria',c.tipo==='consultoria'),especialidade:txt(c.especialidade||'',180,'a especialidade'),responsavelRhId:c.responsavelRhId,envolvidos,etapas,criadoPor:antes?.criadoPor||s.sub,criadoPorNome:antes?.criadoPorNome||s.nome||s.sub,criadoEm:antes?.criadoEm||agora,anexos:antes?.anexos||[],registros:antes?.registros||[],historico:antes?.historico||[],convites:antes?.convites||[],consultores:antes?.consultores||[]};
+ // A edição comum não recebe avaliações, perfis ou permissões do cliente.
+ // Uma saída encerra o compartilhamento, mesmo se a pessoa voltar mais tarde.
+ const d=antes?.desenvolvimento;
+ if(c.tipo==='consultoria'&&d){
+  item.desenvolvimento=d;
+  if(d.compartilhados?.some(id=>!ids.has(id))||d.aliases?.some(a=>!ids.has(a.rhId))){
+   const ajuste={id:crypto.randomUUID(),operacao:'configurar',em:agora,autor:s.nome||s.sub,
+    por:s.sub,origem:'gestor',consultorId:null,antes:{pesos:d.pesos,compartilhados:d.compartilhados||[]}};
+   item.desenvolvimento={...d,compartilhados:(d.compartilhados||[]).filter(id=>ids.has(id)),
+    aliases:(d.aliases||[]).filter(a=>ids.has(a.rhId)),alteracoes:[...(d.alteracoes||[]),ajuste]};
+  }
+ }
  // Vínculo estabelecido apenas pela conversão atômica da reunião; o cliente
  // não pode criá-lo, trocá-lo ou apagá-lo ao editar a demanda depois.
  for(const campo of ['origemReuniaoId','origemDecisaoId'])if(antes&&Object.hasOwn(antes,campo))item[campo]=antes[campo];
- if(JSON.stringify(item).length>600000)falhar('Ficha muito extensa. Arquive este processo e abra outro.');return item;
+ if(JSON.stringify(item).length>LIMITE_FICHA)falhar('Ficha muito extensa. Arquive este processo e abra outro.');return item;
 }
+export const ACAO_DESENVOLVIMENTO='Atualizou a consultoria';
 export function carimbarProcesso(r,s,acao,agora=new Date().toISOString()){
  if((r.historico||[]).length>=2000)falhar('Limite de histórico atingido.');
- return {...r,versao:crypto.randomUUID(),atualizadoEm:agora,historico:[...(r.historico||[]),{id:crypto.randomUUID(),em:agora,por:s.sub,nome:s.nome||s.sub,acao}]};
+ const novo={...r,versao:crypto.randomUUID(),atualizadoEm:agora,historico:[...(r.historico||[]),{id:crypto.randomUUID(),em:agora,por:s.sub,nome:s.nome||s.sub,acao}]};
+ // A transação inclui a versão e a marca de autoria. A prévia usa este mesmo limite.
+ if(acao===ACAO_DESENVOLVIMENTO&&JSON.stringify(novo).length>LIMITE_FICHA)
+  falhar('A ficha atingiu o limite de conteúdo. Preserve o histórico e abra outro processo.');
+ return novo;
 }
 export const IMPLANTACOES={nao_iniciada:'Não iniciada',em_implantacao:'Em implantação',implantada:'Implantada',nao_se_aplica:'Não se aplica'};
 export function validarImplantacao(b={}){
@@ -176,7 +214,7 @@ export function editarRegistro(r,b,s,agora=new Date().toISOString()){
  // Trocar o vínculo não apaga o fato de que a etapa anterior teve atividade.
  const etapas=anterior.etapaId&&anterior.etapaId!==depois.etapaId?r.etapas.map(e=>e.id===anterior.etapaId?{...e,atividadeRegistrada:true}:e):r.etapas;
  const novo={...r,etapas,registros:r.registros.map(x=>x.id===anterior.id?atualizado:x)};
- if(JSON.stringify(novo).length>600000)falhar('Ficha muito extensa. Preserve o histórico e abra um novo processo para continuar.');return novo;
+ if(JSON.stringify(novo).length>LIMITE_FICHA)falhar('Ficha muito extensa. Preserve o histórico e abra um novo processo para continuar.');return novo;
 }
 export function registrarProcesso(r,b,s){
  if(!podeContribuirConsultoria(s))falhar('Este acesso é somente de leitura.',403);
@@ -241,12 +279,69 @@ function projetarAcesso(r,c,agora){
  const {hash,...publico}=c;
  return {...publico,estadoAcesso:statusConvite(r,c,agora),limiteExpiraEm:c.paiId?r.convites.find(x=>x.id===c.paiId)?.expiraEm||null:null};
 }
-export function projetarConvidado(r,c){
- const nome=id=>r.envolvidos.find(p=>p.rhId===id)?.nome||'Responsável',admin=nivelConsultoria(c)==='administrador',contribui=nivelConsultoria(c)!=='leitura',agora=new Date().toISOString();
- const ator={externo:true,nivel:nivelConsultoria(c),sub:'convite:'+c.id,consultorId:c.consultorId};
- return {id:r.id,tipo:r.tipo,titulo:r.titulo,empresa:r.empresa,especialidade:r.especialidade,objetivo:r.objetivo,solucao:r.solucao,prazo:r.prazo,situacao:r.situacao,versao:r.versao,convidado:{id:c.id,nome:c.nome,nivel:nivelConsultoria(c),expiraEm:c.expiraEm,semValidade:c.semValidade===true},podeAdministrarConsultoria:admin,podeContribuir:contribui,...(admin?{consultores:r.consultores||[],convites:r.convites.filter(x=>x.paiId===c.id).map(x=>{const {criadoPor,rhId,...publico}=projetarAcesso(r,x,agora);return publico;})}:{}),etapas:r.etapas.map(({responsavelRhId,consultorId,...e})=>({...e,responsavel:nome(responsavelRhId)})),anexos:r.anexos.filter(a=>a.compartilhado).map(({chave,por,...a})=>a),registros:r.registros.filter(x=>x.compartilhado).map(x=>{const {por,consultorId,revisoes,...publico}=x;return {...publico,podeEditar:podeEditarRegistro(r,x,ator),podeAtualizar:contribui&&(por===ator.sub||!!c.consultorId&&consultorId===c.consultorId),...(revisoes?{revisoes:revisoes.map(v=>({em:v.em,nome:v.nome,antes:conteudoRegistro(v.antes),depois:conteudoRegistro(v.depois)}))}:{})};})};
+// Lista de inclusão também nos objetos aninhados. Acrescentar uma informação
+// privada à ficha ou ao histórico não deve torná-la pública por acidente.
+function registroDoPortal(r,x,ator,contribui){
+ const implantacao=i=>camposDoPortal(i,['situacao','como','data','resultado','progresso','nome','em']);
+ const publico={
+  ...conteudoRegistro(x),
+  ...camposDoPortal(x,['id','em','nome','compartilhado','editadoEm','editadoPorNome']),
+  podeEditar:podeEditarRegistro(r,x,ator),
+  podeAtualizar:contribui&&(x.por===ator.sub||!!ator.consultorId&&x.consultorId===ator.consultorId),
+ };
+ if(x.implantacao)publico.implantacao=implantacao(x.implantacao);
+ if(x.implantacoes)publico.implantacoes=x.implantacoes.map(implantacao);
+ if(x.revisoes)publico.revisoes=x.revisoes.map(v=>({
+  em:v.em,nome:v.nome,antes:conteudoRegistro(v.antes),depois:conteudoRegistro(v.depois),
+ }));
+ return publico;
 }
-export function projetarInterno(r,s){const gerir=podeGerir(r,s),agora=new Date().toISOString();return {...r,registros:r.registros.map(x=>({...x,podeEditar:podeEditarRegistro(r,x,s),podeAtualizar:podeAtualizarRegistro(r,x,s)})),consultores:gerir?(r.consultores||[]):(r.consultores||[]).map(({contato,...c})=>c),convites:gerir?(r.convites||[]).map(c=>projetarAcesso(r,c,agora)):[],anexos:r.anexos.map(({chave,...a})=>a),podeGerir:gerir,podeAdministrarConsultoria:gerir,podeContribuir:true,meuRhId:s.rhId||''};}
+export function projetarConvidado(r,c){
+ const nome=id=>r.envolvidos.find(p=>p.rhId===id)?.nome||'Responsável';
+ const nivel=nivelConsultoria(c),admin=nivel==='administrador',contribui=nivel!=='leitura';
+ const ator={externo:true,nivel,sub:'convite:'+c.id,consultorId:c.consultorId,rhId:c.rhId,paiId:c.paiId,conviteId:c.id};
+ const item={
+  ...camposDoPortal(r,['id','tipo','titulo','empresa','especialidade','objetivo','solucao','prazo','situacao','versao']),
+  convidado:{id:c.id,nome:c.nome,nivel,expiraEm:c.expiraEm,semValidade:c.semValidade===true},
+  podeAdministrarConsultoria:admin,podeContribuir:contribui,
+  ...(conviteDireto(c)?projetarDesenvolvimento(r,ator,false):{}),
+  etapas:r.etapas.map(e=>etapaDoPortal(e,nome(e.responsavelRhId))),
+  anexos:r.anexos.filter(a=>a.compartilhado).map(a=>camposDoPortal(a,[
+   'id','nome','mime','ext','tamanho','compartilhado','nomeAutor','em',
+  ])),
+  registros:r.registros.filter(x=>x.compartilhado).map(x=>registroDoPortal(r,x,ator,contribui)),
+ };
+ if(admin){
+  const agora=new Date().toISOString();
+  item.consultores=(r.consultores||[]).map(p=>camposDoPortal(p,['id','nome','funcao','contato']));
+  item.convites=r.convites.filter(x=>x.paiId===c.id).map(x=>camposDoPortal(projetarAcesso(r,x,agora),[
+   'id','nome','consultorId','nivel','paiId','semValidade','expiraEm','criadoEm','revogadoEm',
+   'renovadoEm','substituidoEm','estadoAcesso','limiteExpiraEm',
+  ]));
+ }
+ return item;
+}
+export function projetarInterno(r,s,{listagem=false}={}){
+ if(s?.externo)falhar('Convites permitem apenas a consulta compartilhada.',403);
+ const gerir=podeGerir(r,s),agora=new Date().toISOString();
+ // A lista abastece também a versão anterior de Demandas e Consultorias. Ela
+ // mantém o contrato legado e nunca transporta o dossiê de desenvolvimento.
+ const {desenvolvimento,permissoesDesenvolvimento,...base}=r;
+ if(r.tipo==='consultoria'){
+  base.envolvidos=r.envolvidos.map(({rhId,nome,area,cargo})=>({rhId,nome,area,cargo}));
+  if(listagem)base.etapas=r.etapas.map(({participantesRhIds,arquivoIds,...etapa})=>etapa);
+  if(!gerir||listagem)base.historico=(r.historico||[]).filter(h=>h.acao!==ACAO_DESENVOLVIMENTO);
+ }
+ return {
+  ...base,
+  registros:r.registros.map(x=>({...x,podeEditar:podeEditarRegistro(r,x,s),podeAtualizar:podeAtualizarRegistro(r,x,s)})),
+  consultores:gerir?(r.consultores||[]):(r.consultores||[]).map(({contato,...c})=>c),
+  convites:gerir?(r.convites||[]).map(c=>projetarAcesso(r,c,agora)):[],
+  anexos:r.anexos.map(({chave,...a})=>a),
+  podeGerir:gerir,podeAdministrarConsultoria:gerir,podeContribuir:true,meuRhId:s.rhId||'',
+  ...(listagem?{}:projetarDesenvolvimento(r,s,gerir)),
+ };
+}
 export function agendaProcessos(itens,mes){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes||''))falhar('Informe um mês válido.');
  return itens.filter(r=>r.situacao!=='cancelada').flatMap(r=>[{id:'processo:'+r.id,processoId:r.id,tipoProcesso:r.tipo,titulo:r.titulo,data:r.prazo,concluido:r.situacao==='concluida'},...r.etapas.map(e=>({id:'etapa:'+r.id+':'+e.id,processoId:r.id,tipoProcesso:r.tipo,etapaId:e.id,titulo:e.titulo+' · '+r.titulo,data:e.prazo,concluido:e.situacao==='concluida'}))].filter(e=>e.data?.startsWith(mes)).map(e=>({...e,tipo:r.tipo==='consultoria'?'Consultoria':'Demanda',cor:r.tipo==='consultoria'?'#0f766e':'#7c3aed',descricao:e.concluido?'Concluída':'Prazo previsto',recorrenteAnual:false})));

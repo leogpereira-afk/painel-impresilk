@@ -1,3 +1,7 @@
+## Consultorias · desenvolvimento e entregas · codex · 16/12/2026
+
+Auditoria e implementação em ramo de trabalho para prévia da Direção. Indicadores, avaliação individual e do serviço, ferramentas, etapas, fotos do RH em leitura, Drive, relatórios e portal com isolamento de dados. Dados simulados nos testes. Publicação condicionada a autorização após a prévia.
+
 ## Organograma Vivo · vagas da empresa no topo · codex · 16/12/2026
 
 Mostrar as posições abertas e em triagem no recrutamento do RH para a Direção com acesso ao RH. Separar o planejamento do organograma e manter a consulta em leitura, sem dados de candidatos.
