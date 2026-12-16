@@ -1,5 +1,5 @@
 import {ordensPorAprovacao} from './vendas-aprovadas.mjs';
-import {dataISO, dia, dinheiro, normal, pertence, resolverEscopo, metaDoPeriodo, progressoMeta, agruparRevisoes, anteriorEquivalente} from './comercial.mjs';
+import {conferirValorComercial, dataISO, dia, dinheiro, normal, pertence, resolverEscopo, metaDoPeriodo, progressoMeta, agruparRevisoes, anteriorEquivalente} from './comercial.mjs';
 import {janelasHistoricas, mesclarOrdensComerciais} from './carteira-historica.mjs';
 import {numerosDeOSComercial} from './vinculo-financeiro-os.mjs';
 
@@ -103,7 +103,7 @@ export function prepararDashboard(base,filtro,hoje,sessao) {
  const indiceProdutos=indexarCatalogo(catalogo.produtos||[]),indiceVendedores=indexarCatalogo(catalogo.vendedores||[]);
  const falhas=[],vendas=[],vendasPendentes=[],itensNaoIdentificados=[],produtosCatalogo=new Map(),clientesCatalogo=new Map();
  for(const bruto of ordens){
-  const data=dia(bruto.data),tipo=normal(bruto.tipo),valor=bruto.valorConfirmado===false?null:centavos(bruto.valor);
+  const data=dia(bruto.data),tipo=normal(bruto.tipo),valor=centavos(conferirValorComercial(bruto).valor);
   if(bruto.cancelada||(tipo&&tipo!=='normal')||(dataISO(data)&&data>hoje))continue;
   const clienteId=texto(bruto.clienteId)||'__sem_cliente',vendedor=vendedorDa(bruto,catalogo.vendedores||[],indiceVendedores);
   if(!tipo||valor===null||valor<0||!dataISO(data)){falhas.push({data,clienteId,id:texto(bruto.id)});continue;}
@@ -123,7 +123,11 @@ export function prepararDashboard(base,filtro,hoje,sessao) {
  for(const [campo,mapa] of [['cliente',clientesCatalogo],['produto',produtosCatalogo]])if(p[campo]&&!mapa.has(p[campo]))throw erro('Filtro fora do histórico comercial autorizado.',400);
  const categorias=[...new Set([...produtosCatalogo.values()].map(p=>p.categoria))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
  if(p.categoria&&!categorias.includes(p.categoria))throw erro('Categoria fora do histórico autorizado.',400);
- return {base,p,escopo,janelas,vendas,vendasPendentes,falhas,divergentes,itensNaoIdentificados,ordensGlobais:misturadas,catalogo:{vendedores:escopoSessao.vendedores.map(v=>({id:String(v.id),nome:texto(v.nome)})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')),produtos:[...produtosCatalogo.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')),clientes:[...clientesCatalogo.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')),categorias,campanhas:campanhas.filter(c=>Object.keys(c.os||{}).some(id=>ordens.some(o=>String(o.id)===id))).map(c=>({id:String(c.id),nome:texto(c.nome)||'Campanha'})),anos:[...new Set(datas.map(d=>d.slice(0,4)))].sort().reverse()}};
+ // O seletor de equipe já usa resolverEscopo. Nunca expor configuração ou integrantes.
+ const equipes=escopoSessao.gestor&&Array.isArray(base.config?.equipes)
+  ?base.config.equipes.filter(e=>typeof e?.id==='string'&&texto(e.id)&&texto(e.nome)&&Array.isArray(e.vendedores))
+   .map(e=>({id:e.id,nome:texto(e.nome)})):[];
+ return {base,p,escopo,janelas,vendas,vendasPendentes,falhas,divergentes,itensNaoIdentificados,ordensGlobais:misturadas,catalogo:{equipes,vendedores:escopoSessao.vendedores.map(v=>({id:String(v.id),nome:texto(v.nome)})).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')),produtos:[...produtosCatalogo.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')),clientes:[...clientesCatalogo.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')),categorias,campanhas:campanhas.filter(c=>Object.keys(c.os||{}).some(id=>ordens.some(o=>String(o.id)===id))).map(c=>({id:String(c.id),nome:texto(c.nome)||'Campanha'})),anos:[...new Set(datas.map(d=>d.slice(0,4)))].sort().reverse()}};
 }
 
 function integridade(ctx,p) {
@@ -304,13 +308,14 @@ function inteligencia(ctx,vendas,rankings,resumo,hoje) {
  const itensCompletos=vendas.every(v=>v.itensCompletos),mix=new Map();for(const v of vendas){if(v.clienteId==='__sem_cliente')continue;const set=mix.get(v.clienteId)||new Set();for(const pr of v.produtos)if(pr.id!=='__sem_itens')set.add(pr.id);mix.set(v.clienteId,set);}
  const oportunidades=[];
  if(resumo.completo&&itensCompletos){const clientes=[...mix.entries()].slice(0,300);for(const [id,set] of clientes){const pares=clientes.filter(([outro,produtos])=>outro!==id&&[...set].some(p=>produtos.has(p)));if(pares.length<3)continue;const contagem=new Map();for(const [,produtos] of pares)for(const p of produtos)if(!set.has(p))contagem.set(p,(contagem.get(p)||0)+1);for(const [produtoId,compradores] of contagem)if(compradores>=3&&compradores/pares.length>=0.5){oportunidades.push({clienteId:id,cliente:vendas.find(v=>v.clienteId===id)?.cliente,produtoId,produto:ctx.catalogo.produtos.find(p=>p.id===produtoId)?.nome,clientesComparaveis:pares.length,compradores,criterio:'Clientes com ao menos um produto em comum; produto adicional comprado por pelo menos 3 e metade dos comparáveis.'});if(oportunidades.length>=20)break;}if(oportunidades.length>=20)break;}}
- const orcamentos=agruparRevisoes(ctx.base.orcamentos||[]).filter(o=>pertence(o,ctx.escopo)&&!empresaDivergente(o)&&!!texto(o.empresaNome||o.empresa_nome||(typeof o.empresa==='string'?o.empresa:o.empresa?.nome))&&noPeriodo({data:dia(o.dataCadastro||o.dataEnvio)},{de:ctx.p.de,ate:ctx.p.ateEfetivo})&&(!ctx.p.cliente||String(o.clienteId)===ctx.p.cliente));
+ const temOrcamentos=Array.isArray(ctx.base.orcamentos);
+ const orcamentos=agruparRevisoes(temOrcamentos?ctx.base.orcamentos:[]).filter(o=>pertence(o,ctx.escopo)&&!empresaDivergente(o)&&!!texto(o.empresaNome||o.empresa_nome||(typeof o.empresa==='string'?o.empresa:o.empresa?.nome))&&noPeriodo({data:dia(o.dataCadastro||o.dataEnvio)},{de:ctx.p.de,ate:ctx.p.ateEfetivo})&&(!ctx.p.cliente||String(o.clienteId)===ctx.p.cliente));
  const situacoes={aberto:0,ganho:0,perdido:0,conferir:0};for(const o of orcamentos)situacoes[Object.hasOwn(situacoes,o.situacao)?o.situacao:'conferir']++;
  const funilCompativel=!ctx.p.produto&&!ctx.p.categoria&&!ctx.p.campanha;
  return {recompra:{estado:recompra.length?'disponivel':'sem_evidencia_suficiente',itens:recompra.sort((a,b)=>b.diasSemCompra-a.diasSemCompra).slice(0,20),referencia:hoje},concentracao,
   sazonalidade:{estado:ctx.janelas.length?'parcial':'indisponivel',criterio:'Histórico autorizado disponível; meses e anos com cobertura incompleta podem distorcer comparações.',meses:sazonalidade.map(({anos,...m})=>({...m,anos:[...anos].sort()}))},
   oportunidades:{estado:oportunidades.length?'disponivel':!resumo.completo||!itensCompletos?'dados_insuficientes':'sem_padrao_confirmado',itens:oportunidades,limiteClientesAnalisados:300},
-  funil:{estado:!funilCompativel?'filtro_incompativel':!Array.isArray(ctx.base.orcamentos)?'indisponivel':'parcial',situacoes:funilCompativel?situacoes:null,total:funilCompativel&&Array.isArray(ctx.base.orcamentos)?orcamentos.length:null,taxaConversao:null,criterio:'Situação dos orçamentos cadastrados no período; conversão por coorte e motivos de perda exigem vínculos de origem confirmados.'},
+  funil:{estado:!funilCompativel?'filtro_incompativel':!temOrcamentos?'indisponivel':'parcial',situacoes:funilCompativel&&temOrcamentos?situacoes:null,total:funilCompativel&&temOrcamentos?orcamentos.length:null,taxaConversao:null,criterio:'Situação dos orçamentos cadastrados no período; conversão por coorte e motivos de perda exigem vínculos de origem confirmados.'},
   margem:{estado:'indisponivel',centavos:null,percentual:null,mensagem:'Custos e devoluções vinculados não estão confirmados nesta fonte; margem não foi estimada.'}};
 }
 

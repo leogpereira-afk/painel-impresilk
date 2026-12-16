@@ -1,4 +1,4 @@
-import {dataISO,dia,dinheiro,normal,pertence} from './comercial.mjs';
+import {conferirValorComercial,dataISO,dia,dinheiro,normal,pertence} from './comercial.mjs';
 
 const idOrigem=v=>v==null?'':String(v).trim();
 const falha=()=>Object.assign(new Error('Não foi possível consultar o histórico comercial completo.'),{status:503});
@@ -16,14 +16,21 @@ export function janelasHistoricas(status,recurso='ordens') {
 
 // Projeção compacta: o histórico da carteira não precisa de itens nem de valores
 // brutos. Paginação estável e concorrência limitada evitam o corte padrão de 1.000.
-export async function lerHistoricoComercial(sb) {
+// A visão geral usa a mesma paginação para os itens da janela de aprovação.
+// Nunca limitar a carteira com essa janela, inclusive ao consultar o e-mail.
+export async function lerHistoricoComercial(sb,aprovacao=null) {
  const tamanho=1000,limite=100000,resultado=[];
  // A estimativa do banco só dimensiona o último lote. Se vier ausente ou
  // defasada, seguimos lendo até a primeira página curta ou o limite seguro.
  let previsao=null;
  const pagina=async inicio=>{
   const opcoes=inicio===0?{count:'planned'}:undefined;
-  const {data,error,count}=await sb.from('painel_ordens').select('id,cliente,data,valor,vendedor,comercial,atualizado_em',opcoes).order('id').range(inicio,inicio+tamanho-1);
+  const campos=aprovacao
+   ?'id,numero,cliente,data,valor,bruto,desconto,vendedor,itens,comercial,atualizado_em'
+   :'id,cliente,data,valor,vendedor,comercial,atualizado_em';
+  let consulta=sb.from('painel_ordens').select(campos,opcoes);
+  if(aprovacao)consulta=consulta.gte('comercial->>dataAprovacao',aprovacao.de).lte('comercial->>dataAprovacao',aprovacao.ate);
+  const {data,error,count}=await consulta.order('id').range(inicio,inicio+tamanho-1);
   if(inicio===0&&Number.isSafeInteger(count)&&count>=0)previsao=count;
   if(error||!Array.isArray(data))throw falha();
   return data;
@@ -36,6 +43,7 @@ export async function lerHistoricoComercial(sb) {
   for(const registros of paginas){resultado.push(...registros);if(registros.length<tamanho)return resultado;}
   inicio+=inicios.length*tamanho;
  }
+ if(aprovacao)throw Object.assign(new Error('Consulta excedeu o limite. Reduza o período.'),{status:422});
  throw Object.assign(new Error('O histórico comercial ultrapassou o limite de leitura. A consulta não foi apresentada como completa.'),{status:503});
 }
 
@@ -59,6 +67,7 @@ export function mesclarOrdensComerciais(historico,recentes) {
 
 export function apurarCarteiraHistorica({ordens,clientes,orcamentos,escopo,catalogo,fontes,hoje}) {
  const cadastros=new Map(clientes.filter(c=>idOrigem(c.id)).map(c=>[idOrigem(c.id),c]));
+ const pendenciasValor=new Set();
  const compras=new Map(),propostas=new Map(),carteira=new Set();
  for(const c of cadastros.values())if(pertence(c,escopo,'responsavel'))carteira.add(idOrigem(c.id));
  for(const o of orcamentos){const id=idOrigem(o.clienteId);if(id)propostas.set(id,o);}
@@ -77,18 +86,23 @@ export function apurarCarteiraHistorica({ordens,clientes,orcamentos,escopo,catal
   if(semTipo||semCliente||semValor||semData||(!identificada&&escopo.ids!==null)){
    cobertura.ordensIncompletas++;cobertura.semTipo+=Number(semTipo);cobertura.semCliente+=Number(semCliente);cobertura.semValor+=Number(semValor);cobertura.semData+=Number(semData);continue;
   }
+  // A O.S. identificada mantém o vínculo da carteira. Seu valor inconsistente
+  // não pode reduzir o total de compras nem certificar a cobertura.
+  if(conferirValorComercial(o).valorConfirmado===false){
+   pendenciasValor.add(id);cobertura.ordensIncompletas++;cobertura.semValor++;continue;
+  }
   const c=compras.get(id)||{nome:String(o.cliente||'').trim(),primeiraCompraHistorica:data,ultimaCompraHistorica:data,valorHistorico:0,pedidosHistoricos:0};
   if(data<c.primeiraCompraHistorica)c.primeiraCompraHistorica=data;
   if(data>c.ultimaCompraHistorica){c.ultimaCompraHistorica=data;if(o.cliente)c.nome=String(o.cliente).trim();}
   c.valorHistorico+=centavos;c.pedidosHistoricos++;compras.set(id,c);cobertura.ordensElegiveis++;
  }
- const ids=new Set([...carteira,...compras.keys(),...propostas.keys()]);
+ const ids=new Set([...carteira,...compras.keys(),...propostas.keys(),...pendenciasValor]);
  const saida=[...ids].map(id=>{
   const cadastro=cadastros.get(id),compra=compras.get(id),proposta=propostas.get(id);
   if(!cadastro)cobertura.clientesSemCadastro++;
   return {...(cadastro||{id,nome:compra?.nome||String(proposta?.cliente||'').trim()||`Cliente ${id}`}),naCarteira:carteira.has(id),cadastroCompleto:!!cadastro,
-   origemCarteira:[...(carteira.has(id)?['carteira_atual']:[]),...(compra?['compra_historica']:[]),...(proposta?['proposta']:[])],temCompraHistorica:!!compra,
-   primeiraCompraHistorica:compra?.primeiraCompraHistorica||null,ultimaCompraHistorica:compra?.ultimaCompraHistorica||null,valorHistorico:compra?.valorHistorico??0,pedidosHistoricos:compra?.pedidosHistoricos??0};
+   origemCarteira:[...(carteira.has(id)?['carteira_atual']:[]),...(compra||pendenciasValor.has(id)?['compra_historica']:[]),...(proposta?['proposta']:[])],temCompraHistorica:!!compra,
+   primeiraCompraHistorica:compra?.primeiraCompraHistorica||null,ultimaCompraHistorica:compra?.ultimaCompraHistorica||null,valorHistorico:pendenciasValor.has(id)?null:compra?.valorHistorico??0,pedidosHistoricos:compra?.pedidosHistoricos??0};
  });
  const status=fontes.historico_status?.valor||{},plena=fontes.status?.valor?.ultimaCompleta,recente=fontes.ordens?.atualizado_em?.slice(0,10);
  cobertura.desde=status.ok===true&&dataISO(status.desde)?status.desde:plena?'2025-01-01':null;

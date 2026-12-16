@@ -28,3 +28,23 @@ test('funil não conta propostas de empresa desconhecida ou divergente',()=>{con
 test('gestor pode alternar diretamente vendedores após filtro sem ampliar catálogo do vendedor individual',()=>{const b=base({ordens:[venda('1'),venda('2',{vendedor:'Outro Exemplo'})]});assert.deepEqual(run(b,{...filtro,vendedor:'v1'}).catalogo.vendedores.map(v=>v.id).sort(),['v1','v2']);assert.deepEqual(run(b,{...filtro,vendedor:'v1'},{sub:'a',perms:['orcamentos']}).catalogo.vendedores.map(v=>v.id),['v1']);});
 test('queda total de produto aparece mesmo sem venda atual, apenas com períodos cobertos',()=>{const b=base({ordens:[venda('1'),venda('2',{data:'2026-09-02',itens:[{produto:'Produto que deixou de vender',valorTotal:100}]})]}),r=run(b);assert.equal(r.inteligencia.variacaoProdutos.quedas[0].nome,'Produto que deixou de vender');assert.equal(r.inteligencia.variacaoProdutos.quedas[0].centavos,0);assert.equal(r.inteligencia.variacaoProdutos.quedas[0].percentual,-100);b.cargaStatus={};assert.equal(run(b).inteligencia.variacaoProdutos.estado,'dados_insuficientes');});
 test('itens ausentes não comprovam queda total nem percentual de um produto conhecido',()=>{const b=base({ordens:[venda('1',{itens:[]}),venda('2',{data:'2026-09-02'})]});const r=run(b);assert.equal(r.resumo.completo,true);assert.equal(r.inteligencia.quedas.estado,'dados_insuficientes');assert.equal(r.rankings.produtos[0].comparacaoPeriodo.completo,false);});
+
+test('funil separa orçamentos indisponíveis de uma carteira realmente vazia',()=>{
+ const ausente=run(base({orcamentos:null})).inteligencia.funil;
+ assert.equal(ausente.estado,'indisponivel');
+ assert.equal(ausente.situacoes,null);
+ assert.equal(ausente.total,null);
+ const vazio=run(base({orcamentos:[]})).inteligencia.funil;
+ assert.equal(vazio.total,0);
+ assert.equal(vazio.situacoes.aberto,0);
+});
+test('filtro de equipe só entrega nomes e IDs à gestão e respeita a interseção de vendedor',()=>{
+ const b=base();
+ b.config.equipes=[{id:'eq1',nome:'Equipe Exemplo',vendedores:['v1'],outraInfo:'interna'}];
+ assert.deepEqual(run(b).catalogo.equipes,[{id:'eq1',nome:'Equipe Exemplo'}]);
+ assert.equal(run(b,{...filtro,equipe:'eq1'}).resumo.centavos,9000);
+ assert.deepEqual(run(b,{...filtro,equipe:'eq1',vendedor:'v2'}).escopo.ids,[]);
+ const vendedor={sub:'a',perms:['orcamentos']};
+ assert.equal(JSON.stringify(run(b,filtro,vendedor)).includes('Equipe Exemplo'),false);
+ assert.throws(()=>run(b,{...filtro,equipe:'eq1'},vendedor),e=>e.status===403);
+});

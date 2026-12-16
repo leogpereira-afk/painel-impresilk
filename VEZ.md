@@ -1,3 +1,7 @@
+## Central Comercial · publicação e atualização automática · codex · 16/12/2026
+
+Publicar as correções auditadas com o servidor antes da interface. Conferir as seis fontes do ERP mesmo sem o painel aberto, o acesso aos procedimentos, o e-mail e o desempenho. Preservar as demais entregas e os registros de negócio.
+
 ## Organograma Vivo · situação na lista de pessoas · codex · 16/12/2026
 
 Inativar e reativar na lista e na ficha do Cadastro RH, com confirmação, filtros e o controle de visibilidade já usado pela Direção. Preservar o histórico de versões e a consulta ao RH em leitura, sem alterações no ERP, nas permissões ou no banco. Publicação da interface autorizada após os testes.

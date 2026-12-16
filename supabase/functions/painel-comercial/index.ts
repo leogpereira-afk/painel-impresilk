@@ -7,17 +7,17 @@ import {contextoComercial} from '../_shared/comercial-contexto.ts';
 import {consultarDashboard} from '../_shared/comercial-dashboard-consulta.ts';
 import {consultarApoioComercial} from '../_shared/comercial-apoio.mjs';
 import {consultarOrdensInstalacao} from '../_shared/acm-installation-orders.mjs';
-import {mesclarOrdensComerciais,janelasHistoricas} from '../_shared/carteira-historica.mjs';
+import {lerHistoricoComercial,mesclarOrdensComerciais,janelasHistoricas} from '../_shared/carteira-historica.mjs';
 import {consultarFinanceiroComercial,detalharVendasCliente,paginarVendasCliente,projetarVendaCliente,timelineContatosCliente,pedidosPosVendaPendentes} from '../_shared/comercial-consultas.ts';
 import {consultarOperacoesComerciais,enriquecerVendasOperacao} from '../_shared/comercial-operacao.ts';
 import {validarFichasProdutos} from '../_shared/fichas-produtos.mjs';
-import {pertence,validarPeriodo,validarAcao,gestorComercial,dataISO,apurarComercial,validarMeta,metaDoPeriodo} from '../_shared/comercial.mjs';
+import {conferirValorComercial,pertence,validarPeriodo,validarAcao,gestorComercial,dataISO,apurarComercial,validarMeta,metaDoPeriodo} from '../_shared/comercial.mjs';
 const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
 const secret=Deno.env.get('PAINEL_JWT_SECRET')||'';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
 const json=(v:any,status=200)=>new Response(JSON.stringify(v),{status,headers});
-async function todas(criar:any,tamanho:500|1000=500){
- const xs:any[]=[];
+async function todas(criar:any){
+ const tamanho=500,xs:any[]=[];
  for(let inicio=0;inicio<100000;inicio+=tamanho){
   const {data,error}=await criar().range(inicio,inicio+tamanho-1);
   if(error||!Array.isArray(data))throw Object.assign(new Error('Não foi possível ler todos os registros.'),{status:503});
@@ -83,7 +83,12 @@ Deno.serve(async(req:Request)=>{
   const periodo=validarPeriodo(filtro,hoje);
   let anteriorAcao:any=null;
   if(b.action==='salvarAcao'){const {data,error}=await sb.from('painel_registros').select('registro').eq('colecao','comercial_acoes').eq('id',String(b.acao?.id||'')).maybeSingle();if(error)throw error;anteriorAcao=data;}
-  const ctx=await contextoComercial(sb,sessao,filtro,{hoje,clienteId:b.clienteId||b.acao?.clienteId||anteriorAcao?.registro?.clienteId,pedidoId:b.ordemId,posVenda:b.action==='consultarPosVenda',detalharCliente:b.action==='contextoRelacionamento',operacaoCliente:['contextoRelacionamento','salvarAcao'].includes(b.action),historico:!['salvarMeta','configurar','consultarClientes'].includes(b.action)});const {escopo,catalogo,config,orcamentos,clientes,fontes,coberturaHistorica}=ctx;
+  const ctx=await contextoComercial(sb,sessao,filtro,{
+   hoje,acao:b.action,pedidoId:b.ordemId,clienteId:b.clienteId||b.acao?.clienteId||anteriorAcao?.registro?.clienteId,
+   posVenda:b.action==='consultarPosVenda',operacaoCliente:b.action==='salvarAcao',
+   historico:!['salvarMeta','configurar','consultarClientes'].includes(b.action),
+  });
+  const {escopo,catalogo,config,orcamentos,clientes,fontes,coberturaHistorica}=ctx;
   if(!catalogo.completo)return json({erro:'O catálogo de vendedores e produtos ainda não foi sincronizado. A direção pode conferir a integração.'},503);
   if(b.action==='consultarClientes')return json(consultarClientes(fontes.crm_clientes,{busca:b.busca,pagina:b.pagina}));
   if(b.action==='salvarMeta'){
@@ -134,12 +139,18 @@ Deno.serve(async(req:Request)=>{
    const c=Object.values(fontes.crm_clientes.valor.clientes||{}).find((c:any)=>String(c.id)===String(b.clienteId))||clientes.find((c:any)=>String(c.id)===String(b.clienteId));
    if(!c)return json({erro:'Cliente não localizado. Consulte novamente.'},404);
    const consultadoEm=new Date().toISOString(),autorizado=clientes.some((x:any)=>String(x.id)===String(b.clienteId));
-   const {vendas,paginacao}=paginarVendasCliente(ctx.vendasCliente||[],b.pagina??1,b.tamanho??20);
+   // A contagem usa todo o histórico autorizado. Carregar itens e consultar a
+   // unicidade global dos números no PCP só para as vendas da página pedida.
+   const {vendas:pagina,paginacao}=paginarVendasCliente(ctx.vendasCliente||[],b.pagina??1,b.tamanho??20);
+   const detalhes=await detalharVendasCliente(sb,pagina,fontes.ordens?.valor||[],escopo,String(b.clienteId),hoje);
+   const porId=new Map(detalhes.map((o:any)=>[String(o.id),o]));
+   if(pagina.some((o:any)=>porId.get(o.id)?.data!==o.data))return json({erro:'O histórico do cliente mudou. Consulte novamente.'},503);
+   const operacoes=await consultarOperacoesComerciais(sb,detalhes,consultadoEm);
+   const vendas=enriquecerVendasOperacao(pagina.map((o:any)=>porId.get(o.id)),operacoes).map(projetarVendaCliente);
    const acoes=(await carregarAcoes()).map((a:any)=>a.registro).filter((a:any)=>String(a.clienteId)===String(b.clienteId));
-   return json({cliente:{...clienteBasico(c),...(autorizado?{telefone:String((c as any).telefone||''),celular:String((c as any).celular||''),email:String((c as any).email||'')}: {})},autorizado,orcamentos:orcamentos.filter((o:any)=>String(o.clienteId)===String(b.clienteId)).map((o:any)=>({id:o.id,numero:o.numero,trabalho:o.trabalho,situacao:o.situacao,clienteId:o.clienteId,valor:o.valorConfirmado===false?null:o.valor??null})),vendas,vendasCliente:vendas,paginacao,acoes,timelineContatos:timelineContatosCliente(acoes),coberturaHistorica,fontes:{clientes:{fonte:'Mubisys sincronizado',atualizadoEm:fontes.crm_clientes.atualizado_em||null},vendas:{fonte:'Histórico comercial do Painel',atualizadoEm:coberturaHistorica?.atualizadoEm||null},operacao:{fonte:'PCP',consultadoEm}},consultadoEm});
+   return json({cliente:{...clienteBasico(c),...(autorizado?{telefone:String((c as any).telefone||''),celular:String((c as any).celular||''),email:String((c as any).email||'')}: {})},autorizado,orcamentos:orcamentos.filter((o:any)=>String(o.clienteId)===String(b.clienteId)).map((o:any)=>({id:o.id,numero:o.numero,trabalho:o.trabalho,situacao:o.situacao,clienteId:o.clienteId,valor:conferirValorComercial(o).valor??null})),vendas,vendasCliente:vendas,paginacao,acoes,timelineContatos:timelineContatosCliente(acoes),coberturaHistorica,fontes:{clientes:{fonte:'Mubisys sincronizado',atualizadoEm:fontes.crm_clientes.atualizado_em||null},vendas:{fonte:'Histórico comercial do Painel',atualizadoEm:coberturaHistorica?.atualizadoEm||null},operacao:{fonte:'PCP',consultadoEm}},consultadoEm});
   }
   if(b.action==='consultarPedido'){
-   if(typeof b.ordemId!=='string'||!b.ordemId.trim()||b.ordemId.length>100)return json({erro:'Identificador de pedido inválido.'},400);
    const autorizada=(ctx.ordensAutorizadas||[]).find((o:any)=>String(o.id)===b.ordemId);
    if(!autorizada)return json({erro:'Pedido fora do seu acesso ou não localizado.'},403);
    const consultadoEm=new Date().toISOString();
@@ -180,11 +191,10 @@ Deno.serve(async(req:Request)=>{
   // Não montar relatório, metas ou conciliação financeira só para obter endereços.
   if(b.action==='contatosEmail')return json({contatos:contatosCarteira(clientes)});
   const inicio=`${Number(periodo.de.slice(0,4))-1}-01-01`;
-  // Quatro leituras independentes, uma página por fonte em voo. Somente a
-  // janela por aprovação pede itens. A carteira mantém o histórico compacto.
+  // As páginas da janela por aprovação usam o mesmo limite de concorrência
+  // do histórico compacto. Somente a janela por aprovação pede itens.
   const [ordensBrutas,registrosAcoes,marcacoes,registrosMetas]=await Promise.all([
-   todas(()=>sb.from('painel_ordens').select('id,numero,cliente,data,valor,bruto,desconto,vendedor,itens,comercial,atualizado_em')
-    .gte('comercial->>dataAprovacao',inicio).lte('comercial->>dataAprovacao',periodo.ate).order('id'),1000),
+   lerHistoricoComercial(sb,{de:inicio,ate:periodo.ate}),
    carregarAcoes(),
    todas(()=>sb.from('painel_registros').select('id,registro').eq('colecao','ov_orc').order('id')),
    todas(()=>{let q=sb.from('painel_registros').select('id,registro').eq('colecao','comercial_metas').order('id');if(escopo.ids!==null)q=q.in('registro->>vendedorId',escopo.ids);return q;}),
@@ -210,7 +220,7 @@ Deno.serve(async(req:Request)=>{
   const configPublica=escopo.gestor?config:{diasSemResposta:config.diasSemResposta,diasVencimento:config.diasVencimento,diasReativacao:config.diasReativacao,calendario:config.calendario,fichasProdutos:config.fichasProdutos||{}};
   const metas=registrosMetas.map((r:any)=>r.registro);
   const meta=metaDoPeriodo(metas,escopo,catalogo,periodo,config);
-  const bases={criterioVendas:'aprovacao',ordens,orcamentos,clientes,acoes,meta,config:configPublica,cobertura,coberturaHistorica,coberturaOrcamentos};
+  const bases={criterioVendas:'aprovacao',ordens,orcamentos:orcamentos.map(conferirValorComercial),clientes,acoes,meta,config:configPublica,cobertura,coberturaHistorica,coberturaOrcamentos};
   const relatorio=apurarComercial(bases,filtro,hoje);
   const financeiro=await consultarFinanceiroComercial(sb,relatorio.vendas);
   return json({base:bases,relatorio,financeiro,metas,escopo:{...escopo,nomes:undefined},catalogo:{produtos:catalogo.produtos||[],vendedores:escopo.vendedores},config:escopo.gestor?config:{diasSemResposta:config.diasSemResposta,diasVencimento:config.diasVencimento,diasReativacao:config.diasReativacao,calendario:config.calendario,fichasProdutos:config.fichasProdutos||{}},fontes:Object.fromEntries(Object.entries(fontes).map(([k,v]:any)=>[k,{atualizadoEm:v.atualizado_em}])),ordensEm:atualizado,avisos:[...(fontes.status?.valor?.fontesQueFalharam?.length?['A sincronização teve falhas. Confira os horários das fontes; os últimos dados válidos foram preservados.']:[]),'Metas cadastradas pela direção no Painel, por vendedora e mês. Realizado por O.S. normal, líquida, na data de aprovação. Não são metas importadas do Mubisys.','Devoluções sem vínculo não são abatidas automaticamente.','Histórico sem tipo da O.S. requer nova leitura do ERP; não compõe o realizado verificável.','A cobertura dos orçamentos é informada pelas janelas de sincronização. Datas de envio, versões e conversão em pedido não foram confirmadas pela integração.'],atualizadoEm:[atualizado,fontes.ordens?.atualizado_em].filter(Boolean).sort().at(-1)||null});

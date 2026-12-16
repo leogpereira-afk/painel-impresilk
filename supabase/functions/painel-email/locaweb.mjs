@@ -17,6 +17,7 @@ const servicos = {
     return new ImapFlow(opcoes);
   },
   smtp: opcoes => createTransport(opcoes),
+  diagnostico: evento => console.warn(JSON.stringify(evento)),
 };
 
 class ErroCaixa extends Error {
@@ -40,10 +41,19 @@ async function comImap(conta, deps, tarefa) {
     maxLiteralSize: MAX_MIME + 1,
   });
   // O evento de erro do socket não pode vazar o diagnóstico do provedor.
-  imap.on('error', () => imap.close());
+  let falhaSocket;
+  imap.on('error', erro => {
+    falhaSocket ??= erro;
+    imap.close();
+  });
   try {
     await imap.connect();
     return await tarefa(imap);
+  } catch (erro) {
+    // O fechamento também pode rejeitar a operação com NoConnection. Não
+    // confundir o efeito desse fechamento com a recusa original do servidor.
+    if (falhaSocket && classificar(erro) === 'rede') throw falhaSocket;
+    throw erro;
   } finally {
     imap.close();
   }
@@ -595,20 +605,62 @@ async function enviar(conta, pedido, deps) {
   return resultado;
 }
 
+// Só operações sem efeito colateral e de curta duração. Abrir uma mensagem
+// pode marcá-la como lida. Buscar e consultar pendências já têm prazo próprio.
+const reconectaveis = new Set(['aviso', 'pastas', 'listar']);
+const rede = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'EAI_AGAIN',
+  'EHOSTUNREACH', 'ENETUNREACH', 'EConnectionClosed', 'NoConnection']);
+function classificar(erro) {
+  if (erro?.authenticationFailed || erro?.code === 'EAUTH') return 'autenticacao';
+  if (erro?.code === 'ETHROTTLE') return 'limite';
+  if (erro?.reason || erro?.responseStatus || erro?.serverResponseCode) return 'recusa';
+  if (rede.has(erro?.code)) return 'rede';
+  if (['ETIMEDOUT', 'ETIMEOUT', 'CONNECT_TIMEOUT', 'GREETING_TIMEOUT'].includes(erro?.code)) return 'tempo';
+  if (erro?.codigo === 'envio_incerto') return 'confirmacao';
+  return 'resposta';
+}
+
 export async function executarLocaweb(conta, pedido, deps = servicos) {
-  try {
-    // A consulta delegada é restrita antes de abrir qualquer transporte.
-    if (conta.somenteLeitura === true && !['pastas', 'listar', 'buscar', 'ler'].includes(pedido.action))
-      throw new ErroCaixa('invalido');
-    if (pedido.action === 'aviso') return await comImap(conta, deps, aviso);
-    if (pedido.action === 'enviar') return await enviar(conta, pedido, deps);
-    if (pedido.action === 'rascunho') return await comImap(conta, deps, i => salvarRascunho(i, conta, pedido));
-    if (['pastas','criarPasta','buscar','pendencias','listar','ler','mover','marcar'].includes(pedido.action))
-      return await comImap(conta, deps, i => consultar(i, pedido, conta));
+  const acao = pedido.action;
+  // A consulta delegada é restrita antes de abrir qualquer transporte.
+  if (conta.somenteLeitura === true && !['pastas', 'listar', 'buscar', 'ler'].includes(acao))
     throw new ErroCaixa('invalido');
+  async function executar() {
+    if (acao === 'aviso') return comImap(conta, deps, aviso);
+    if (acao === 'enviar') return enviar(conta, pedido, deps);
+    if (acao === 'rascunho') return comImap(conta, deps, i => salvarRascunho(i, conta, pedido));
+    if (['pastas','criarPasta','buscar','pendencias','listar','ler','mover','marcar'].includes(acao))
+      return comImap(conta, deps, i => consultar(i, pedido, conta));
+    throw new ErroCaixa('invalido');
+  }
+
+  // Os rótulos vêm de listas fixas. Nunca registrar conta, texto, pasta,
+  // identificadores, código bruto, erro ou diálogo retornado pelo provedor.
+  let tentativas = 1;
+  function registrar(causa, resultado) {
+    const evento = acao === 'enviar' ? 'email_envio' : 'email_imap';
+    try { deps.diagnostico?.({ evento, acao, causa, tentativas, resultado }); }
+    catch { /* Um erro no registro não altera o resultado da operação. */ }
+  }
+
+  const inicio = Date.now();
+  try {
+    try { return await executar(); }
+    catch (erro) {
+      const causa = classificar(erro);
+      if (!reconectaveis.has(acao) || causa !== 'rede' || Date.now() - inicio > 5000) throw erro;
+      // A primeira conexão foi fechada pelo finally de comImap. Um breve
+      // intervalo evita reconectar todas as abas no mesmo instante.
+      await new Promise(resolve => setTimeout(resolve, 250 + Math.random() * 250));
+      tentativas++;
+      const resposta = await executar();
+      registrar(causa, 'recuperado');
+      return resposta;
+    }
   } catch (erro) {
-    if (erro instanceof ErroCaixa) throw erro;
-    // Jamais serializar mensagens de erro, pilha ou diálogos dos servidores de correio.
-    throw new ErroCaixa(/^EMAX/.test(erro?.code) ? 'grande' : 'indisponivel');
+    const falha = erro instanceof ErroCaixa ? erro :
+      new ErroCaixa(/^EMAX/.test(erro?.code) ? 'grande' : 'indisponivel');
+    if (['indisponivel', 'envio_incerto'].includes(falha.codigo)) registrar(classificar(erro), 'falha');
+    throw falha;
   }
 }

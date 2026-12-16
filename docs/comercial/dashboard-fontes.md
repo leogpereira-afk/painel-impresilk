@@ -4,22 +4,22 @@
 
 `painel-comercial` autentica o crachá, consulta revogação e exige o módulo `orcamentos` antes de atender `dashboard` ou `dashboardDetalhe`. As duas ações são somente leitura. Elas passam por `consultarDashboard` antes do contexto operacional antigo, sem carregar clientes completos, contatos, notas de ações ou consultar o ERP ao vivo.
 
-O escopo usa `resolverEscopo` e `pertence`, os mesmos validadores do Comercial. Um vendedor recebe apenas sua carteira. Direção pode filtrar vendedores; o catálogo permite trocar a seleção sem conceder acesso adicional. Campanhas e financeiro exigem seus próprios módulos. Não há cache compartilhado de respostas entre sessões.
+O escopo usa `resolverEscopo` e `pertence`, os mesmos validadores do Comercial. Um vendedor recebe apenas sua carteira. A direção pode combinar filtros de vendedor e equipe. Apenas a gestão recebe os IDs e nomes das equipes no catálogo. O servidor valida a interseção de carteiras em cada consulta. Campanhas e financeiro exigem seus próprios módulos. Não há cache compartilhado de respostas entre sessões.
 
 ## Fontes
 
-- `painel_ordens`: histórico persistido, com projeção de identificação, data de cadastro, valor líquido, bruto, desconto, itens e metadados comerciais.
+- `painel_ordens`: histórico persistido, com projeção de identificação, datas de cadastro e aprovação, valor líquido, bruto, desconto, itens e metadados comerciais.
 - Cache `ordens`: enriquecimento recente, deduplicado por ID. Metadados históricos mais novos preservam cancelamento e identidade.
 - `comercial_catalogo`: identificação oficial de vendedores e produtos. Nome de produto só é vinculado ao catálogo quando a correspondência normalizada é única.
 - `comercial_carga_status`: somente janelas concluídas comprovam cobertura temporal. Lacunas não são preenchidas artificialmente.
 - `comercial_config` e `comercial_metas`: vínculos, participantes, calendário e metas mensais já cadastradas.
 - Coleção `campanhas`: somente identificação e IDs de O.S. para filtrar vendas vinculadas; sem replicar faturamento manual ou despesas.
 - Cache `recebiveis`: saldo restante dos títulos em aberto. O valor normalizado já desconta pagamentos; não se subtrai `pago` novamente.
-- Cache `orcamentos`: situação dos orçamentos de origem preservada, com revisões explícitas agrupadas. Não comprova conversão por coorte, tempo até fechamento ou motivo de perda.
+- Cache `orcamentos`: situação dos orçamentos de origem preservada, com revisões explícitas agrupadas. Uma fonte indisponível retorna contagens nulas. Uma lista válida sem propostas retorna zero. O funil não comprova conversão por coorte, tempo até fechamento ou motivo de perda.
 
 ## Empresa e integridade
 
-Somente registros com nome explícito da empresa e correspondência exata normalizada a `Impresilk`, `Impresilk Comunicação Visual` ou `Impresilk Comunicação Visual Ltda` entram nos indicadores, rankings e detalhamentos da Impresilk. Não se usa nome do cliente, vendedor, domínio ou conta para inferir empresa.
+O consolidado inclui Impresilk e Universo. A identificação usa correspondência exata normalizada com `Impresilk`, `Impresilk Comunicação Visual`, `Impresilk Comunicação Visual Ltda`, `Impresilk C. V. Ltda`, `Universo` ou `Universo C. V Ltda`. Não se usa nome do cliente, vendedor, domínio ou conta para inferir empresa.
 
 Registros sem empresa são separados em `resumo.empresaNaoIdentificadaCentavos` e `empresaNaoIdentificadaPedidos`. Eles não compõem `resumo.centavos`, rankings, gráficos ou recomendações. A presença de pendências no período impede `completo`. Empresas explicitamente diferentes são excluídas e contabilizadas na cobertura; uma empresa divergente corretamente excluída não invalida o período da Impresilk.
 
@@ -27,7 +27,7 @@ Os importadores passam a preservar a empresa declarada pela fonte. Isso não con
 
 ## Regra dos indicadores
 
-Venda é O.S. normal não cancelada, líquida de desconto, na data de cadastro. Não equivale a faturamento ou recebimento. Tipos especiais, datas futuras e registros sem valor ou tipo verificável são separados/excluídos conforme sua condição. Devoluções sem vínculo não são abatidas por suposição.
+A consulta do Dashboard considera a O.S. normal, não cancelada e líquida de desconto, pela data de aprovação. A cobertura vem de `ordens_aprovacao`. A data de cadastro permanece disponível para consultas legadas. Consulte a [regra de aprovação](vendas-aprovacao-20261025.md). Não equivale a faturamento ou recebimento. Tipos especiais, datas futuras e registros sem valor ou tipo verificável são separados/excluídos conforme sua condição. Devoluções sem vínculo não são abatidas por suposição.
 
 Todos os valores monetários da resposta são centavos inteiros. O líquido é rateado pelos pesos dos itens com divisão inteira `BigInt` e distribuição dos restos, conservando cada centavo. Se os itens não forem utilizáveis, a parcela fica em `Itens não disponíveis`; filtros por produto/categoria não passam a ter cobertura completa enquanto houver vendas não classificáveis. Quantidades só são agregadas por unidade explícita e quando o registro não estiver marcado como unidades não confirmadas. Não se infere unidade a partir do catálogo.
 
@@ -57,7 +57,7 @@ Benchmark local sintético de desenvolvimento: 20 mil O.S., sete anos, 1.200 cli
 
 ## Contrato
 
-Entrada `filtro`: `modo` (`mes`, `ano`, `todos`, `personalizado`), `mes`, `ano`, `de`, `ate`, `vendedor`, `cliente`, `produto`, `categoria`, `campanha`, `abcA`, `abcB`.
+Entrada `filtro`: `modo` (`mes`, `ano`, `todos`, `personalizado`), `mes`, `ano`, `de`, `ate`, `vendedor`, `equipe`, `cliente`, `produto`, `categoria`, `campanha`, `abcA`, `abcB`.
 
 Saída (versão 2, campos anteriores preservados): `periodo`, `criterio`, `escopo`, `catalogo`, `resumo`, `series.diaria/mensal/anual`, `rankings.produtos/clientes/vendedores`, `rankingsCobertura`, `comparacoes.anterior/anoAnterior/diasUteis/mesCompleto`, `financeiro`, `inteligencia`, `metas`, `abc`, `cobertura`, `fontes`, `avisos`, `consultadoEm`.
 

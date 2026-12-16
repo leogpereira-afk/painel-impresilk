@@ -1,9 +1,11 @@
+import {conferirValorComercial,normal} from './comercial.mjs';
 import {RESULTADOS_CONTATO} from './relacionamento-comercial.mjs';
 // Apenas campos comerciais autorizados. O registro sincronizado nunca passa
 // inteiro pelo detalhe: metadados futuros não ampliam esta porta sozinhos.
-export function projetarVendaCliente(o) {
+export function projetarVendaCliente(origem) {
+ const o=normal(origem.tipo)==='normal'?conferirValorComercial(origem):origem;
  const itens=Array.isArray(o.itens)?o.itens.map((i)=>Object.fromEntries(['id','produtoId','produto','categoriaId','categoria','quantidade','unidade','valor','valorUnitario','subtotal','desconto'].filter(k=>Object.hasOwn(i,k)).map(k=>[k,i[k]]))):[];
- return {id:String(o.id),numero:o.numero||'',data:o.data,clienteId:String(o.clienteId||''),cliente:o.cliente||'',trabalho:itens.map((i)=>i.produto).filter(Boolean).slice(0,3).join(' · '),valor:o.valorConfirmado===false?null:o.valor??null,valorBruto:o.valorBruto??o.bruto??null,desconto:o.desconto??null,valorConfirmado:o.valorConfirmado!==false&&o.valor!=null,itens,itensDisponiveis:Array.isArray(o.itens),vendedorId:o.vendedorErpId||o.vendedorId||null,vendedorNome:o.vendedorNome||o.vendedor||'',tipo:o.tipo||null,cancelada:o.cancelada===true,atualizadoEm:o.atualizado_em||null,entregaRealEm:o.entregaRealEm||null,elegivelPosVenda:o.elegivelPosVenda===true,operacao:o.operacao||null};
+ return {...(o.motivoValor?{motivoValor:o.motivoValor}:{}),id:String(o.id),numero:o.numero||'',data:o.data,clienteId:String(o.clienteId||''),cliente:o.cliente||'',trabalho:itens.map((i)=>i.produto).filter(Boolean).slice(0,3).join(' · '),valor:o.valorConfirmado===false?null:o.valor??null,valorBruto:o.valorBruto??o.bruto??null,desconto:o.desconto??null,valorConfirmado:o.valorConfirmado!==false&&o.valor!=null,itens,itensDisponiveis:Array.isArray(o.itens),vendedorId:o.vendedorErpId||o.vendedorId||null,vendedorNome:o.vendedorNome||o.vendedor||'',tipo:o.tipo||null,cancelada:o.cancelada===true,atualizadoEm:o.atualizado_em||null,entregaRealEm:o.entregaRealEm||null,elegivelPosVenda:o.elegivelPosVenda===true,operacao:o.operacao||null};
 }
 const projetarInteracaoPosVenda=(c)=>c?Object.fromEntries(['em','autor','resultadoContato','resultado','relatoAtendimento','nota'].map(k=>[k,c[k]??null])):null;
 export function pedidosPosVendaPendentes(vendas,acoes,{incluirConcluidos=false}={}) {

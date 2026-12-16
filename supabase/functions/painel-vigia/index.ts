@@ -8,6 +8,8 @@ const resposta=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,he
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return resposta({erro:"Use POST."},405);
  if(!TOKEN || req.headers.get("x-token")!==TOKEN)return resposta({erro:"Não autorizado."},401);
- try {return resposta(await vigiarCache(sb));}
+ const corpo=await req.json().catch(()=>null);
+ // A checagem executada pelo próprio Actions usa "vigiar" e não dispara outra execução.
+ try {return resposta(await vigiarCache(sb,corpo?.action==='agendar'));}
  catch(e) {return resposta({ok:false,erro:(e as Error).message},503);}
 });

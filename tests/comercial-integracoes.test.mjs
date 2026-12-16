@@ -38,9 +38,13 @@ function ambiente(){
    {id:'erp-outra',numero:'222',cliente:'Loja fictícia B',data:dia,valor:990,vendedor:'Bia Exemplo',comercial:{clienteId:'c2',tipo:'Normal',vendedorId:'v2'},atualizado_em:carimbo}],
   pcp_registros:[{colecao:'os',id:'pcp-original',apagado:false,atualizado_em:carimbo,registro:{id:'pcp-original',numero:'111',responsavelPCP:'Gestão fictícia',previsaoEntrega:dia,instalacao:{data:dia,periodo:'Manhã',duracaoDias:2},equipe:['pessoa-ficticia'],confirmacao:'Confirmado',liberadoPCP:true,finalizadaEm:dia+'T10:00:00Z',finalizadoPor:'Gestão Exemplo',valorTotal:999999,whatsapp:'PCP-CONTATO-PRIVADO',observacoes:'PCP-NOTA-PRIVADA',itens:[{subtotal:99999,fotos:['PCP-ANEXO-PRIVADO']}]} }],
  };
- const sb={from(tabela){let linhas=banco[tabela]||[],selecao='',inicio=0,fim=Infinity;const q={
-  select(campos){selecao=campos;consultas.push({tabela,campos});return q;},eq(k,v){linhas=linhas.filter(o=>campo(o,k)===v);return q;},in(k,vs){linhas=linhas.filter(o=>vs.includes(campo(o,k)));return q;},gte(k,v){linhas=linhas.filter(o=>campo(o,k)>=v);return q;},lte(k,v){linhas=linhas.filter(o=>campo(o,k)<=v);return q;},order(){linhas=[...linhas].sort((a,b)=>String(a.id).localeCompare(String(b.id)));return q;},range(a,b){inicio=a;fim=b;return q;},
-  maybeSingle(){return Promise.resolve(falha===tabela?{error:{message:'ERRO-PRIVADO'}}:{data:linhas[0]?projetar(linhas[0],selecao):null});},then(resolve,reject){return Promise.resolve(falha===tabela?{error:{message:'ERRO-PRIVADO'}}:{data:linhas.slice(inicio,fim+1).map(o=>projetar(o,selecao))}).then(resolve,reject);},
+ const sb={from(tabela){let linhas=banco[tabela]||[],selecao='',inicio=0,fim=Infinity;const consulta={tabela},q={
+  select(campos,opcoes){selecao=campos;consulta.campos=campos;consulta.contagem=opcoes?.count;consultas.push(consulta);return q;},eq(k,v){linhas=linhas.filter(o=>campo(o,k)===v);return q;},in(k,vs){linhas=linhas.filter(o=>vs.includes(campo(o,k)));return q;},gte(k,v){linhas=linhas.filter(o=>campo(o,k)>=v);return q;},lte(k,v){linhas=linhas.filter(o=>campo(o,k)<=v);return q;},order(){linhas=[...linhas].sort((a,b)=>String(a.id).localeCompare(String(b.id)));return q;},range(a,b){inicio=a;fim=b;return q;},
+  maybeSingle(){consulta.linhas=linhas.length;return Promise.resolve(falha===tabela?{error:{message:'ERRO-PRIVADO'}}:{data:linhas[0]?projetar(linhas[0],selecao):null});},then(resolve,reject){
+    const lote=linhas.slice(inicio,fim+1);consulta.linhas=lote.length;
+    if(tabela==='painel_cache')consulta.chaves=lote.map(x=>x.chave);
+    return Promise.resolve(falha===tabela?{error:{message:'ERRO-PRIVADO'}}:{count:consulta.contagem?linhas.length:null,data:lote.map(o=>projetar(o,selecao))}).then(resolve,reject);
+  },
  };return q;},async rpc(nome,p){gravacoes.push({nome,p});if(nome==='painel_comercial_salvar_acao'){const old=banco.painel_registros.find(r=>r.colecao==='comercial_acoes'&&r.id===p.p_id);if((old?.registro.versao??null)!==p.p_versao)return {error:{}};const registro={...p.p_registro,versao:(old?.registro.versao||0)+1};if(old)old.registro=registro;else banco.painel_registros.push({colecao:'comercial_acoes',id:p.p_id,registro});return {data:registro};}return {data:{}};}};
  const contexto={createClient:()=>sb,verificarJwt:async()=>sessao,crachaRevogado:async()=>false,Deno:{env:{get:()=> 'ficticio'},serve:fn=>handler=fn},Request,Response,URL,crypto,TextEncoder,console:{error(){}}};
  vm.runInNewContext(comercial,contexto);vm.runInNewContext(agenda,{...contexto,Deno:{...contexto.Deno,serve:fn=>handlerAgenda=fn}});
@@ -63,6 +67,9 @@ test('agenda lê mais de 500 ações e histórico lê mais de 1000 pedidos sem c
  const r=await a.agenda({mes});assert.equal(r.status,200);assert.equal(r.eventos.length,502);assert.equal(new Set(r.eventos.map(e=>e.id)).size,502);
  const pedido=a.banco.painel_ordens[0];a.banco.painel_ordens.push(...Array.from({length:1001},(_,i)=>({...pedido,id:'pedido-extra-'+String(i).padStart(4,'0'),numero:String(1000+i)})));
  const h=await a.call({action:'contextoRelacionamento',clienteId:'c1',pagina:11,tamanho:100});assert.equal(h.status,200);assert.equal(h.paginacao.total,1002);assert.equal(h.vendas.length,2);
+ assert.deepEqual(h.vendas.map(o=>o.id),['pedido-extra-0999','pedido-extra-1000']);
+ assert.deepEqual(a.consultas.filter(q=>q.tabela==='painel_ordens'&&q.campos.includes('itens')).map(q=>q.linhas),[2]);
+ assert.equal(a.consultas.filter(q=>q.tabela==='pcp_registros').length,1);
 });
 test('projeção canônica substitui só referência explícita consistente e conserva conflito legado',()=>{
  const escopo={ids:['v1'],vendedores:[{id:'v1',nome:'Ana Exemplo'}]},acao={id:'id-original',vendedorId:'v1',cliente:'Cliente fictício',descricao:'Retorno',data:dia,status:'pendente',compromissoId:'id-legado'};
@@ -281,4 +288,48 @@ test('visão geral lê detalhes em milhar só para a janela de aprovação com c
  assert.equal(r.base.ordens.some(o=>o.id==='erp-outra'||o.id==='erp-original'),false);
  assert.equal(a.consultas.filter(q=>q.tabela==='painel_ordens'&&q.campos.includes('itens')).length,3);
  assert.equal(a.gravacoes.length,0);
+});
+
+test('consulta individual só lê a O.S. solicitada e preserva autorização, cancelamento e falha de origem',async()=>{
+ const a=ambiente(),original=a.banco.painel_ordens[0];
+ a.banco.painel_ordens.push(...Array.from({length:2000},(_,i)=>({...original,id:'extra-'+i,numero:String(1000+i)})));
+ const req={action:'consultarPedido',ordemId:original.id};
+ const r=await a.call(req);
+ assert.equal(r.status,200);
+ assert.equal(r.pedido.id,original.id);
+ assert.equal(r.pedido.itens[0].produto,'Placa fictícia');
+ assert.ok(a.consultas.filter(q=>q.tabela==='painel_ordens').every(q=>q.linhas===1));
+ assert.deepEqual(a.consultas.find(q=>q.tabela==='painel_cache').chaves,['comercial_catalogo','ordens']);
+ const cache=a.banco.painel_cache.find(c=>c.chave==='ordens');
+ cache.valor=[{...original,comercial:{...original.comercial,vendedorErpId:'v2'},atualizado_em:dia+'T13:00:00Z'}];
+ assert.equal((await a.call(req)).status,403);
+ cache.valor[0].comercial={...original.comercial,cancelada:true};
+ assert.equal((await a.call(req)).status,422);
+ cache.valor=[];
+ a.falha('painel_ordens');
+ assert.equal((await a.call(req)).status,503);
+ assert.equal(a.gravacoes.length,0);
+});
+
+test('busca cadastral evita baixar pedidos e propostas e não expõe contatos', async()=>{
+ const a=ambiente();
+ const r=await a.call({action:'consultarClientes',busca:'Loja'});
+ assert.equal(r.status,200);
+ assert.equal(r.total,2);
+ assert.deepEqual(a.consultas.find(q=>q.tabela==='painel_cache').chaves,['comercial_catalogo','crm_clientes']);
+ assert.equal(a.consultas.some(q=>q.tabela==='painel_ordens'),false);
+ assert.doesNotMatch(JSON.stringify(r),/TELEFONE|SEGREDO|telefone/);
+});
+
+test('mudança no pedido entre a consulta compacta e os detalhes interrompe o retorno antes do PCP',async()=>{
+ for(const campo of ['data','comercial']){
+  const a=ambiente(),o=a.banco.painel_ordens[0],original=o[campo];
+  const novo=campo==='data'?'2023-01-02':{...original,vendedorErpId:'v2'};
+  let leituras=0;
+  Object.defineProperty(o,campo,{get:()=>leituras++===0?original:novo});
+  const r=await a.call({action:'contextoRelacionamento',clienteId:'c1'});
+  assert.equal(r.status,503);
+  assert.equal(a.consultas.some(q=>q.tabela==='pcp_registros'),false);
+  assert.equal(r.vendas,undefined);
+ }
 });

@@ -57,3 +57,29 @@ test('a previsão reduz páginas vazias, mas nunca encerra o histórico por cont
  assert.equal(exatas.consultas.at(-1).inicio,5000);
  await assert.rejects(()=>lerHistoricoComercial(banco(linhas,5000,1020)),e=>e.status===503);
 });
+
+test('janela de aprovação busca detalhes com paralelismo limitado, preservando a ordem mesmo com previsão defasada',async()=>{
+ const registros=Array.from({length:5182},(_,i)=>({id:String(i)}));
+ for(const previsao of [5182,1200,null]){
+  let emVoo=0,maximo=0;
+  const sb={from(tabela){
+   assert.equal(tabela,'painel_ordens');
+   const q={
+    select(campos){assert.ok(campos.includes('itens'));return q;},
+    gte(campo,valor){assert.equal(campo,'comercial->>dataAprovacao');assert.equal(valor,'2024-01-01');return q;},
+    lte(campo,valor){assert.equal(campo,'comercial->>dataAprovacao');assert.equal(valor,'2025-12-31');return q;},
+    order(campo){assert.equal(campo,'id');return q;},
+    async range(inicio,fim){
+     maximo=Math.max(maximo,++emVoo);
+     await new Promise(r=>setTimeout(r,inicio===1000?5:0));emVoo--;
+     return {count:previsao,data:registros.slice(inicio,fim+1)};
+    }
+   };
+   return q;
+  }};
+  const dados=await lerHistoricoComercial(sb,{de:'2024-01-01',ate:'2025-12-31'});
+  assert.deepEqual(dados,registros);
+  assert.ok(maximo<=4);
+  if(previsao===registros.length)assert.equal(maximo,4);
+ }
+});

@@ -5,6 +5,15 @@ import {contarDiasUteis, fimPorDiasUteis, coberturaComercialContem, revisoesCome
 export const normal = v => String(v ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
 export const gestorComercial = s => s?.master === true || (s?.perms || []).includes('*');
 export const dinheiro = v => v == null || !['number','string'].includes(typeof v) || typeof v==='string'&&!v.trim() || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)*100);
+// A proposta pode vir com o líquido limitado a zero pelo cache antigo.
+// Só a projeção comercial sinaliza a divergência. O registro do ERP permanece intacto.
+export function conferirValorComercial(o) {
+ const bruto=dinheiro(o.valorBruto??o.bruto),desconto=dinheiro(o.desconto);
+ const motivoValor=bruto!==null&&desconto!==null&&desconto>bruto?'desconto_superior':
+  dinheiro(o.valor)<0?'liquido_negativo':null;
+ if(motivoValor)return {...o,valor:null,valorConfirmado:false,motivoValor};
+ return o.valorConfirmado===false&&o.valor!=null?{...o,valor:null}:o;
+}
 export const dataISO = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && Number.isFinite(Date.parse(v+'T12:00:00Z')) && new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
 export const dia = v => String(v || '').slice(0,10);
 const somarDias = (d,n) => {const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
@@ -117,7 +126,7 @@ export function metaDoPeriodo(metas,escopo,catalogo,periodo,config={}) {
  return {...detalhe,indisponivel:false};
 }
 export function agruparRevisoes(xs) {
- return revisoesComerciais(xs);
+ return revisoesComerciais((xs||[]).map(o=>o?.id?conferirValorComercial(o):o));
 }
 export function apurarComercial(base,filtro,hoje) {
  const periodo=validarPeriodo(filtro,hoje), fimReal=periodo.ate<hoje?periodo.ate:hoje;
@@ -126,14 +135,22 @@ export function apurarComercial(base,filtro,hoje) {
  const coberturaContem=(c,p)=>coberturaComercialContem(c,p,hoje);
  const coberto=p=>coberturaContem(cobertura,p);
  const porAprovacao=base.criterioVendas==='aprovacao';
- const ordens=unicos(porAprovacao?ordensPorAprovacao(base.ordens||[]):base.ordens||[]).map(o=>({...o,centavos:o.valorConfirmado===false?null:dinheiro(o.valor)}));
+ const ordens=unicos(porAprovacao?ordensPorAprovacao(base.ordens||[]):base.ordens||[]).map(origem=>{
+  const o=normal(origem.tipo)==='normal'?conferirValorComercial(origem):origem;
+  return {...o,centavos:o.valorConfirmado===false?null:dinheiro(o.valor)};
+ });
  const elegivel=o=>!o.cancelada && normal(o.tipo)==='normal' && o.centavos!==null;
  const vendas=ordens.filter(o=>noPeriodo(o.data,{de:periodo.de,ate:fimReal})&&elegivel(o));
  const incompletas=ordens.filter(o=>!o.cancelada&&noPeriodo(o.data,{de:periodo.de,ate:fimReal}) && (!o.tipo||normal(o.tipo)==='normal'&&o.centavos===null));
+ const valoresAConferir=incompletas.filter(o=>o.motivoValor).map(o=>({
+  numero:o.numero||o.id,bruto:o.valorBruto??o.bruto??null,desconto:o.desconto??null,motivo:o.motivoValor,
+ }));
  const retrabalho=ordens.filter(o=>noPeriodo(o.data,{de:periodo.de,ate:fimReal})&&!o.cancelada&&normal(o.tipo)==='retrabalho');
  const retrabalhos={registros:retrabalho,pedidos:retrabalho.length,valor:retrabalho.some(o=>o.centavos===null)?null:retrabalho.reduce((s,o)=>s+o.centavos,0)};
  const totalOS={pedidos:vendas.length+retrabalhos.pedidos,valor:retrabalhos.valor===null?null:vendas.reduce((s,o)=>s+o.centavos,0)+retrabalhos.valor};
  const valor=vendas.reduce((s,o)=>s+o.centavos,0), completo=coberto(periodo)&&!incompletas.length;
+ const semBaseValida=porAprovacao&&incompletas.length>0&&!vendas.length;
+ if(semBaseValida&&!totalOS.pedidos){totalOS.valor=null;totalOS.pedidos=null;}
  if(porAprovacao&&!coberto(periodo)){if(!retrabalhos.pedidos)retrabalhos.valor=null;if(!totalOS.pedidos)totalOS.valor=null;}
  const todasAcoes=unicos(base.acoes||[]);
  const propostasDisponiveis=agruparRevisoes(base.orcamentos||[]).map(o=>{
@@ -218,7 +235,7 @@ export function apurarComercial(base,filtro,hoje) {
  const incompletasMeta=Array.isArray(participantes)?incompletas.filter(o=>!vendedorDaVenda(o)||participantes.includes(vendedorDaVenda(o))):incompletas;
  const realizado=vendasMeta.reduce((s,o)=>s+o.centavos,0);
  const meta=progressoMeta(base.meta,realizado,periodo,hoje,base.config?.calendario,{criterioVendas:base.criterioVendas,realizado,vendas:vendasMeta,vendasExcluidas,idsVendasAConferir:naoVinculadas.map(o=>String(o.id)),vendasCompleta:coberto(periodo)&&!incompletasMeta.length,vinculosCompletos:!naoVinculadas.length&&!incompletasMeta.some(o=>!vendedorDaVenda(o))});
- return {periodo,hoje,criterio:`O.S. normal, valor líquido, data de ${porAprovacao?'aprovação':'cadastro'}`,criterioVendas:base.criterioVendas||'cadastro',completo,incompletas:incompletas.length,vendas,valor:porAprovacao&&!completo&&!vendas.length?null:valor,retrabalhos,totalOS,pedidos:vendas.length,ticket:vendas.length?Math.round(valor/vendas.length):null,propostas,propostasDisponiveis,aprovacaoOrcamentos,abertasOperacionais,semProximaAcao,valorAbertoOperacional,abertas,orcamentosCompletos,valorAberto:!orcamentosCompletos||abertas.some(o=>dinheiro(o.valor)===null)?null:abertas.reduce((s,o)=>s+dinheiro(o.valor),0),acoes,hojeA,atrasadas,prioridades,clientes:[...porCliente.values()],sugestoesReativacao:[...porCliente.values()].filter(c=>c.reativacao.sugerida),categorias:[...categorias.values()].sort((a,b)=>b.centavos-a.centavos),produtos:[...produtos.values()].sort((a,b)=>b.centavos-a.centavos),meses:[...meses.values()].sort((a,b)=>a.mes.localeCompare(b.mes)),acumulado,comparativo,meta};
+ return {periodo,hoje,criterio:`O.S. normal, valor líquido, data de ${porAprovacao?'aprovação':'cadastro'}`,criterioVendas:base.criterioVendas||'cadastro',completo,incompletas:incompletas.length,valoresAConferir,vendas,valor:porAprovacao&&!completo&&!vendas.length?null:valor,retrabalhos,totalOS,pedidos:semBaseValida?null:vendas.length,ticket:vendas.length?Math.round(valor/vendas.length):null,propostas,propostasDisponiveis,aprovacaoOrcamentos,abertasOperacionais,semProximaAcao,valorAbertoOperacional,abertas,orcamentosCompletos,valorAberto:!orcamentosCompletos||abertas.some(o=>dinheiro(o.valor)===null)?null:abertas.reduce((s,o)=>s+dinheiro(o.valor),0),acoes,hojeA,atrasadas,prioridades,clientes:[...porCliente.values()],sugestoesReativacao:[...porCliente.values()].filter(c=>c.reativacao.sugerida),categorias:[...categorias.values()].sort((a,b)=>b.centavos-a.centavos),produtos:[...produtos.values()].sort((a,b)=>b.centavos-a.centavos),meses:[...meses.values()].sort((a,b)=>a.mes.localeCompare(b.mes)),acumulado,comparativo,meta};
 }
 export function validarAcao(b,escopo,base,autor,agora) {
  if(!b || !/^[\w-]{1,80}$/.test(b.id||''))throw Object.assign(new Error('Identificador inválido.'),{status:400});

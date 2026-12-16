@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import PostalMime from 'postal-mime';
 import { executarLocaweb } from './locaweb.mjs';
+import { atenderEmail } from './atendimento.mjs';
 import { validarPedidoEmail } from '../_shared/pedido-email.mjs';
 
 const conta = { email: 'ana@example.org', senha: 'valor-ficticio' };
@@ -461,4 +462,139 @@ Deno.test('aviso diferencia caixa sem não lidas de falha e respeita a geração
   }
   a.caixa.uidValidity=0n;
   await assert.rejects(a.executar(aviso),{codigo:'indisponivel'});
+});
+
+Deno.test('queda breve do aviso abre outra conexão e registra apenas diagnóstico anônimo', async () => {
+  const primeira = simular(), segunda = simular(), eventos = [];
+  primeira.imap.search = () => { throw Object.assign(Error(conta.email), { code: 'ECONNRESET' }); };
+  segunda.imap.search = () => ({ count: 2, max: 971 });
+  let vezes = 0;
+  const deps = {
+    imap() {
+      if (vezes++) assert.equal(primeira.atos('fechar').length, 1);
+      return vezes === 1 ? primeira.imap : segunda.imap;
+    },
+    diagnostico: evento => eventos.push(evento),
+  };
+  const r = await executarLocaweb(conta, { action: 'aviso' }, deps);
+  assert.deepEqual(r, { naoLidas: 2, ultimaNaoLida: '73:971' });
+  assert.equal(vezes, 2);
+  assert.equal(segunda.atos('fechar').length, 1);
+  assert.deepEqual(eventos, [{ evento: 'email_imap', acao: 'aviso', causa: 'rede', tentativas: 2, resultado: 'recuperado' }]);
+});
+
+Deno.test('pasta indisponível termina em erro após uma única reconexão, sem esconder a falha', async () => {
+  const eventos = [];
+  let vezes = 0;
+  const deps = {
+    imap() {
+      vezes++;
+      const { imap } = simular();
+      imap.list = () => { throw Object.assign(Error(conta.senha), { code: 'EConnectionClosed' }); };
+      return imap;
+    },
+    diagnostico: evento => eventos.push(evento),
+  };
+  await assert.rejects(executarLocaweb(conta, { action: 'pastas' }, deps), { codigo: 'indisponivel' });
+  assert.equal(vezes, 2);
+  assert.deepEqual(eventos, [{ evento: 'email_imap', acao: 'pastas', causa: 'rede', tentativas: 2, resultado: 'falha' }]);
+});
+
+Deno.test('falha de acesso, limitação do servidor, certificado e resposta desconhecida não reconectam', async () => {
+  for (const erro of [{ authenticationFailed: true, code: 'NoConnection' }, { code: 'ETHROTTLE' },
+    { code: 'CERT_HAS_EXPIRED' }, { code: 'NoConnection', reason: 'limite' }, { code: conta.senha }]) {
+    const a = simular();
+    a.imap.connect = () => { throw Object.assign(Error(conta.email), erro); };
+    await assert.rejects(a.executar(listar), { codigo: 'indisponivel' });
+    assert.equal(a.atos('configImap').length, 1);
+  }
+});
+
+Deno.test('interrupção de rede não repete SMTP, rascunho, leitura com marcação ou mudanças de pasta', async () => {
+  const interromper = () => { throw Object.assign(Error('conexão interrompida'), { code: 'ECONNRESET' }); };
+  for (const pedido of [ler, { action: 'rascunho' }, { action: 'marcar' }, { action: 'mover' },
+    { action: 'criarPasta' }, { ...escrever, respostaId: '73:4' }]) {
+    const a = simular();
+    a.imap.connect = interromper;
+    await assert.rejects(a.executar(pedido), { codigo: 'indisponivel' });
+    assert.equal(a.atos('configImap').length, 1);
+    assert.equal(a.atos('smtp').length, 0);
+  }
+  const a = simular();
+  let envios = 0;
+  a.smtp.sendMail = () => { envios++; interromper(); };
+  await assert.rejects(a.executar(escrever), { codigo: 'envio_incerto' });
+  assert.equal(envios, 1);
+});
+
+Deno.test('HTTP 502 de listagem é recuperado só em queda breve, sem repetir vínculo nem expor conta no erro', async () => {
+  for (const recuperar of [false, true]) {
+    const eventos = [];
+    let vezes = 0, vinculos = 0;
+    const req = new Request('https://example.org/painel-email', {
+      method: 'POST', headers: { authorization: 'Bearer teste', 'content-type': 'application/json' },
+      body: JSON.stringify({ usuarioEsperado: 'exemplo', ...listar }),
+    });
+    const r = await atenderEmail(req, {
+      autenticar: () => ({ sub: 'exemplo', exp: Math.floor(Date.now() / 1000) + 30 }),
+      resolver: () => { vinculos++; return conta; },
+      executar: (c, p) => executarLocaweb(c, p, {
+        imap() {
+          const { imap } = simular();
+          if (vezes++ === 0) imap.connect = () => {
+            throw Object.assign(Error(conta.email), { code: recuperar ? 'EPIPE' : conta.senha });
+          };
+          return imap;
+        },
+        diagnostico: e => eventos.push(e),
+      }),
+    });
+    const corpo = await r.json();
+    assert.equal(vinculos, 1);
+    assert.equal(vezes, recuperar ? 2 : 1);
+    assert.equal(r.status, recuperar ? 200 : 502);
+    if (recuperar) assert.equal(corpo.mensagens.length, 2);
+    else {
+      assert.equal(corpo.codigo, 'indisponivel');
+      assert.ok(!JSON.stringify(corpo).includes(conta.email));
+    }
+    assert.deepEqual(eventos, [{ evento: 'email_imap', acao: 'listar',
+      causa: recuperar ? 'rede' : 'resposta', tentativas: vezes, resultado: recuperar ? 'recuperado' : 'falha' }]);
+  }
+});
+
+Deno.test('a causa de socket recusado tem prioridade sobre o encerramento da conexão', async () => {
+  let vezes = 0;
+  const eventos = [];
+  const deps = {
+    imap() {
+      vezes++;
+      const { imap } = simular();
+      let notificar;
+      imap.on = (_, cb) => { notificar = cb; };
+      imap.connect = () => {
+        notificar(Object.assign(Error(conta.senha), { code: 'ETHROTTLE' }));
+        throw Object.assign(Error('fechada'), { code: 'NoConnection' });
+      };
+      return imap;
+    },
+    diagnostico: e => eventos.push(e),
+  };
+  await assert.rejects(executarLocaweb(conta, listar, deps), { codigo: 'indisponivel' });
+  assert.equal(vezes, 1);
+  assert.equal(eventos[0].causa, 'limite');
+});
+
+Deno.test('interrupção após cinco segundos não prolonga a espera do aviso', async () => {
+  const a = simular(), agora = Date.now;
+  let ms = 0;
+  try {
+    Date.now = () => ms;
+    a.imap.search = () => {
+      ms += 5001;
+      throw Object.assign(Error('queda'), { code: 'ECONNRESET' });
+    };
+    await assert.rejects(a.executar({ action: 'aviso' }), { codigo: 'indisponivel' });
+    assert.equal(a.atos('configImap').length, 1);
+  } finally { Date.now = agora; }
 });
