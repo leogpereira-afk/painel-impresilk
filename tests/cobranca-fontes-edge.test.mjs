@@ -204,3 +204,118 @@ test('rateio sem pesos conhecidos segue igual e identificado, mesmo com revisão
   assert.deepEqual(body.pagosPorOS,{'101':[50,1,1],'102':[50,1,1]});
   assert.equal(body.incertos,1);
 });
+
+function agrupadas() {
+  const t = porta();
+  t.cache.cobranca.atualizadaEm=hoje;
+  const numeros = ['51001','51002','51003','51004'];
+  t.cache.ordens = numeros.map((numero,i)=>({
+    id:'o'+i, numero, tipo:'Normal', data:'2026-11-30', valor:100, sinalPago:0,
+    cliente:'Exemplo', valorConfirmado:true, vendedor:'Equipe',
+  }));
+  t.cache.recebiveis = [];
+  t.cache.cobranca.entregasPorId = Object.fromEntries(numeros.map((numero,i)=>['o'+i,{...entrega,numero}]));
+  t.cache.recebidos_os.titulos = {
+    t1:{os:'Referente às O.S. 51001 51002  51003',pago:222},
+    c:{os:'REFERENTE AS OS 51001 51002 51003 COMPLEMENTO',pago:2},
+  };
+  return t;
+}
+
+test('lista separada por espaços exclui todas as O.S. do dinheiro parado sem dar crédito à primeira',async()=>{
+  const {conciliarCobranca} = await import('../src/lib/calc/dinheiroParado.js');
+  const t=agrupadas();
+  const {body,status}=await t.chamar();
+  assert.equal(status,200);
+  const r=conciliarCobranca({ordens:t.cache.ordens, recebiveis:[], resposta:body,
+    hoje:'2026-12-16', atualizadoEm:ontem, ordensEm:hoje});
+  assert.deepEqual(r.faturar.map(o=>o.numero),['51004']);
+  assert.deepEqual(r.revisao.map(o=>o.numero),['51001','51002','51003']);
+  assert.equal(r.faturar[0].saldo,100);
+  for(const n of ['51001','51002','51003']) {
+    assert.equal(body.pagosPorOS[n][0],0);
+    assert.equal(body.pagosPorOS[n][2],1);
+  }
+  assert.deepEqual(body.cobranca.recuperacoes,[]);
+  assert.equal(body.cobranca.recuperacoesParciais,true);
+  assert.ok(!JSON.stringify(body).includes('COMPLEMENTO'));
+});
+
+test('referências de grupo não apagam recebimento individual nem vinculam O.S. fora da consulta',async()=>{
+  const t=agrupadas();
+  t.cache.recebidos_os.titulos={
+    lote:{os:'REF AS OS 51000 51002 51003 51003',pago:500},
+    individual:{os:'OS 51002',pago:25},
+  };
+  const {body}=await t.chamar();
+  assert.deepEqual(Object.keys(body.pagosPorOS).sort(),['51002','51003']);
+  assert.equal(body.pagosPorOS['51002'][0],25);
+  assert.equal(body.pagosPorOS['51002'][2],1);
+  assert.equal(body.pagosPorOS['51003'][0],0);
+});
+
+test('estorno mantém o título reaberto, sem reaproveitar o grupo da baixa anterior',async()=>{
+  const t=agrupadas();
+  delete t.cache.recebidos_os.titulos.c;
+  t.cache.recebiveis=[{id:'t1',os:'51003',valor:27,pago:1,vencimento:'2026-12-17'}];
+  const {body}=await t.chamar();
+  assert.deepEqual(body.pagosPorOS,{});
+  assert.equal(body.abertos.length,1);
+  assert.equal(body.abertos[0].os,'51003');
+  assert.equal(body.abertos[0].valor,27);
+});
+
+test('a proteção de grupos não mexe em empréstimo, data, nota, telefone ou rateio por vírgula',async()=>{
+  const t=agrupadas();
+  t.cache.recebidos_os.titulos={
+    e:{os:'Empréstimo ref AS OS 51002 51003',pago:300},
+    a:{os:'Aporte OS 51002 51003',pago:200},
+    n:{os:'OS 51001 NF 51002 em 12/12/2026',pago:2},
+    d:{os:'OS 51001 2026-12-05',pago:3},
+    f:{os:'OS 51001 FONE 51002 51003',pago:5},
+    p:{os:'OS 51003,51004',pago:240},
+  };
+  const {body}=await t.chamar();
+  assert.deepEqual(body.pagosPorOS,{'51001':[10,0,0],'51003':[120,1,0],'51004':[120,1,0]});
+});
+
+test('a regra de revisão não muda a resposta de Campanhas',async()=>{
+  const t=agrupadas();
+  const {body,status}=await t.chamar(['campanhas'],'osFinanceiro&numeros=51001|51002|51003&ids=o0|o1|o2');
+  assert.equal(status,200);
+  assert.deepEqual(body.pagos.map(x=>x.os),['51001','51001']);
+  assert.equal(body.pagos.reduce((s,p)=>s+p.pago,0),224);
+  assert.ok(!('semRateio' in body));
+});
+
+test('grupo em aberto bloqueia a sobra em cada O.S. e mantém exatamente um título vencido',async()=>{
+  const {conciliarCobranca}=await import('../src/lib/calc/dinheiroParado.js');
+  const t=agrupadas();
+  t.cache.recebiveis=[{id:'t1',os:'OS 51001 51002 51003',valor:150,pago:5,valorTitulo:155,
+    cliente:'Exemplo',emissao:'2026-12-01',vencimento:'2026-12-10'}];
+  delete t.cache.recebidos_os.titulos.c;
+  const {body}=await t.chamar();
+  assert.deepEqual(body.semRateio,['51001','51002','51003']);
+  assert.deepEqual(body.abertos,[]);
+  const r=conciliarCobranca({ordens:t.cache.ordens, recebiveis:t.cache.recebiveis,resposta:body,
+    hoje:'2026-12-16', atualizadoEm:ontem, ordensEm:hoje});
+  assert.equal(r.titulos.length,1);
+  assert.equal(r.titulos[0].valor,150);
+  assert.ok(r.titulos[0].bloqueio);
+  assert.deepEqual(r.faturar.map(o=>o.numero),['51004']);
+  assert.equal(r.revisao.length,3);
+});
+
+test('lista longa em duas baixas vai uma única vez à revisão e preserva os créditos independentes',async()=>{
+  const t=agrupadas();
+  const grupo=Array.from({length:18},(_,i)=>String(i+51000)).join(' ');
+  t.cache.recebidos_os.titulos={t1:{os:'REFERENTE AS OS '+grupo,pago:100},
+    c:{os:'REFERENTE AS OS '+grupo+' COMPLEMENTO',pago:60}};
+  const outra={...baixa,id:'outra',os:'51004',valor:10};
+  t.cache.cobranca.recuperacoes.push(outra);
+  const {body}=await t.chamar();
+  assert.deepEqual(body.semRateio,['51001','51002','51003','51004']);
+  assert.deepEqual(body.cobranca.recuperacoes,[outra]);
+  assert.ok(body.cobranca.recuperacoesParciais);
+  assert.equal(Object.values(body.pagosPorOS).reduce((sum,r)=>sum+r[0],0),0);
+});

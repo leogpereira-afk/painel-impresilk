@@ -698,8 +698,23 @@ Deno.serve(async (req: Request) => {
           if (t.incerto) a[2] = 1;
           pagosPorOS[n] = a;
         }
+        // Sem saldo individual confirmado: a carteira leva essas entregas
+        // à revisão. Preservar parcelas independentes, sem inventar baixas.
+        for (const n of f.semRateio) {
+          const a = pagosPorOS[n] || [0, 0, 0];
+          a[2] = 1;
+          pagosPorOS[n] = a;
+        }
+        if (cobranca?.recuperacoes && f.titulosSemRateio.size) {
+          const filtradas = cobranca.recuperacoes.filter((r: any) => !f.titulosSemRateio.has(r.id));
+          if (filtradas.length !== cobranca.recuperacoes.length) {
+            cobranca.recuperacoes = filtradas;
+            cobranca.recuperacoesParciais = true;
+          }
+        }
         return json({
           abertos: f.abertos, pagosPorOS, permutaDaOS: f.permutaDaOS,
+          ...(f.semRateio.size ? { semRateio: [...f.semRateio] } : {}),
           // Quais O.S. esta resposta cobre: a tela não afirma nada sobre as outras.
           consultadas: [...pedidos],
           temPagos: f.temPagos, desdeDados: f.desdeDados, incertos: f.incertos,

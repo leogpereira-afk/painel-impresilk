@@ -1,3 +1,7 @@
+## Central Comercial · títulos agrupados · codex · 16/12/2026
+
+Correção autorizada da consulta de cobrança. Separar O.S. sem rateio individual do dinheiro parado, preservando estornos, títulos independentes e as demais consultas. Sem alterações no ERP nem nas permissões.
+
 ## Patrimônio · consultas e inventário · codex · 16/12/2026
 
 Publicação autorizada após a prévia local. Cartões de Máquinas, retorno de Manutenções e Manuais, busca em Estrutura, seleção de bens e leitura móvel do Inventário. Somente interface e testes. Preservados os cadastros, os vínculos, as permissões e o servidor.

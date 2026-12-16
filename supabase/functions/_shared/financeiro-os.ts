@@ -1,5 +1,16 @@
 import { numerosDeOSComercial } from "./vinculo-financeiro-os.mjs";
 
+// Uma lista em texto corrido é indício de vínculo, não prova do valor
+// pago em cada O.S. Exigir a descrição inteira evita capturar empréstimos,
+// notas, datas, telefones ou números soltos que aparecem depois do serviço.
+function grupoSemRateio(descricao: unknown): string[] {
+  const texto = String(descricao ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+  const grupo = /^(?:REF(?:ERENTE)?\.?\s+(?:AS?\s+)?)?O\.?\s*S\.?\s*[:#=\-]?\s*(\d{4,8}(?:\s+\d{4,8})+)(?:\s+COMPLEMENTO)?$/.exec(texto);
+  if (!grupo) return [];
+  const numeros = [...new Set(grupo[1].split(/\s+/))];
+  return numeros.length > 1 && numeros.every(n => n.length === numeros[0].length && Number(n) > 0) ? numeros : [];
+}
+
 export async function financeiroDasOS(pedidos: Set<string>, ids: string[], {
   sb, lerCacheComData, sinalizarRevisao = false,
 }: { sb: any, lerCacheComData: (chave: string) => Promise<any>, sinalizarRevisao?: boolean }) {
@@ -26,7 +37,21 @@ export async function financeiroDasOS(pedidos: Set<string>, ids: string[], {
      desconhecida aqui, o rateio vira divisão igual e a resposta carrega
      `incerto: true`: a tela mostra o número como aproximado em vez de
      afirmar centavo que não pode provar. */
-  const numerosDo = numerosDeOSComercial;
+  const semRateio = new Set<string>();
+  const titulosSemRateio = new Set<string>();
+  const idsAbertos = new Set<string>();
+  const numerosDo = (id: string, descricao: unknown) => {
+    if (sinalizarRevisao) {
+      const grupo = grupoSemRateio(descricao);
+      if (grupo.length) {
+        titulosSemRateio.add(id);
+        for (const n of grupo) if (pedidos.has(n)) semRateio.add(n);
+        // Nem crédito integral na primeira O.S., nem rateio arbitrário nas demais.
+        return [];
+      }
+    }
+    return numerosDeOSComercial(descricao);
+  };
   const cem = (n: number) => Math.round(n * 100) / 100;
 
   // Passo 1: quais títulos tocam alguma O.S. pedida, e todas as O.S. que
@@ -36,7 +61,9 @@ export async function financeiroDasOS(pedidos: Set<string>, ids: string[], {
   const brutos: Bruto[] = [];
   const envolvidas = new Set<string>();
   for (const r of (Array.isArray(rec.valor) ? rec.valor : [])) {
-    const oss = numerosDo((r as any)?.os);
+    const id = String(r?.id ?? "");
+    if (sinalizarRevisao && id) idsAbertos.add(id);
+    const oss = numerosDo(id, r?.os);
     if (!oss.some((n) => pedidos.has(n))) continue;
     oss.forEach((n) => envolvidas.add(n));
     brutos.push({
@@ -48,7 +75,9 @@ export async function financeiroDasOS(pedidos: Set<string>, ids: string[], {
   }
   if (titulos) {
     for (const [id, t] of Object.entries(titulos as Record<string, any>)) {
-      const oss = numerosDo(t?.os);
+      // O título reaberto substitui a descrição e a baixa anteriores.
+      if (idsAbertos.has(id)) continue;
+      const oss = numerosDo(id, t?.os);
       if (!oss.some((n) => pedidos.has(n))) continue;
       oss.forEach((n) => envolvidas.add(n));
       brutos.push({
@@ -128,7 +157,7 @@ export async function financeiroDasOS(pedidos: Set<string>, ids: string[], {
 
 
   return {
-    abertos, pagos, permutaDaOS, incertos,
+    abertos, pagos, permutaDaOS, incertos, semRateio, titulosSemRateio,
     temPagos: !!titulos,
     desdeDados: pag.valor?.desde ?? null,
     atualizadoEm: rec.em ?? null,
