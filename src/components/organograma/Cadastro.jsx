@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { UserRoundMinus, UserRoundPlus } from 'lucide-react';
+import { situacaoNoOrganograma } from './cadastro.mjs';
 import { Iniciais } from './Detalhe.jsx';
 import { normalizar } from './organograma-motor.mjs';
 import './cadastro-rh.css';
@@ -6,6 +8,28 @@ import './cadastro-rh.css';
 const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
 const semGestor = 'Sem gestor informado';
 const visoes = { org: 'Hierarquia', areas: 'Por área', lista: 'Lista de pessoas' };
+
+const situacoes = { ativas: 'Ativas', inativas: 'Inativas', todas: 'Todas' };
+
+function AcaoPessoa({ pessoa, contexto }) {
+  if (!contexto.alterar) return null;
+  const inativa = contexto.inativas.has(pessoa.id);
+  const Icone = inativa ? UserRoundPlus : UserRoundMinus;
+  const acao = inativa ? 'Reativar' : 'Inativar';
+  return (
+    <button
+      type="button"
+      className={'ov-btn rh-trocar' + (inativa ? ' rh-reativar' : '')}
+      aria-label={acao + ' ' + pessoa.nome + ' no organograma'}
+      title={acao + ' apenas no organograma'}
+      disabled={contexto.bloqueado}
+      onClick={() => contexto.alterar(pessoa, inativa)}
+    >
+      <Icone aria-hidden="true" />
+      {acao}
+    </button>
+  );
+}
 
 function Pessoa({ p, contexto, classe = '', detalhe = '', linha = false }) {
   const { abrir, chefia, foto } = contexto;
@@ -21,6 +45,7 @@ function Pessoa({ p, contexto, classe = '', detalhe = '', linha = false }) {
         <span className="rh-textos">
           <strong>{p.nome}</strong>
           <small>{p.cargo}</small>
+          {contexto.inativas.has(p.id) && <span className="rh-inativa">Inativa no organograma</span>}
           {detalhe && <small className="rh-meta">{detalhe}</small>}
           {!p.empresa && <span className="rh-sem-empresa">Empresa não informada</span>}
         </span>
@@ -38,13 +63,23 @@ function Pessoa({ p, contexto, classe = '', detalhe = '', linha = false }) {
 function Lista({ lista, contexto }) {
   return (
     <div className="rh-listagem">
-      <div className="rh-linha rh-cabecalho">
-        <span>Pessoa e cargo</span>
-        <span>Área do RH</span>
-        <span>Gestor direto</span>
+      <div className="rh-registro rh-cabecalho">
+        <div className="rh-linha">
+          <span>Pessoa e cargo</span>
+          <span>Área do RH</span>
+          <span>Gestor direto</span>
+        </div>
+        {contexto.alterar && <span className="rh-acao">Organograma</span>}
       </div>
       {lista.map((p) => (
-        <Pessoa key={p.id} p={p} contexto={contexto} classe="rh-linha" linha />
+        <div key={p.id} className="rh-registro">
+          <Pessoa p={p} contexto={contexto} classe="rh-linha" linha />
+          {contexto.alterar && (
+            <div className="rh-acao">
+              <AcaoPessoa pessoa={p} contexto={contexto} />
+            </div>
+          )}
+        </div>
       ))}
     </div>
   );
@@ -214,6 +249,12 @@ function Ficha({ pessoa, contexto, pessoas, fechar }) {
           <Iniciais nome={pessoa.nome} foto={contexto.foto(pessoa)} />
           <h2 id={titulo}>{pessoa.nome}</h2>
         </div>
+        {(contexto.alterar || contexto.inativas.has(pessoa.id)) && (
+          <div className="rh-situacao-ficha">
+            <strong>{contexto.inativas.has(pessoa.id) ? 'Inativa' : 'Ativa'} no organograma</strong>
+            <AcaoPessoa pessoa={pessoa} contexto={contexto} />
+          </div>
+        )}
         <dl>
           {campos
             .filter(([, valor]) => valor)
@@ -257,7 +298,9 @@ function Ficha({ pessoa, contexto, pessoas, fechar }) {
   );
 }
 
-export function Cadastro({ cadastro, retratos }) {
+export function Cadastro({ cadastro, retratos, fora = [], alterarVisibilidade, bloqueado }) {
+  const [situacao, mudarSituacao] = useState('ativas');
+  const seletor = useRef(null);
   const [visao, mudar] = useState('org');
   const [escopo, filtrar] = useState('rh');
   const [busca, buscar] = useState('');
@@ -269,13 +312,9 @@ export function Cadastro({ cadastro, retratos }) {
   const porId = new Map(pessoas.map((p) => [p.uid, p]));
   const areas = [...new Set([...(cadastro.areas || []), ...pessoas.map((p) => p.area)])];
   const empresas = [...new Set(pessoas.map((p) => p.empresa).filter(Boolean))];
-  const contexto = {
-    abrir,
-    chefia: (p) => porId.get(p.gestor),
-    foto: (p) => retratos?.[p.id]?.fotoDataUrl,
-  };
+  const chefia = (p) => porId.get(p.gestor);
   const q = normalizar(busca);
-  const lista = pessoas
+  const resultado = pessoas
     .filter((p) => {
       if (escopo === 's' && p.empresa) return false;
       if (escopo !== 'rh' && escopo !== 's' && p.empresa !== empresas[escopo === 'i' ? 0 : Number(escopo)])
@@ -283,11 +322,26 @@ export function Cadastro({ cadastro, retratos }) {
       return (
         !q ||
         normalizar(
-          [p.nome, p.cargo, p.area, p.setor, p.subarea, contexto.chefia(p)?.nome].join(' ')
+          [p.nome, p.cargo, p.area, p.setor, p.subarea, chefia(p)?.nome].join(' ')
         ).includes(q)
       );
     })
     .sort(porNome);
+  const { lista, inativas, contagens } = situacaoNoOrganograma(resultado, fora, situacao);
+  async function alterar(pessoa, reativar) {
+    const salvo = await alterarVisibilidade(pessoa, reativar);
+    // Se a linha saiu do recorte, mantenha o teclado no controle que permite recuperá-la.
+    if (salvo && !atual && situacao !== 'todas')
+      seletor.current?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }
+  const contexto = {
+    abrir,
+    chefia,
+    foto: (p) => retratos?.[p.id]?.fotoDataUrl,
+    inativas,
+    alterar: alterarVisibilidade ? alterar : null,
+    bloqueado,
+  };
   const semEmpresa = lista.filter((p) => !p.empresa).length;
   return (
     <section className="rh-oficial" aria-label="Cadastro do RH">
@@ -332,6 +386,23 @@ export function Cadastro({ cadastro, retratos }) {
           />
         </div>
       </div>
+      {(alterarVisibilidade || fora.length > 0 || situacao !== 'ativas') && (
+        <div className="rh-situacao">
+          <div role="group" aria-label="Situação no organograma" ref={seletor}>
+            {Object.entries(situacoes).map(([id, nome]) => (
+              <button
+                type="button"
+                key={id}
+                aria-pressed={situacao === id}
+                onClick={() => mudarSituacao(id)}
+              >
+                {nome} <span>{contagens[id]}</span>
+              </button>
+            ))}
+          </div>
+          <small>A situação vale só para o organograma. O cadastro no RH permanece intacto.</small>
+        </div>
+      )}
       <div className="rh-resumo" aria-live="polite">
         <strong>
           {lista.length} {lista.length === 1 ? 'pessoa' : 'pessoas'}
@@ -348,7 +419,13 @@ export function Cadastro({ cadastro, retratos }) {
       </div>
       <div id="canvas">
         {!lista.length ? (
-          <p className="rh-cadastro-vazio">Nenhuma pessoa corresponde à busca.</p>
+          <p className="rh-cadastro-vazio">
+            {!resultado.length
+              ? 'Nenhuma pessoa corresponde à busca ou à empresa selecionada.'
+              : situacao === 'inativas'
+                ? 'Nenhuma pessoa inativa neste recorte.'
+                : 'Nenhuma pessoa ativa neste recorte. Selecione Inativas para ver quem está fora do organograma.'}
+          </p>
         ) : q || visao === 'lista' ? (
           <Lista lista={lista} contexto={contexto} />
         ) : visao === 'areas' ? (

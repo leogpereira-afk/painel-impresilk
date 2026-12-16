@@ -386,22 +386,19 @@ function Quadro({ servico, usuario }) {
   const alterarVisibilidade = editar && servico.somenteRH && servico.exibirPessoa ? mudarVisibilidade : null;
   async function mudarVisibilidade(pessoa, exibirPessoa) {
     if (salvando) return false;
-    if (!exibirPessoa) {
-      const duracao = 'A mudança será salva para a Direção no Supabase.';
-      const aviso = editor ? ' Os ajustes não salvos desta ficha serão descartados.' : '';
-      if (
-        !window.confirm(
-          'Remover ' +
-            pessoa.nome +
-            ' do organograma?\n\n' +
-            'O cadastro no RH e o número de postos previstos ficam intactos. ' +
-            'Para voltar, use “Fora do organograma”. ' +
-            duracao +
-            aviso
-        )
+    const acao = exibirPessoa ? 'Reativar' : 'Inativar';
+    const efeito = exibirPessoa
+      ? 'A pessoa voltará ao setor e à contagem de postos preenchidos.'
+      : 'A pessoa sairá do mapa e da contagem de postos preenchidos. Você poderá reativá-la em Cadastro RH → Inativas.';
+    const alcance = servico.nuvem ? 'A mudança vale para toda a Direção. ' : '';
+    const aviso = editor ? ' Os ajustes não salvos desta ficha serão descartados.' : '';
+    if (
+      !window.confirm(
+        acao + ' ' + pessoa.nome + ' no organograma?\n\n' + efeito + '\n\n' + alcance +
+          'O cadastro no RH e o número de postos previstos ficam intactos.' + aviso
       )
-        return false;
-    }
+    )
+      return false;
     try {
       gravar(true);
       const versaoAtual = await fila.concluir(base.versao);
@@ -409,7 +406,7 @@ function Quadro({ servico, usuario }) {
       falha('');
       carregar({ ...base, ...r });
       form(null);
-      if (painel?.nome === 'Fora do organograma' && !r.fora.length) exibir(null);
+      if (painel?.nome === 'Inativas no organograma' && !r.fora.length) exibir(null);
       return true;
     } catch (e) {
       negarAcesso(e);
@@ -560,8 +557,8 @@ function Quadro({ servico, usuario }) {
                   subárea. Abra um cartão para conferir os vínculos de cada pessoa.
                 </p>
                 <p>
-                  Para remover uma pessoa, abra o setor e selecione o nome ou vá a Organizar e escolha
-                  Equipes. Use “Fora do organograma” para recolocar a pessoa.
+                  Para inativar ou reativar alguém, abra Cadastro RH → Lista de pessoas. O filtro
+                  “Inativas” mostra quem está fora do organograma.
                 </p>
                 {servico.nuvem && (
                   <p>
@@ -600,8 +597,8 @@ function Quadro({ servico, usuario }) {
             )}
             <div className="ov-sync-acoes">
               {!!fora.length && alterarVisibilidade && (
-                <button className="ov-btn ov-fora" onClick={() => exibir({ nome: 'Fora do organograma' })}>
-                  <UserRoundMinus /> Fora do organograma ({fora.length})
+                <button className="ov-btn ov-fora" onClick={() => exibir({ nome: 'Inativas no organograma' })}>
+                  <UserRoundMinus /> Inativas no organograma ({fora.length})
                 </button>
               )}
               <Imprimir setores={setores} dataRH={cadastro?.data} />
@@ -713,7 +710,7 @@ function Quadro({ servico, usuario }) {
           )}
           {base.soNestaAba && !!fora.length && (
             <div className="ov-warn" role="status">
-              O navegador não salvou a preferência. A remoção vale só nesta aba.
+              O navegador não salvou a preferência. A inativação vale só nesta aba.
             </div>
           )}
           {servico.local && base.aviso && (
@@ -751,7 +748,15 @@ function Quadro({ servico, usuario }) {
                 </button>
               ))}
           </nav>
-          {aba === 'Cadastro RH' && cadastro && <Cadastro cadastro={cadastro} retratos={base.retratos} />}
+          {aba === 'Cadastro RH' && cadastro && (
+            <Cadastro
+              cadastro={cadastro}
+              retratos={base.retratos}
+              fora={fora}
+              alterarVisibilidade={alterarVisibilidade}
+              bloqueado={salvando || ocupado || pendente}
+            />
+          )}
           {aba === 'Organograma' &&
             (mapaAtivo ? (
               <section className="ov-canvas">
@@ -842,10 +847,10 @@ function Quadro({ servico, usuario }) {
                   editar={editar}
                   abrir={abrir}
                 />
-              ) : painel.nome === 'Fora do organograma' ? (
+              ) : painel.nome === 'Inativas no organograma' ? (
                 <>
                   <p>
-                    Estas pessoas continuam no Cadastro RH. Ao recolocar, elas voltam ao setor indicado e à
+                    Estas pessoas continuam no Cadastro RH. Ao reativar, elas voltam ao setor indicado e à
                     contagem de postos preenchidos.
                   </p>
                   {fora.map((p) => (
@@ -853,7 +858,7 @@ function Quadro({ servico, usuario }) {
                       className="ov-row ov-recolocar"
                       disabled={salvando}
                       key={p.id}
-                      aria-label={'Recolocar ' + p.nome + ' no organograma'}
+                      aria-label={'Reativar ' + p.nome + ' no organograma'}
                       onClick={() => alterarVisibilidade(p, true)}
                     >
                       <Iniciais nome={p.nome} foto={base.retratos?.[p.rhId]?.fotoDataUrl} />
@@ -864,7 +869,7 @@ function Quadro({ servico, usuario }) {
                         </small>
                       </span>
                       <strong>
-                        <UserRoundPlus aria-hidden="true" /> Recolocar
+                        <UserRoundPlus aria-hidden="true" /> Reativar
                       </strong>
                     </button>
                   ))}

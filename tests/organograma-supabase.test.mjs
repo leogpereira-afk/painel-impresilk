@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { organogramaRemoto } from '../src/components/organograma/supabase.mjs';
 import { malha, mover, realocar } from '../src/components/organograma/mapa.mjs';
 import { salvarMapa } from '../src/components/organograma/vinculos.mjs';
+import { situacaoNoOrganograma } from '../src/components/organograma/cadastro.mjs';
+import { avaliar } from '../src/components/organograma/organograma-motor.mjs';
 import { chavesLocais } from '../src/components/organograma/visibilidade.mjs';
 import { atenderOrganograma } from '../supabase/functions/painel-organograma/consulta.mjs';
 import { conferirMapa } from '../supabase/functions/painel-organograma/modelo.mjs';
@@ -320,4 +322,49 @@ test('informa se mover um cartão afetaria cobertura de uma pessoa oculta sem ex
   assert.equal(aba.temCoberturaOculta('a'), true);
   await aba.exibirPessoa('b', true, recorte.versao);
   assert.equal(aba.temCoberturaOculta('a'), false);
+});
+
+test('Cadastro RH distingue homônimos e conserva a inativação pelo ID ao mudar a ordem do RH', async () => {
+  const { abrir, rh } = ambiente();
+  rh.pessoas[1].nome = rh.pessoas[0].nome;
+  const aba = abrir();
+  const inicial = await aba.consultar();
+  await aba.exibirPessoa('b', false, inicial.versao);
+  rh.pessoas.reverse();
+  const outro = abrir();
+  const { cadastro, fora, versao } = await outro.consultar();
+  const filtrar = (filtro) => situacaoNoOrganograma(cadastro.pessoas, fora, filtro);
+  assert.deepEqual(ids(filtrar('ativas').lista), ['a']);
+  assert.deepEqual(ids(filtrar('inativas').lista), ['b']);
+  assert.deepEqual(ids(filtrar('todas').lista), ['b', 'a']);
+  const busca = situacaoNoOrganograma(cadastro.pessoas.slice(1), fora, 'inativas');
+  assert.deepEqual(busca.contagens, { ativas: 1, inativas: 0, todas: 1 });
+  assert.deepEqual(busca.lista, []);
+  assert.equal(busca.inativas.has('b'), true);
+  const volta = await outro.exibirPessoa('b', true, versao);
+  assert.deepEqual(ids(volta.estado.pessoas).sort(), ['a', 'b']);
+  assert.deepEqual(volta.fora, []);
+});
+
+test('inativar a última pessoa mantém o posto previsto, o cadastro e o caminho de reativação', async () => {
+  const { abrir, rh, registros } = ambiente();
+  rh.pessoas.pop();
+  const original = structuredClone(rh);
+  const aba = abrir();
+  const base = await aba.consultar();
+  const totais = (quadro) => {
+    const s = setor(avaliar(quadro.estado, base.dados, salvoEm));
+    return [s.alvo, s.efetivo, s.faltam, ids(s.equipe)];
+  };
+  const antes = totais(base);
+  const retirada = await aba.exibirPessoa('a', false, base.versao);
+  assert.deepEqual(totais(retirada), [antes[0], 0, antes[0], []]);
+  const atual = await aba.consultar();
+  assert.deepEqual(totais(atual), totais(retirada));
+  const inativas = situacaoNoOrganograma(atual.cadastro.pessoas, atual.fora, 'inativas');
+  assert.deepEqual(inativas.contagens, { ativas: 0, inativas: 1, todas: 1 });
+  const volta = await aba.exibirPessoa(inativas.lista[0].id, true, atual.versao);
+  assert.deepEqual(totais(volta), antes);
+  assert.deepEqual(rh, original);
+  assert.equal(registros.length, 2);
 });

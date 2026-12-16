@@ -805,7 +805,7 @@ function Distribuicao({ estado, setores, aoAutomatico, editar, salvando, somente
           <>
             Arraste pessoas entre setores ou selecione uma pessoa para escolher o destino.{' '}
             {somenteRH
-              ? 'Use o ícone de pessoa com sinal de menos para remover do organograma. O cadastro no RH é preservado.'
+              ? 'Use o ícone de pessoa com sinal de menos para inativar no organograma. O cadastro no RH é preservado.'
               : 'Use o lápis para editar cargo e competências.'}
           </>
         )}

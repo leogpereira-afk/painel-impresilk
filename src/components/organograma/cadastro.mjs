@@ -45,3 +45,16 @@ export function origem(p) {
     : 'Proposta por ' + p.origemRH.toLowerCase();
 }
 export const sugerida = (p) => p.setorBase === p.setorId && ['Cargo', 'Área'].includes(p.origemRH);
+
+// A posição da ficha (uid) pode mudar em uma atualização. A visibilidade segue o ID estável.
+export function situacaoNoOrganograma(pessoas, fora, filtro) {
+  const inativas = new Set(fora.map((p) => p.id));
+  const ativas = pessoas.filter((p) => !inativas.has(p.id));
+  const retiradas = pessoas.filter((p) => inativas.has(p.id));
+  const grupos = { ativas, inativas: retiradas, todas: pessoas };
+  return {
+    lista: grupos[filtro],
+    inativas,
+    contagens: { ativas: ativas.length, inativas: retiradas.length, todas: pessoas.length },
+  };
+}

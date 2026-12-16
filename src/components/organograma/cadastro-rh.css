@@ -240,6 +240,87 @@
   border-radius: 20px;
   padding: 3px 9px;
 }
+.ov .rh-oficial .rh-situacao,
+.ov .rh-oficial .rh-situacao-ficha {
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.ov .rh-oficial .rh-situacao [role='group'] {
+  display: flex;
+  padding: 3px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.ov .rh-oficial .rh-situacao button {
+  min-height: 34px;
+  padding: 5px 12px;
+  color: var(--muted);
+  font-size: 13px;
+  border-radius: 7px;
+}
+.ov .rh-oficial .rh-situacao button:hover {
+  color: var(--accent);
+}
+.ov .rh-oficial .rh-situacao button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.ov .rh-oficial .rh-situacao button span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ov .rh-oficial .rh-situacao-ficha {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.ov .rh-oficial .rh-registro {
+  display: flex;
+  align-items: center;
+}
+.ov .rh-oficial .rh-registro + .rh-registro {
+  border-top: 1px solid var(--line);
+}
+.ov .rh-oficial .rh-acao {
+  flex: 0 0 124px;
+  text-align: center;
+  padding-right: 14px;
+  font-size: 13px;
+}
+.ov .rh-oficial .rh-registro .rh-linha {
+  flex: 1;
+  min-width: 0;
+  border-radius: 8px;
+}
+.ov .rh-oficial .rh-inativa {
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  background: #fff2d3;
+  color: #754300;
+  padding: 2px 6px;
+  justify-self: start;
+}
+.ov .rh-oficial button.rh-trocar {
+  width: auto;
+  padding: 7px 11px;
+  color: var(--muted);
+}
+.ov .rh-oficial button.rh-trocar:hover {
+  color: var(--accent);
+}
+.ov .rh-oficial button.rh-reativar {
+  background: var(--soft);
+  color: var(--accent);
+}
+.ov .rh-oficial button.rh-trocar:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
 .ov .rh-oficial .rh-linha {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.1fr);
@@ -387,6 +468,27 @@
   }
 }
 @container org (max-width: 560px) {
+  .ov .rh-oficial .rh-situacao [role='group'] {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .ov .rh-oficial .rh-situacao button {
+    flex: 1 0 auto;
+    font-size: 12px;
+    padding: 6px 4px;
+    min-height: 40px;
+    gap: 4px;
+  }
+  .ov .rh-oficial .rh-registro:not(.rh-cabecalho) {
+    display: block;
+  }
+  .ov .rh-oficial .rh-acao {
+    padding: 0 10px 12px 52px;
+    text-align: left;
+  }
+  .ov .rh-oficial button.rh-trocar {
+    min-height: 42px;
+  }
   .ov .rh-oficial .rh-filtros {
     flex-direction: column;
   }

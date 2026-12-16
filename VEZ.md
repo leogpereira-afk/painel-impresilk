@@ -1,3 +1,7 @@
+## Organograma Vivo · situação na lista de pessoas · codex · 16/12/2026
+
+Inativar e reativar na lista e na ficha do Cadastro RH, com confirmação, filtros e o controle de visibilidade já usado pela Direção. Preservar o histórico de versões e a consulta ao RH em leitura, sem alterações no ERP, nas permissões ou no banco. Publicação da interface autorizada após os testes.
+
 ## Organograma Vivo · cartões com fotos · codex · 15/12/2026
 
 Organizar cada setor em um cartão, com uma linha por pessoa, retrato do RH e transferência direta entre os cartões. Preservar o mapa livre, o salvamento por versão e o acesso ao RH apenas em leitura.
