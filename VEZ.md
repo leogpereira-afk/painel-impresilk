@@ -1,3 +1,7 @@
+## Organograma Vivo · visões e múltiplos vínculos · codex · 16/12/2026
+
+Publicação autorizada após os testes. Primeiro validar vínculos funcionais e laterais no servidor. Depois liberar a visualização, a edição pelo mapa e as exportações seletivas. RH e ERP em leitura, sem migração ou criação de relações reais.
+
 ## Central Comercial · títulos agrupados · codex · 16/12/2026
 
 Correção autorizada da consulta de cobrança. Separar O.S. sem rateio individual do dinheiro parado, preservando estornos, títulos independentes e as demais consultas. Sem alterações no ERP nem nas permissões.

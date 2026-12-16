@@ -153,6 +153,13 @@ export async function atenderOrganograma(
       return responder(422, { erro: 'Confira os setores, os vínculos e a equipe atual do RH.' });
     }
     if (!objeto(documento)) throw Error('Validação incompleta');
+    // Um cliente antigo pode ignorar um campo novo e reenviar apenas o pai.
+    // Para tirar o último vínculo adicional, a tela envia uma lista vazia.
+    if (registro.documento?.setores?.some((s) => s.vinculos?.length)) {
+      const explicitos = new Set(documento.setores.filter((s) => Array.isArray(s.vinculos)).map((s) => s.id));
+      if (registro.documento.setores.some((s) => s.vinculos?.length && !explicitos.has(s.id)))
+        return conflito();
+    }
     // Outra aba pode ter salvo desde a leitura. O banco confere a versão atomicamente.
     const salvo = await gravarMapa(corpo.anterior, documento, sessao.sub);
     if (salvo === null) return conflito();

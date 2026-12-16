@@ -43,6 +43,55 @@ export function validarEquipes(equipes = [], pessoasDoSetor) {
   return equipes;
 }
 
+// Principal e funcional são relações dirigidas. As colaborações são
+// simétricas e não participam da hierarquia nem dos totais do organograma.
+export function validarVinculos(setores) {
+  const ativos = new Map(setores.filter((s) => s.ativo).map((s) => [s.id, { acima: 0, abaixo: [] }]));
+  const laterais = new Set();
+  for (const s of setores) {
+    const extras = s.vinculos === undefined ? [] : s.vinculos;
+    if (!Array.isArray(extras)) throw Error('Confira a lista de vínculos adicionais do setor.');
+    if (extras.length && !s.ativo)
+      throw Error('Remova os vínculos adicionais antes de desativar o setor.');
+    if (!s.ativo) continue;
+    const superiores = new Set(s.pai ? [s.pai] : []);
+    for (const v of extras) {
+      if (!v || (v.tipo !== 'funcional' && v.tipo !== 'lateral'))
+        throw Error('Escolha chefia funcional ou colaboração lateral.');
+      if (v.destinoId === s.id) throw Error('Um setor não pode ser ligado a si mesmo.');
+      if (!ativos.has(v.destinoId)) throw Error('Escolha um setor ativo como destino da ligação.');
+      if (v.descricao !== undefined &&
+          (typeof v.descricao !== 'string' || v.descricao.length > 120 || v.descricao.includes('\0')))
+        throw Error('Use uma descrição de até 120 caracteres.');
+      if (v.tipo === 'lateral') {
+        const chave = JSON.stringify([s.id, v.destinoId].sort());
+        if (laterais.has(chave)) throw Error('Já existe uma colaboração entre estes setores.');
+        laterais.add(chave);
+      } else {
+        if (superiores.has(v.destinoId)) throw Error('Esse setor já é superior principal ou funcional.');
+        superiores.add(v.destinoId);
+      }
+    }
+    for (const id of superiores) {
+      if (!ativos.has(id)) throw Error('Escolha um superior ativo.');
+      ativos.get(id).abaixo.push(s.id);
+    }
+    ativos.get(s.id).acima = superiores.size;
+  }
+
+  // Ordenação topológica. Um setor com dois superiores entra na fila apenas
+  // depois de ambos. Caminhos convergentes são válidos e não repetem cartões.
+  const fila = [...ativos.values()].filter((n) => n.acima === 0);
+  for (const n of fila) {
+    for (const id of n.abaixo) {
+      const filho = ativos.get(id);
+      if (--filho.acima === 0) fila.push(filho);
+    }
+  }
+  if (fila.length !== ativos.size)
+    throw Error('A ligação criaria um ciclo de subordinação entre chefias principais ou funcionais.');
+}
+
 export function validar(e) {
   return validarEstrutura(e, false);
 }
@@ -116,6 +165,7 @@ function validarEstrutura(e, semFichas) {
       e.pessoas.filter((p) => p.ativo && p.setorId === s.id)
     );
   }
+  validarVinculos(e.setores);
   const vinculos = new Set(),
     fichas = new Set();
   for (const p of e.pessoas) {
@@ -236,6 +286,7 @@ const setor = objeto({
   nome: texto,
   area: texto,
   pai: texto,
+  vinculos: opcional(lista(objeto({ destinoId: texto, tipo: texto, descricao: opcional(texto) }))),
   ativo: booleano,
   dono: texto,
   coLideres: opcional(lista(texto)),
