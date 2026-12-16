@@ -1,3 +1,7 @@
+## Indústrias · passaporte industrial · codex · 16/12/2026
+
+Publicação autorizada da prévia aprovada. Consulta de colaboradores e fotos do RH somente para leitura, sem alterar o ERP. O Supabase guarda referências e dados industriais separados. Conferir a migração e a função antes de publicar a interface, com cobertura de homologações, equipes e requisitos de serviço.
+
 ## Patrimônio · agenda de manutenções e fotos · codex · 16/12/2026
 
 Publicação autorizada da agenda, serviços, custos e histórico responsivos. Fotos existentes por vínculo de inventário e acesso permitido. Previsões independentes dos serviços e das despesas. Sem alteração das fotos, cadastros, permissões ou servidor.
