@@ -4,7 +4,7 @@ Integrar a edição explícita do gestor direto ao RH, com controle de acesso, r
 
 ## Central Comercial · publicação e atualização automática · codex · 16/12/2026
 
-Publicar as correções auditadas com o servidor antes da interface. Conferir as seis fontes do ERP mesmo sem o painel aberto, o acesso aos procedimentos, o e-mail e o desempenho. Preservar as demais entregas e os registros de negócio.
+Servidor e interface publicados nessa ordem. Consulta e impressão dos procedimentos conferidas na Central. A rotina verifica as seis fontes e registra separadamente a solicitação e a atualização efetiva. O acionamento pelo monitor depende de autorização válida no GitHub. A consulta leve da Central preserva a versão completa para a importação de Indústrias.
 
 ## Organograma Vivo · situação na lista de pessoas · codex · 16/12/2026
 

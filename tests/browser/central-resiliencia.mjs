@@ -19,7 +19,11 @@ try {
         return Response.json({});
       if(url.includes('painel-agenda')) return new Promise(()=>{});
       if(url.includes('painel-comercial')){
-        const {action} = JSON.parse(opcoes.body || '{}');
+        const {action,projecao} = JSON.parse(opcoes.body || '{}');
+        if(action === 'painel') window.projecaoPainel=projecao;
+        if(action === 'painel' && window.invalida==='semVendas')
+          return Response.json({projecao:'central-v1',base:{orcamentos:[],acoes:[],clientes:[]},
+            relatorio:{},escopo:{},config:{},fontes:{},catalogo:{vendedores:[]},avisos:[]});
         if(action === 'atalhosNf') window.nf = (window.nf || 0) + 1;
         if(action === window.travar) return new Promise(()=>{});
         if(action === 'painel' && window.invalida==='parcial')
@@ -68,6 +72,10 @@ try {
   await botao('Tentar novamente').click();
   await p.getByText(/Resposta incompleta do Comercial/).waitFor();
   await p.evaluate(()=>window.invalida='parcial');
+  await botao('Tentar novamente').click();
+  await p.getByText(/Resposta incompleta do Comercial/).waitFor();
+  assert.equal(await p.evaluate(()=>window.projecaoPainel),'central-v1');
+  await p.evaluate(()=>window.invalida='semVendas');
   await botao('Tentar novamente').click();
   await p.getByText(/Resposta incompleta do Comercial/).waitFor();
   await p.evaluate(()=>window.invalida=false);

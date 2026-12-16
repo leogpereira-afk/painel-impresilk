@@ -8,9 +8,13 @@ const consultas=new Set([
  'consultarPosVenda','consultarOrdensInstalacao','contextoRelacionamento','atalhosNf','contatosEmail','mapasMentais',
 ]);
 
-function painelValido(b){
+function painelValido(b,dados){
+ // Indústrias precisa das ordens completas. A Central também aceita o contrato anterior.
+ const central=dados?.projecao==='central-v1'&&b.projecao==='central-v1'&&
+  b.base&&!Object.hasOwn(b.base,'ordens')&&Array.isArray(b.relatorio?.vendas);
  return b.relatorio && b.escopo && b.config && b.fontes &&
-  [b.catalogo?.vendedores,b.base?.ordens,b.base?.orcamentos,b.base?.acoes,b.base?.clientes,b.avisos].every(Array.isArray);
+  (Array.isArray(b.base?.ordens)||central) &&
+  [b.catalogo?.vendedores,b.base?.orcamentos,b.base?.acoes,b.base?.clientes,b.avisos].every(Array.isArray);
 }
 
 export async function chamarComercial(action,dados={},signal){
@@ -22,7 +26,7 @@ export async function chamarComercial(action,dados={},signal){
   const b=await r.json().catch(()=>null);
   if(!r.ok)throw Object.assign(new Error(b?.erro||mensagemDoStatus(r.status)),{status:r.status});
   if(!b||typeof b!=='object'||Array.isArray(b)||
-     (action==='painel'&&!painelValido(b))){
+     (action==='painel'&&!painelValido(b,dados))){
    throw new Error(leitura?'Resposta incompleta do Comercial. Tente novamente.':'Não foi possível confirmar a gravação. Confira os dados antes de repetir.');
   }
   if(/^(salvar|gravar|excluir|configurar|remover|concluir)/.test(action))alteracoesComerciais.dispatchEvent(new Event('alteracao'));

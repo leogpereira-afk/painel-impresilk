@@ -68,7 +68,7 @@ function ComercialTela({sessao,integrada}){
  const financeiro=useMemo(()=>resumoFinanceiroComercial(r?.vendas||[],dados?.financeiro,hoje),[r,dados,hoje]);
  const alterar=(patch,opcoes)=>{const p=new URLSearchParams(params);Object.entries(patch).forEach(([k,v])=>v?p.set(k,v):p.delete(k));setParams(p,opcoes);setModal(null);};
  useEffect(()=>{if(abaSolicitada==='relacionamento'){const p=new URLSearchParams(params);p.set('aba',aba);setParams(p,{replace:true});}},[abaSolicitada,aba,params,setParams]);
- useEffect(()=>{const ctl=new AbortController();setCarregando(true);setErro('');chamarComercial('painel',{filtro:JSON.parse(chave)},ctl.signal).then(d=>{if(!ctl.signal.aborted)setCarga({chave,dados:d});}).catch(e=>{if(ctl.signal.aborted)return;if([401,403].includes(e.status)){setCarga(null);setModal(null);}setErro(e.message);}).finally(()=>{if(!ctl.signal.aborted)setCarregando(false);});return()=>ctl.abort();},[chave,revisao]);
+ useEffect(()=>{const ctl=new AbortController();setCarregando(true);setErro('');chamarComercial('painel',{filtro:JSON.parse(chave),projecao:'central-v1'},ctl.signal).then(d=>{if(!ctl.signal.aborted)setCarga({chave,dados:d});}).catch(e=>{if(ctl.signal.aborted)return;if([401,403].includes(e.status)){setCarga(null);setModal(null);}setErro(e.message);}).finally(()=>{if(!ctl.signal.aborted)setCarregando(false);});return()=>ctl.abort();},[chave,revisao]);
  const busca=params.get(`busca_${aba}`)||'';
  const {fase,situacao}=filtrosNegociacao(params.get('fase_orcamentos'),params.get('situacao_orcamentos'));
  function filtrarNegociacao(novaFase,novaSituacao,prioridade){
