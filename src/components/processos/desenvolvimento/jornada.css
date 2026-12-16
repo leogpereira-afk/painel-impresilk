@@ -1,0 +1,36 @@
+.cj-modelo, .cj-vinculos, .cj-dados {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #d9dff3;
+  border-radius: 12px;
+  font-size: 13px;
+  background: #f6f7ff;
+  color: #344762;
+  overflow-wrap: anywhere;
+}
+.cj-modelo summary, .cj-vinculos summary { cursor:pointer; font-weight:650; color:#463ad2 }
+.cj-modelo svg, .cj-dados svg { display:inline-block; vertical-align:middle; margin-right:4px }
+.cj-modelo[open] > :not(summary), .cj-vinculos .cj-escolhas {margin-top:10px}
+.cj-escolhas { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:8px; max-height:355px; overflow:auto }
+.cj-escolhas label { display:flex; gap:9px; align-items:flex-start; padding:9px; color:inherit; border:1px solid #dce2f1; background:white; border-radius:8px; cursor:pointer }
+.cj-escolhas label:has(:checked) { border-color:#b7b6ed }
+.cj-escolhas input { margin-top:3px; accent-color:#463ad2; flex:none }
+.cj-escolhas small { display:block; font-size:12px; margin-top:3px; line-height:1.45 }
+.cj-mover, .cj-dados { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.cj-mover span {flex:1; min-width:90px; font-weight:600}
+.cj-dados p { width:100% }
+.cj-dados .cs-btn { white-space:normal; overflow-wrap:anywhere; max-width:100% }
+.dark :is(.cj-modelo,.cj-vinculos,.cj-dados) { background:#1c2741; color:#e1e6ff; border-color:#384769 }
+.dark :is(.cj-modelo,.cj-vinculos) summary {color:#c8c6ff}
+.dark .cj-escolhas label { background:#263553; border-color:#43537b }
+.dark .cj-escolhas label:has(:checked) {border-color:#9998d8}
+
+.cj-etapa { overflow-wrap:anywhere; min-width:0 }
+.cj-etapa > summary { font-size:14px; font-weight:650 }
+.cj-etapa > summary small { display:block; margin-top:3px; color:#546480; font-weight:500; font-size:12px }
+.dark .cj-etapa > summary small { color:#bac6df }
+.cj-etapa > summary::before, .cj-vinculos summary::before, .cj-modelo summary::before {content:'▸';margin-right:6px}
+.cj-etapa[open] > summary::before, .cj-vinculos details[open] > summary::before, .cj-modelo[open] > summary::before {content:'▾'}
+.cj-etapa > summary, .cj-vinculos summary, .cj-modelo summary {list-style:none}

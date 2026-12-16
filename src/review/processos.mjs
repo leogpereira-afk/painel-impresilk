@@ -1,4 +1,5 @@
-import {prepararProcesso,editarRegistro,dadosConvite,renovarConvite,substituirConvite,revogarConvite,editarTrabalho,permiteAcaoConsultoria,validarAcessoConvite,avaliarEtapa,planejarEtapa,cadastrarConsultor,atualizarImplantacao,carimbarProcesso,registrarProcesso,atualizarEtapa,agendaProcessos,projetarInterno,projetarConvidado,validarArquivoProcesso} from '../../supabase/functions/_shared/processos.mjs';
+import {aplicarDesenvolvimento} from '../../supabase/functions/_shared/consultoria-desenvolvimento.mjs';
+import {ACAO_DESENVOLVIMENTO,podeGerir,prepararProcesso,editarRegistro,dadosConvite,renovarConvite,substituirConvite,revogarConvite,editarTrabalho,permiteAcaoConsultoria,validarAcessoConvite,avaliarEtapa,planejarEtapa,cadastrarConsultor,atualizarImplantacao,carimbarProcesso,registrarProcesso,atualizarEtapa,agendaProcessos,projetarInterno,projetarConvidado,validarArquivoProcesso} from '../../supabase/functions/_shared/processos.mjs';
 import {pessoasReuniaoDemo as pessoas} from './pessoas-reunioes.mjs';
 const s={sub:'demo',nome:'Conta de demonstração',master:true,rhId:'rh-ana'},itens=new Map(),arquivos=new Map(),tokens=new Map();
 const hoje=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date());
@@ -50,20 +51,24 @@ export function inserirDemandaReuniaoDemo(registro){
 export function respostaProcessos(b,token=''){
  try{
  const c=token?tokens.get(token):null;if(token&&(!validarAcessoConvite(itens.get(c?.processoId),c)||itens.get(c?.processoId)?.situacao==='cancelada'))throw new Error('Convite inválido ou encerrado.');
- const r=itens.get(c?.processoId||b.id||b.item?.id),ator=c?{sub:'convite:'+c.id,nome:c.nome,externo:true,consultorId:c.consultorId||null,nivel:c.nivel??'colaborador',conviteId:c.id}:s;
+ const r=itens.get(c?.processoId||b.id||b.item?.id),ator=c?{sub:'convite:'+c.id,nome:c.nome,externo:true,consultorId:c.consultorId||null,nivel:c.nivel??'colaborador',conviteId:c.id,rhId:c.rhId||null,paiId:c.paiId||null}:s;
  if(c&&(!permiteAcaoConsultoria(c,b.action)||b.id&&b.id!==c.processoId))throw new Error('Este acesso não permite essa ação.');
  const proj=x=>c?projetarConvidado(x,c):projetarInterno(x,s);
  let dados;
  if(!c&&b.action==='pessoas')dados={pessoas};
- else if(!c&&b.action==='listar')dados={itens:[...itens.values()].map(proj)};
+ else if(!c&&b.action==='listar')dados={itens:[...itens.values()].map(x=>projetarInterno(x,s,{listagem:true}))};
  else if(!c&&b.action==='agenda')dados={eventos:agendaProcessos([...itens.values()],b.mes)};
  else if(!c&&b.action==='salvar'){const n=carimbarProcesso(prepararProcesso(b.item,r,s,pessoas),s,'Atualizou a ficha');itens.set(n.id,n);dados={item:proj(n)};}
  else if(!r)throw new Error('Processo não encontrado.');
  else if(b.action==='obter')dados={item:proj(r)};
+ else if(!c&&b.action==='perfisConsultoria'&&r.tipo==='consultoria'&&podeGerir(r,s)){
+  dados={perfis:r.envolvidos.map(({rhId,cargo,area})=>({rhId,cargo,area,gestor:'',fotoDataUrl:''}))};
+ }
  else if(b.action==='arquivo'){const url=arquivos.get(b.arquivoId);if(!url)throw new Error('Arquivo de demonstração sem conteúdo.');dados={url};}
  else{
  if(b.versao!==r.versao)throw new Error('A ficha mudou. Atualize antes de continuar.');let n,convite;
- if(b.action==='trabalho')n=editarTrabalho(r,b,ator);
+ if(b.action==='desenvolvimento')n=aplicarDesenvolvimento(r,b,ator,undefined,podeGerir(r,ator));
+ else if(b.action==='trabalho')n=editarTrabalho(r,b,ator);
  else if(b.action==='avaliarEtapa')n=avaliarEtapa(r,b,ator);
  else if(b.action==='planejarEtapa')n=planejarEtapa(r,b,ator);
  else if(b.action==='consultor')n=cadastrarConsultor(r,b,ator);
@@ -77,7 +82,7 @@ export function respostaProcessos(b,token=''){
  else if(b.action==='renovarConvite')n=renovarConvite(r,b,ator);
  else if(b.action==='substituirConvite'){const segredo=crypto.randomUUID().replaceAll('-','').repeat(2);n=substituirConvite(r,b,ator,segredo);for(const [k,v] of tokens)if(v.id===b.conviteId)tokens.delete(k);convite=r.id+'.'+segredo;tokens.set(convite,{...n.convites.find(c=>c.id===b.conviteId),processoId:r.id});}
  else if(b.action==='revogar')n=revogarConvite(r,b,ator);
- else throw new Error('Ação não permitida.');if(b.action!=='revogar'&&n!==r)n=carimbarProcesso(n,ator,'Atualizou '+b.action);for(const v of tokens.values()){const atual=n.convites.find(c=>c.id===v.id);if(atual)Object.assign(v,atual);}itens.set(n.id,n);dados={item:proj(n),...(convite?{convite}:{})};
+ else throw new Error('Ação não permitida.');if(b.action!=='revogar'&&n!==r)n=carimbarProcesso(n,ator,b.action==='desenvolvimento'?ACAO_DESENVOLVIMENTO:'Atualizou '+b.action);for(const v of tokens.values()){const atual=n.convites.find(c=>c.id===v.id);if(atual)Object.assign(v,atual);}itens.set(n.id,n);dados={item:proj(n),...(convite?{convite}:{})};
  }
  persistir();return new Response(JSON.stringify({ok:true,...dados}),{headers:{'Content-Type':'application/json'}});
  }catch(e){return new Response(JSON.stringify({erro:e.message}),{status:e.status||422});}

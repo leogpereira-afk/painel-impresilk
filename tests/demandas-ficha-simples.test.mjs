@@ -19,7 +19,7 @@ async function componentes(){
    import {resumoProcesso} from './lib/calc/resumoProcesso.js';
    export {React,Ficha,Resumo,ResumoDemanda,Acoes,Etapas,Acesso,resumoProcesso};
    export const html=(Componente,props)=>renderToStaticMarkup(<Componente {...props}/>);
-  `,resolveDir:fileURLToPath(new URL('../src/',import.meta.url)),loader:'jsx'},bundle:true,write:false,format:'esm',platform:'neutral',jsx:'automatic',conditions:['browser','import','default'],mainFields:['module','main'],loader:{'.css':'empty'},define:{'import.meta.env':'{"MODE":"test","BASE_URL":"/"}','process.env.NODE_ENV':'"production"'},logLevel:'silent'});
+  `,resolveDir:fileURLToPath(new URL('../src/',import.meta.url)),loader:'jsx'},bundle:true,write:false,format:'esm',platform:'neutral',jsx:'automatic',conditions:['browser','import','default'],mainFields:['module','main'],loader:{'.css':'empty','.webp':'dataurl','.png':'dataurl'},define:{'import.meta.env':'{"MODE":"test","BASE_URL":"/"}','process.env.NODE_ENV':'"production"'},logLevel:'silent'});
   pacote=await import('data:text/javascript;base64,'+Buffer.from(r.outputFiles[0].text).toString('base64'));
  }
  return pacote;

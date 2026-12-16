@@ -1,3 +1,5 @@
+// Instalar antes de o roteador consumir a volta do navegador.
+import './lib/navegacao-consultoria.js';
 import NavegacaoPatrimonio from './components/patrimonio/Navegacao.jsx';
 import {redirecionarManutencoes} from './lib/calc/navegacao-patrimonio.js';
 import {redirecionarComercial} from './lib/calc/navegacao-comercial.js';

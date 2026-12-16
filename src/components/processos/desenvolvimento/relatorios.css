@@ -1,0 +1,84 @@
+.cs-viva .csr-relatorios {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+.cs-viva .csr-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(292px, calc((100% - 28px) / 3))), 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.cs-viva .csr-opcao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cs-viva .csr-opcao.csr-principal {
+  grid-column: 1 / -1;
+  background: color-mix(in srgb, var(--cs-soft) 52%, var(--cs-paper));
+  border-color: color-mix(in srgb, var(--cs-brand) 30%, var(--cs-line));
+}
+
+@container consultoria (min-width: 650px) {
+  .cs-viva .csr-opcao.csr-principal {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .cs-viva .csr-opcao.csr-principal .cs-btn {
+    margin-top: 0;
+  }
+}
+
+.cs-viva .csr-opcao h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cs-viva .csr-opcao h3 svg {
+  flex: none;
+  color: var(--cs-brand);
+}
+
+.cs-viva .csr-relatorios .cs-muted {
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+
+.cs-viva .csr-opcao label {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cs-viva .csr-opcao select {
+  min-width: 0;
+  width: 100%;
+  color: var(--cs-ink);
+  background: var(--cs-paper);
+  text-overflow: ellipsis;
+}
+
+.cs-viva .csr-opcao .cs-btn {
+  margin-top: auto;
+}
+
+@container consultoria (max-width: 580px) {
+  .cs-viva .csr-opcao .cs-btn {
+    width: 100%;
+    min-height: 42px;
+  }
+}

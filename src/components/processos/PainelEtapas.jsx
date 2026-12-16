@@ -2,6 +2,12 @@ import {qualidade} from './AvaliacaoEtapa.jsx';
 import {painelEtapas} from '../../lib/calc/painelEtapas.js';
 const data=v=>v?v.split('-').reverse().join('/'):'Não informado';
 export default function PainelEtapas({item}){
+ if(item.tipo==='consultoria'&&!item.etapas.length)return (
+  <section className="processo-painel">
+   <h2>Implantação e tempo</h2>
+   <p className="processo-ajuda">O cronograma e os indicadores de qualidade aparecem quando houver etapas cadastradas.</p>
+  </section>
+ );
  const hoje=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date()),p=painelEtapas(item.etapas,hoje);
  return <section className="processo-painel"><h2>Implantação e tempo</h2><div className="processo-metricas">{[[p.progresso+'%','Progresso informado'],[p.prontas+'/'+p.total,'Etapas prontas'],[p.concluidas,'Validadas pela equipe'],[p.atrasadas,'Em aberto com atraso']].map(([v,n])=><div className="processo-metrica" key={n}><strong>{v}</strong><span>{n}</span></div>)}</div><p className="processo-ajuda">Progresso: média simples das etapas, com o mesmo peso. Prontas incluem as que aguardam conferência. {p.mediaDias===null?'Ainda não há etapas prontas com início e término para medir duração.':`Duração média: ${p.mediaDias.toLocaleString('pt-BR')} dias corridos (${p.medidas} etapa(s) com datas reais, contando início e término).`}</p>
  <div className={'processo-qualidade processo-qualidade-resumo '+(p.mediaQualidade===null?'':qualidade(p.mediaQualidade).classe)}><strong>{p.mediaQualidade===null?'Qualidade ainda não avaliada':`${p.mediaQualidade.toLocaleString('pt-BR')}/10 · ${qualidade(p.mediaQualidade).texto}`}</strong><span>{p.avaliadas} de {p.total} etapas avaliadas · {p.precisamMelhorar} precisa(m) melhorar</span><small>Média das últimas notas, com o mesmo peso. Etapas sem avaliação não entram na média.</small></div>

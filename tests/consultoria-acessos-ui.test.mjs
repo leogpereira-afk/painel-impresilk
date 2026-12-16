@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 const require=createRequire(import.meta.url),{build}=createRequire(require.resolve('vite'))('esbuild');
-const compilado=await build({stdin:{contents:`import React from 'react';import Acesso from './components/processos/AcessoConsultoria.jsx';import Portal from './pages/ColaborarProcesso.jsx';export {React,Acesso,Portal};`,resolveDir:fileURLToPath(new URL('../src/',import.meta.url)),loader:'jsx'},bundle:true,write:false,format:'esm',platform:'neutral',jsx:'automatic',conditions:['browser','import','default'],mainFields:['module','main'],loader:{'.css':'empty'},define:{'import.meta.env':'{"MODE":"test","BASE_URL":"/"}','process.env.NODE_ENV':'"production"'},logLevel:'silent'});
+const compilado=await build({stdin:{contents:`import React from 'react';import Acesso from './components/processos/AcessoConsultoria.jsx';import Portal from './pages/ColaborarProcesso.jsx';export {React,Acesso,Portal};`,resolveDir:fileURLToPath(new URL('../src/',import.meta.url)),loader:'jsx'},bundle:true,write:false,format:'esm',platform:'neutral',jsx:'automatic',conditions:['browser','import','default'],mainFields:['module','main'],loader:{'.css':'empty','.webp':'dataurl','.png':'dataurl'},define:{'import.meta.env':'{"MODE":"test","BASE_URL":"/"}','process.env.NODE_ENV':'"production"'},logLevel:'silent'});
 const {React,Acesso,Portal}=await import('data:text/javascript;base64,'+Buffer.from(compilado.outputFiles[0].text).toString('base64'));
 const nos=e=>Array.isArray(e)?e.flatMap(nos):e&&typeof e==='object'?[e,...nos(e.props?.children)]:[];
 const texto=e=>Array.isArray(e)?e.map(texto).join(''):e&&typeof e==='object'?texto(e.props?.children):String(e??'');
@@ -36,4 +36,51 @@ test('portal conserva convite no fragmento após montagem e reinicializa a parti
  globalThis.window={location:{hash,pathname:'/colaborar',search:''},history:{replaceState(){limpeza++;}},addEventListener(t,f){listeners[t]=f;},removeEventListener(){}};
  globalThis.fetch=async()=>new Response(JSON.stringify({ok:true,item:{}}),{headers:{'Content-Type':'application/json'}});
  try{const m=montar(Portal,{});const limpezas=m.effects.map(f=>f());await new Promise(resolve=>setTimeout(resolve,0));assert.equal(limpeza,0);assert.equal(window.location.hash,hash);assert.equal(m.estados[0],hash.slice(9));const recarregado=montar(Portal,{});assert.equal(recarregado.estados[0],m.estados[0]);window.location.hash='';listeners.hashchange();assert.equal(m.estados[0],'');for(const f of limpezas)f?.();}finally{globalThis.window=anterior;globalThis.fetch=fetchAnterior;}
+});
+
+test('trocar o convite na mesma aba isola a ficha mesmo se uma ação anterior terminar depois',async()=>{
+ const anterior=globalThis.window,fetchAnterior=globalThis.fetch,listeners={};
+ const a='exemplo.'+'a'.repeat(64),b='exemplo.'+'b'.repeat(64);
+ globalThis.window={location:{hash:'#convite='+a},addEventListener(t,f){listeners[t]=f;},removeEventListener(){}};
+ globalThis.fetch=async(_url,opcoes)=>{
+  const nome=opcoes.headers['x-convite']===a?'Primeiro':'Segundo';
+  const ficha={id:'exemplo',convidado:{nome,nivel:'colaborador'},desenvolvimento:{avaliacoes:[nome]}};
+  return new Response(JSON.stringify({ok:true,item:ficha}),{headers:{'Content-Type':'application/json'}});
+ };
+ let remover,encerrar;
+ try{
+  const portal=montar(Portal,{});
+  remover=portal.effects[0]();
+  let chave,sessao;
+  const ficha=()=>nos(sessao.render()).find(n=>n.props?.aoAtualizar)?.props;
+  async function abrir(){
+   const filho=portal.render();
+   // A troca de chave cria uma instância React independente, mesmo que o
+   // processo seja o mesmo. Antes da leitura não pode aparecer a ficha antiga.
+   assert.ok(filho.key);
+   if(chave!==filho.key){
+    encerrar?.();
+    chave=filho.key;
+    sessao=montar(filho.type,filho.props);
+    assert.equal(ficha(),undefined);
+    encerrar=sessao.effects[0]();
+   }
+   await new Promise(resolve=>setTimeout(resolve,0));
+   return ficha();
+  }
+  const primeira=await abrir();
+  assert.equal(primeira.convite,a);
+  assert.equal(primeira.item.convidado.nome,'Primeiro');
+  window.location.hash='#convite='+b;
+  listeners.hashchange();
+  const segunda=await abrir();
+  assert.equal(segunda.convite,b);
+  assert.equal(segunda.item.convidado.nome,'Segundo');
+  primeira.aoAtualizar({...primeira.item,desenvolvimento:{avaliacoes:['Retorno privado anterior']}});
+  assert.equal(ficha().convite,b);
+  assert.deepEqual(ficha().item.desenvolvimento.avaliacoes,['Segundo']);
+ }finally{
+  encerrar?.();remover?.();
+  globalThis.window=anterior;globalThis.fetch=fetchAnterior;
+ }
 });
