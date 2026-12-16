@@ -1,6 +1,6 @@
-## Organograma Vivo · setores em linhas · codex · 15/12/2026
+## Organograma Vivo · cartões com fotos · codex · 15/12/2026
 
-Organizar por linhas, com transferência direta de cartões de pessoas e troca de ordem dos setores. Preservar o mapa livre, o salvamento por versão e o acesso ao RH apenas em leitura.
+Organizar cada setor em um cartão, com uma linha por pessoa, retrato do RH e transferência direta entre os cartões. Preservar o mapa livre, o salvamento por versão e o acesso ao RH apenas em leitura.
 
 ## Organograma Vivo · gravação automática e hierarquia · codex · 15/12/2026
 

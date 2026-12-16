@@ -18,6 +18,15 @@ export function pendenciasDaTroca(estado, id, destino) {
   return afetados;
 }
 
+// A ficha pode ocupar mais de uma linha de texto. O meio de cada ficha
+// define a inserção, inclusive quando o ponteiro está no espaço entre duas.
+export function posicaoVertical(fichas, y) {
+  const seguinte = fichas.find((f) => y <= f.top + f.height / 2);
+  if (seguinte) return { antes: seguinte.id, marca: seguinte.id, depois: false };
+  const ultima = fichas.at(-1);
+  return ultima ? { antes: '', marca: ultima.id, depois: true } : { antes: '' };
+}
+
 export function moverNaLinha(estado, id, destino, antes, em) {
   if (!estado.setores.some((s) => s.id === destino && s.ativo)) throw Error('Escolha um setor ativo.');
   const ordem = estado.pessoas.filter((p) => p.ativo && p.setorId === destino).map((p) => p.id);
@@ -35,7 +44,7 @@ export function trocarLinhas(estado, origem, destino, em) {
     b = indice(destino);
   if (a < 0 || b < 0) throw Error('Escolha dois setores ativos.');
   if (a === b) return estado;
-  const acao = 'Troca de linhas · ' + setores[a].nome + ' e ' + setores[b].nome;
+  const acao = 'Troca de cartões · ' + setores[a].nome + ' e ' + setores[b].nome;
   [setores[a], setores[b]] = [setores[b], setores[a]];
   return validar({ ...estado, setores, historico: [{ em, acao }, ...estado.historico] });
 }

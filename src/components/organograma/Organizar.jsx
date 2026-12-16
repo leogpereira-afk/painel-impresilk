@@ -1,4 +1,4 @@
-import QuadroEmLinhas from './Linhas.jsx';
+import CartoesSetores from './Linhas.jsx';
 import RemoverPessoa from './RemoverPessoa.jsx';
 import { rotuloEquipe } from './equipes-setor.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -19,7 +19,6 @@ import {
   UsersRound,
   Camera,
   LayoutGrid,
-  Rows3,
   RotateCcw,
   Move,
   Plus,
@@ -904,8 +903,8 @@ function Distribuicao({ estado, setores, aoAutomatico, editar, salvando, somente
 export function Organizar({ secao, mudar, ...props }) {
   const somenteRH = props.servico?.somenteRH;
   const secoes = {
-    'Em linhas': Rows3,
-    'Mapa livre': LayoutGrid,
+    Cartões: LayoutGrid,
+    'Mapa livre': Network,
     Equipes: UsersRound,
     ...(!somenteRH && { 'Fotos do RH': Camera }),
     Competências: GraduationCap,
@@ -927,10 +926,10 @@ export function Organizar({ secao, mudar, ...props }) {
           ))}
         </div>
       </div>
-      {atual === 'Em linhas' ? (
-        <QuadroEmLinhas {...props}>
+      {atual === 'Cartões' ? (
+        <CartoesSetores {...props}>
           <EstadoGravacao envio={props.envio} servico={props.servico} />
-        </QuadroEmLinhas>
+        </CartoesSetores>
       ) : atual === 'Mapa livre' ? (
         <Mapa {...props} />
       ) : atual === 'Equipes' ? (

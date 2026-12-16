@@ -1,23 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
+import { posicaoVertical } from './linhas.mjs';
 
 function alvoEm(container, gesto) {
   const { x, y, origem } = gesto;
   const alvo = document.elementFromPoint(x, y);
-  const linha = alvo?.closest('[data-linha-setor]');
-  if (!linha || !container.contains(linha)) return null;
-  const setor = linha.dataset.linhaSetor;
+  const cartao = alvo?.closest('[data-linha-setor]');
+  if (!cartao || !container.contains(cartao)) return null;
+  const setor = cartao.dataset.linhaSetor;
   if (origem.tipo === 'setor') return setor === origem.id ? null : { setor };
-  const cartao = alvo.closest('[data-linha-pessoa]');
-  if (!cartao) return { setor, antes: '' };
-  if (cartao.dataset.linhaPessoa === origem.id) return null;
-  const r = cartao.getBoundingClientRect();
-  const depois = x > r.left + r.width / 2;
-  return {
-    setor,
-    antes: (depois ? cartao.nextElementSibling : cartao)?.dataset.linhaPessoa || '',
-    marca: cartao.dataset.linhaPessoa,
-    depois,
-  };
+  if (alvo.closest('[data-linha-pessoa]')?.dataset.linhaPessoa === origem.id) return null;
+  const fichas = Array.from(cartao.querySelectorAll('[data-linha-pessoa]'), (el) => {
+    const { top, height } = el.getBoundingClientRect();
+    return { id: el.dataset.linhaPessoa, top, height };
+  });
+  return { setor, ...posicaoVertical(fichas, y) };
 }
 
 // O Painel pode ter rolagem própria, além da janela. Use o primeiro
@@ -53,7 +49,7 @@ export function useArrasteLinhas(soltar, limpar, bloqueado) {
       g.chave = chave;
       mostrar({ origem: g.origem, alvo });
     }
-    const x = Math.max(6, Math.min(g.x + 12, window.innerWidth - 218));
+    const x = Math.max(6, Math.min(g.x + 12, window.innerWidth - 248));
     const y = g.y > window.innerHeight - 76 ? g.y - 68 : g.y + 12;
     fantasma.current.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
   }

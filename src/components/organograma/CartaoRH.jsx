@@ -38,17 +38,37 @@ function Pessoa({ p, s, gestao = false, compacto = false }) {
     </span>
   );
 }
-export default function CartaoRH({ s, detalhar, raiz }) {
-  const gestores = chefias(s),
-    demais = s.equipe.filter((p) => !gestores.includes(p));
-  const vagas = s.vagas.reduce((n, v) => n + v.quantidade, 0);
-  const compacto = demais.length > 2 || gestores.length > 1;
+export function Lotacao({ s }) {
   const previstos = s.alvo > 0;
   const aviso = s.faltam
     ? s.faltam + ' a preencher'
     : s.efetivo > s.alvo
       ? s.efetivo - s.alvo + ' acima'
       : '';
+  return (
+    <span className="ov-lotacao" title={quadroDoSetor(s)}>
+      <span>
+        <UsersRound />
+        {previstos ? 'Preenchidas' : 'Previsão a definir'}
+        {previstos && (
+          <strong>
+            {s.efetivo} de {s.alvo}
+          </strong>
+        )}
+      </span>
+      {aviso && <em>{aviso}</em>}
+      <span className="ov-regua" aria-hidden="true">
+        <i style={{ width: (previstos ? Math.min(100, (100 * s.efetivo) / s.alvo) : 0) + '%' }} />
+      </span>
+    </span>
+  );
+}
+
+export default function CartaoRH({ s, detalhar, raiz }) {
+  const gestores = chefias(s),
+    demais = s.equipe.filter((p) => !gestores.includes(p));
+  const vagas = s.vagas.reduce((n, v) => n + v.quantidade, 0);
+  const compacto = demais.length > 2 || gestores.length > 1;
   return (
     <button
       type="button"
@@ -109,21 +129,7 @@ export default function CartaoRH({ s, detalhar, raiz }) {
           {s.cap.sugerir && <span>Rever capacidade</span>}
         </span>
       )}
-      <span className="ov-lotacao" title={quadroDoSetor(s)}>
-        <span>
-          <UsersRound />
-          {previstos ? 'Preenchidas' : 'Previsão a definir'}
-          {previstos && (
-            <strong>
-              {s.efetivo} de {s.alvo}
-            </strong>
-          )}
-        </span>
-        {aviso && <em>{aviso}</em>}
-        <span className="ov-regua" aria-hidden="true">
-          <i style={{ width: (previstos ? Math.min(100, (100 * s.efetivo) / s.alvo) : 0) + '%' }} />
-        </span>
-      </span>
+      <Lotacao s={s} />
     </button>
   );
 }

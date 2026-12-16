@@ -188,7 +188,7 @@ function Quadro({ servico, usuario }) {
       fila.antecipar();
     };
   }, [fila]);
-  const [secao, mudar] = useState('Em linhas');
+  const [secao, mudar] = useState('Cartões');
   const [visao, modo] = useState('auto');
   const [equipesPendentes, marcarEquipes] = useState(false);
   useEffect(() => {
@@ -319,7 +319,7 @@ function Quadro({ servico, usuario }) {
   function abrir(nome, f = '') {
     if (salvando) return;
     if (nome !== aba) fila.antecipar();
-    if (nome === 'Organizar' && aba !== nome) mudar('Em linhas');
+    if (nome === 'Organizar' && aba !== nome) mudar('Cartões');
     if (nome === 'Organograma' && f) modo('arvore');
     selecionar(nome);
     filtrar(f);

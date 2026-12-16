@@ -76,7 +76,7 @@
   justify-content: start;
   gap: 8px;
 }
-.ov .ov-node .ov-lotacao {
+.ov :is(.ov-node, .ov-linha-setor) .ov-lotacao {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

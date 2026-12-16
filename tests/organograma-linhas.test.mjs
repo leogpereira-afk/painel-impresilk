@@ -5,6 +5,7 @@ import {
   assinatura,
   moverNaLinha,
   pendenciasDaTroca,
+  posicaoVertical,
   trocarLinhas,
 } from '../src/components/organograma/linhas.mjs';
 import { compactar, recompor } from '../src/components/organograma/persistencia.mjs';
@@ -32,7 +33,7 @@ function quadro() {
   return estado;
 }
 
-test('soltar sobre uma pessoa insere antes dela e soltar no espaço vazio transfere para o fim', () => {
+test('a inserção respeita o destino em cartões ocupados e vazios', () => {
   const inicial = quadro();
   const movido = moverNaLinha(inicial, 'a', 'arte', 'e', em);
   assert.deepEqual(ordem(movido, 'comercial'), ['b', 'c']);
@@ -108,7 +109,7 @@ test('cobertura avisa tanto o titular quanto o substituto e permanece ao reorden
   assert.deepEqual(reordenado.cobertura, estado.cobertura);
 });
 
-test('trocar linhas conserva os cartões completos, posições e ligações, mesmo após reabrir', () => {
+test('trocar cartões conserva as equipes, posições e ligações, mesmo após reabrir', () => {
   const inicial = quadro();
   const estado = moverNaLinha(inicial, 'c', 'arte', 'e', em);
   const troca = trocarLinhas(estado, 'comercial', 'arte', em);
@@ -164,4 +165,17 @@ test('o desfazer só expira se o conteúdo ou a ordem visível mudar', () => {
   assert.notEqual(assinatura(moverNaLinha(lido, 'a', 'arte', '', em)), antes);
   lido.pessoas[0].cargo = 'Outro cargo';
   assert.notEqual(assinatura(lido), antes);
+});
+
+test('o arraste usa o eixo vertical das fotos e mantém o destino entre duas fichas de alturas diferentes', () => {
+  const fichas = [
+    { id: 'a', top: 100, height: 46 },
+    { id: 'b', top: 150, height: 68 },
+  ];
+  assert.deepEqual(posicaoVertical([], 100), { antes: '' });
+  assert.deepEqual(posicaoVertical(fichas, 120), { antes: 'a', marca: 'a', depois: false });
+  for (const y of [128, 148, 175]) {
+    assert.deepEqual(posicaoVertical(fichas, y), { antes: 'b', marca: 'b', depois: false });
+  }
+  assert.deepEqual(posicaoVertical(fichas, 215), { antes: '', marca: 'b', depois: true });
 });

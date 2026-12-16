@@ -15,6 +15,8 @@ import { useArrasteLinhas } from './arraste-linhas.js';
 import { assinatura, moverNaLinha, pendenciasDaTroca, trocarLinhas } from './linhas.mjs';
 import { funcaoChefia } from './chefia.mjs';
 import { combina } from './estrutura.mjs';
+import { Lotacao } from './CartaoRH.jsx';
+import { sugerida, origem as origemRH } from './cadastro.mjs';
 import { Iniciais } from './Detalhe.jsx';
 import { IconeSetor } from './Setor.jsx';
 import { normalizar } from './organograma-motor.mjs';
@@ -25,7 +27,7 @@ function Pessoa({ p, setor, ativa, marca, pegar, escolher, bloqueado }) {
   const funcao = chefia === 'Líder' && setor.id === 'diretoria' && p.cargo === 'Diretor' ? 'Diretor' : chefia;
   const grupo = setor.equipes?.find((g) => g.membros.includes(p.id))?.nome;
   const detalhe = [funcao || p.cargo, grupo].filter(Boolean).join(' · ');
-  const origem = { tipo: 'pessoa', id: p.id, setor: setor.id, nome: p.nome };
+  const origem = { tipo: 'pessoa', id: p.id, setor: setor.id, nome: p.nome, foto: p.foto };
   return (
     <button
       type="button"
@@ -36,14 +38,17 @@ function Pessoa({ p, setor, ativa, marca, pegar, escolher, bloqueado }) {
       aria-pressed={ativa}
       data-marca={marca}
       data-chefia={funcao || undefined}
-      title={[p.nome, p.cargo, funcao, grupo].filter(Boolean).join(' · ')}
+      title={[p.nome, p.cargo, funcao, grupo, sugerida(p) && origemRH(p)].filter(Boolean).join(' · ')}
       disabled={bloqueado}
       onPointerDown={(e) => pegar(e, origem)}
       onClick={() => escolher(origem)}
     >
       <Iniciais nome={p.nome} foto={p.foto} />
       <span className="ov-identificacao">
-        <b>{p.nome}</b>
+        <b>
+          {p.nome}
+          {sugerida(p) && <i className="rh-sugestao" aria-label="Setor proposto" title={origemRH(p)} />}
+        </b>
         <small>
           {funcao && <Crown aria-hidden="true" />}
           {detalhe}
@@ -56,7 +61,7 @@ function Pessoa({ p, setor, ativa, marca, pegar, escolher, bloqueado }) {
   );
 }
 
-export default function Linhas({
+export default function CartoesSetores({
   estado,
   setores,
   aoAutomatico,
@@ -136,7 +141,7 @@ export default function Linhas({
       memorizar(oculta ? null : { antes: estado, depois: assinatura(novo) });
       avisar(
         troca
-          ? 'Linhas trocadas. Hierarquia preservada.'
+          ? 'Cartões trocados. Hierarquia preservada.'
           : transferir
             ? origem.nome + ' → ' + destino.nome
             : 'Ordem da equipe atualizada.'
@@ -149,7 +154,7 @@ export default function Linhas({
   function desfazer() {
     if (!podeDesfazer || bloqueado) return;
     limpar();
-    const entrada = { em: new Date().toISOString(), acao: 'Troca desfeita na organização em linhas' };
+    const entrada = { em: new Date().toISOString(), acao: 'Troca desfeita nos cartões' };
     aoAutomatico({ ...ultimo.antes, historico: [entrada, ...estado.historico] });
     memorizar(null);
     avisar('Troca desfeita.');
@@ -217,7 +222,9 @@ export default function Linhas({
             <ArrowRight aria-hidden="true" />
             <span>
               <strong>{escolha.nome}</strong> ·{' '}
-              {troca ? 'Escolha a linha para trocar de lugar.' : 'Escolha o destino.'}
+              {troca
+                ? 'Escolha o cartão para trocar de lugar.'
+                : 'Escolha o setor de destino ou a nova posição.'}
             </span>
             <button className="ov-btn" onClick={limpar}>
               <X />
@@ -228,7 +235,8 @@ export default function Linhas({
           <>
             <Move aria-hidden="true" />
             <span>
-              Arraste o cartão para mudar a pessoa de setor. Arraste o nome do setor para trocar linhas.
+              Arraste uma pessoa para outro cartão ou toque nela e escolha o setor. Para trocar os cartões de
+              lugar, arraste pelo título.
             </span>
           </>
         )}
@@ -261,9 +269,9 @@ export default function Linhas({
               <button
                 className="ov-nome-linha"
                 type="button"
-                aria-label={'Trocar linha de ' + s.nome}
+                aria-label={'Mover cartão de ' + s.nome}
                 aria-pressed={selecionado}
-                title="Arraste para trocar linhas sem mudar a hierarquia"
+                title="Arraste para trocar os cartões sem mudar a hierarquia"
                 data-mover-linha={s.id}
                 disabled={bloqueado || podeReceber}
                 onPointerDown={(e) => iniciar(e, inicio)}
@@ -273,37 +281,8 @@ export default function Linhas({
                   <GripVertical aria-hidden="true" />
                 </span>
                 <IconeSetor id={s.id} />
-                <span className="ov-titulo-linha">
-                  <b>{s.nome}</b>
-                  <small>
-                    {s.alvo
-                      ? s.efetivo + ' de ' + s.alvo
-                      : s.efetivo + (s.efetivo === 1 ? ' pessoa' : ' pessoas')}
-                    {s.faltam > 0 && <em>{s.faltam} a preencher</em>}
-                    {!!s.alvo && s.efetivo > s.alvo && <em>{s.efetivo - s.alvo} acima</em>}
-                  </small>
-                </span>
+                <b className="ov-titulo-linha">{s.nome}</b>
               </button>
-              <div className="ov-linha-equipe">
-                {s.equipe.map((p) => (
-                  <Pessoa
-                    key={p.id}
-                    p={p}
-                    setor={s}
-                    pegar={iniciar}
-                    escolher={selecionarCartao}
-                    bloqueado={bloqueado || podeReceber}
-                    ativa={!troca && ativa?.id === p.id}
-                    marca={alvo?.marca === p.id ? (alvo.depois ? 'depois' : 'antes') : undefined}
-                  />
-                ))}
-                {!s.equipe.length && (
-                  <div className="ov-destino-vazio">
-                    <Plus />
-                    Solte uma pessoa aqui
-                  </div>
-                )}
-              </div>
               {podeReceber ? (
                 <button
                   type="button"
@@ -330,16 +309,40 @@ export default function Linhas({
                   <Pencil />
                 </button>
               )}
+              <div className="ov-linha-equipe">
+                {s.equipe.map((p) => (
+                  <Pessoa
+                    key={p.id}
+                    p={p}
+                    setor={s}
+                    pegar={iniciar}
+                    escolher={selecionarCartao}
+                    bloqueado={bloqueado || podeReceber}
+                    ativa={!troca && ativa?.id === p.id}
+                    marca={alvo?.marca === p.id ? (alvo.depois ? 'depois' : 'antes') : undefined}
+                  />
+                ))}
+                {!s.equipe.length && (
+                  <div className="ov-destino-vazio">
+                    <Plus />
+                    Solte uma pessoa aqui
+                  </div>
+                )}
+              </div>
+              <Lotacao s={s} />
             </section>
           );
         })}
         <div ref={fantasma} className="ov-arraste-linha" hidden={!arraste} aria-hidden="true">
+          {arraste?.origem.tipo === 'pessoa' && (
+            <Iniciais nome={arraste.origem.nome} foto={arraste.origem.foto} />
+          )}
           <strong>{arraste?.origem.nome}</strong>
           <span>
             {alvo
               ? (troca ? acao : alvo.setor === ativa?.setor ? 'Reordenar em ' : acao) +
                 porId.get(alvo.setor)?.nome
-              : 'Solte sobre uma linha'}
+              : 'Solte sobre um cartão'}
           </span>
         </div>
       </div>
