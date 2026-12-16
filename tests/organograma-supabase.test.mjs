@@ -289,3 +289,21 @@ test('sem receber a confirmação, a mesma tentativa não duplica uma versão j�
   assert.equal(atual.versao, 1);
   assert.equal(registros.length, 1);
 });
+
+test('um ajuste feito durante outro salvamento mantém as duas confirmações na aba Histórico', async () => {
+  const { abrir } = ambiente();
+  const navegador = abrir();
+  const { estado } = await navegador.consultar();
+  const anterior = realocar(estado, 'a', 'arte', '', salvoEm);
+  const seguinte = realocar(anterior, 'b', 'arte', '', salvoEm);
+  await navegador.salvar(anterior, 0);
+  const final = await navegador.salvar(seguinte, 1);
+  const acoes = final.estado.historico.map((h) => h.acao);
+  assert.deepEqual(
+    acoes.filter((a) => a.startsWith('Organograma salvo')),
+    ['Organograma salvo · versão 2', 'Organograma salvo · versão 1']
+  );
+  assert.equal(acoes.filter((a) => a.startsWith('Mudança de setor')).length, 2);
+  assert.equal(acoes[1], seguinte.historico[0].acao);
+  assert.equal(acoes[3], anterior.historico[0].acao);
+});

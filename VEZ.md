@@ -1,3 +1,7 @@
+## Organograma Vivo · gravação automática e hierarquia · codex · 15/12/2026
+
+Salvar automaticamente as transferências de pessoas, posições e ligações, com proteção contra edições concorrentes. Mostrar os vínculos da hierarquia até os últimos setores. Publicação da tela autorizada. Usar a função de versões existente sem alterar o banco, o RH ou o ERP.
+
 ## Organograma Vivo · versões no Supabase · codex · 15/12/2026
 
 Persistir e reabrir a estrutura compartilhada da Direção, inclusive cartões, posições, ligações, equipes e visibilidade. Publicação autorizada da tabela isolada com RLS, função e tela. RH e ERP continuam em leitura.

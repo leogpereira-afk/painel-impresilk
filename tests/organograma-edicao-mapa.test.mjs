@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  fotoMapa,
+  historicoDoMapa,
+  restaurarPasso,
   inicioMapa,
   avancarMapa,
   voltarMapa,
   projetarPais,
   pendenciasMapa,
 } from '../src/components/organograma/edicao-mapa.mjs';
+
+import { estrutura } from '../src/components/organograma/estrutura.mjs';
+import { realocar } from '../src/components/organograma/mapa.mjs';
 
 const setores = [
   { id: 'a', nome: 'A', pai: '' },
@@ -50,4 +56,38 @@ test('histórico mantém o limite sem saltar do passo mais antigo de volta ao in
   for (let i = 0; i < 50; i++) h = voltarMapa(h, -1);
   assert.equal(h.passos.length, 40);
   assert.equal(h.passos[h.indice].i, 10);
+});
+
+test('desfazer um desenho já salvo preserva a transferência de pessoa e a posição automática de origem', () => {
+  const original = estrutura({ comercial: [['p1', 'Exemplo', 'Vendas']] });
+  const inicial = historicoDoMapa(inicioMapa, original.setores);
+  const alterado = structuredClone(original);
+  const folha = alterado.setores.find((s) => s.id === 'recepcao');
+  folha.pai = 'arte';
+  folha.posicao = { x: 2800, y: 1500 };
+  const em = '2099-01-02T00:00:00Z';
+  const pilha = avancarMapa(inicial, fotoMapa(alterado.setores));
+  const recebido = realocar(alterado, 'p1', 'arte', '', em);
+  assert.equal(historicoDoMapa(pilha, recebido.setores), pilha);
+  const volta = voltarMapa(pilha, -1);
+  const desfeito = restaurarPasso(recebido, volta.passos[volta.indice], -1, em);
+  assert.equal(desfeito.pessoas[0].setorId, 'arte');
+  assert.deepEqual(fotoMapa(desfeito.setores), fotoMapa(original.setores));
+  assert.deepEqual(
+    fotoMapa(restaurarPasso(desfeito, pilha.passos[pilha.indice], 1, em).setores),
+    fotoMapa(alterado.setores)
+  );
+});
+
+test('uma ligação alterada em outra aba reinicia o histórico local sem desfazer a edição externa', () => {
+  const estado = estrutura();
+  const inicial = historicoDoMapa(inicioMapa, estado.setores);
+  const setor = estado.setores.find((s) => s.id === 'recepcao');
+  setor.pai = 'arte';
+  const pilha = avancarMapa(inicial, fotoMapa(estado.setores));
+  setor.pai = 'diretoria';
+  const atual = historicoDoMapa(pilha, estado.setores);
+  assert.equal(atual.passos.length, 1);
+  assert.equal(voltarMapa(atual, -1), atual);
+  assert.deepEqual(atual.passos[0], fotoMapa(estado.setores));
 });

@@ -26,9 +26,10 @@ import { avaliar, brasilia, atrasada } from '../components/organograma/organogra
 import '../components/organograma/arquivo.css';
 import { arquivoPrivado } from '../components/organograma/arquivo.mjs';
 import { ambiente } from '../components/organograma/dados.js';
+import { filaAutomatica, podeRepetir } from '../components/organograma/automatico.mjs';
 import { organogramaRemoto } from '../components/organograma/supabase.mjs';
 import { API } from '../lib/api.js';
-import { comCracha } from '../lib/sessao.js';
+import { comCracha, getToken } from '../lib/sessao.js';
 import { registrar, revalidarAtribuicoes } from '../components/organograma/estrutura.mjs';
 import {
   Arvore,
@@ -125,6 +126,7 @@ function Quadro({ servico, usuario }) {
     [editor, form] = useState(null),
     [salvando, gravar] = useState(false);
   const [versao, reler] = useState(0);
+  const ultimaConsulta = useRef(null);
   // Fragmento local. Não envia a referência ao servidor nem pesquisa o ERP.
   useEffect(() => {
     function referencia() {
@@ -142,13 +144,57 @@ function Quadro({ servico, usuario }) {
     return () => window.removeEventListener('hashchange', referencia);
   }, []);
   const [ocupado, aguardar] = useState(false);
-  const [pendente, mudou] = useState(false);
+  const [envio, sinalizar] = useState(null);
+  const pendente = !!envio;
+  const [fila] = useState(() => {
+    const sessao = servico.nuvem && getToken();
+    return filaAutomatica({
+      salvar(novo, anterior) {
+        if (servico.nuvem && sessao !== getToken())
+          throw Object.assign(Error('A sessão mudou. Abra novamente o organograma.'), { status: 401 });
+        return servico.salvar(novo, anterior);
+      },
+      mostrar: sinalizar,
+      negar: negarAcesso,
+      confirmar(r) {
+        carregar(
+          (anterior) =>
+            anterior && {
+              ...anterior,
+              ...r,
+              dados: revalidarAtribuicoes(anterior.dados, anterior.estado, r.estado),
+            }
+        );
+        falha('');
+        marcar(agora());
+      },
+    });
+  });
+  function automatico(novo) {
+    fila.agendar(novo, base.versao);
+  }
+  useEffect(() => {
+    const ocultar = () => {
+      if (document.hidden) fila.antecipar();
+    };
+    const conectar = () => fila.repetir();
+    window.addEventListener('online', conectar);
+    document.addEventListener('visibilitychange', ocultar);
+    return () => {
+      window.removeEventListener('online', conectar);
+      document.removeEventListener('visibilitychange', ocultar);
+      // Voltar no navegador pode desmontar o módulo sem disparar beforeunload.
+      // Deixe a fila terminar na mesma sessão, inclusive se houver um envio lento.
+      fila.antecipar();
+    };
+  }, [fila]);
   const [secao, mudar] = useState('Posições');
   const [visao, modo] = useState('auto');
   const [equipesPendentes, marcarEquipes] = useState(false);
   useEffect(() => {
     if (!servico.nuvem || !(pendente || equipesPendentes || salvando)) return;
     function avisarSaida(e) {
+      fila.antecipar();
       e.preventDefault();
       e.returnValue = '';
     }
@@ -163,6 +209,7 @@ function Quadro({ servico, usuario }) {
         e.shiftKey
       )
         return;
+      fila.antecipar();
       if (!window.confirm('Há alterações sem confirmação no Supabase. Sair mesmo assim?')) {
         e.preventDefault();
         e.stopPropagation();
@@ -174,7 +221,7 @@ function Quadro({ servico, usuario }) {
       window.removeEventListener('beforeunload', avisarSaida);
       document.removeEventListener('click', navegar, true);
     };
-  }, [servico, pendente, equipesPendentes, salvando]);
+  }, [servico, pendente, equipesPendentes, salvando, fila]);
   const podeFechar = () =>
     !salvando &&
     (!equipesPendentes || window.confirm('Descartar as alterações nas equipes que ainda não foram salvas?'));
@@ -185,7 +232,6 @@ function Quadro({ servico, usuario }) {
     exibir(null);
     form(null);
     apresentar(false);
-    mudou(false);
     falha(e.message);
   }
   useEffect(() => {
@@ -193,19 +239,20 @@ function Quadro({ servico, usuario }) {
       ctrl;
     async function consultar() {
       marcar(agora());
-      if (document.hidden || emEdicao || ctrl) return;
+      if (document.hidden || emEdicao || fila.pendente() || ctrl) return;
       ctrl = new AbortController();
       aguardar(true);
       const limite = setTimeout(() => ctrl?.abort(), 30000);
       try {
         const r = await servico.consultar(ctrl.signal);
-        if (!cancelado) {
+        if (!cancelado && !fila.pendente()) {
+          ultimaConsulta.current = { versao, em: Date.now() };
           carregar(r);
           falha('');
           marcar(agora());
         }
       } catch (e) {
-        if (!cancelado) {
+        if (!cancelado && !fila.pendente()) {
           negarAcesso(e);
           falha(
             e.status
@@ -219,7 +266,10 @@ function Quadro({ servico, usuario }) {
         if (!cancelado) aguardar(false);
       }
     }
-    consultar();
+    // Uma confirmação de escrita não exige baixar de novo todas as fotos do RH.
+    const ultima = ultimaConsulta.current;
+    if (!emEdicao && (ultima?.versao !== versao || Date.now() - ultima.em >= 60000)) consultar();
+    else aguardar(false);
     const timer = setInterval(consultar, 60000);
     document.addEventListener('visibilitychange', consultar);
     return () => {
@@ -228,8 +278,8 @@ function Quadro({ servico, usuario }) {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', consultar);
     };
-  }, [servico, versao, emEdicao]);
-  const estado = base?.estado;
+  }, [servico, versao, emEdicao, fila]);
+  const estado = envio?.estado || base?.estado;
   const dados = useMemo(() => {
     if (!base) return null;
     return erro ? { ...base.dados, fontes: base.dados.fontes.map((f) => ({ ...f, ok: false })) } : base.dados;
@@ -247,13 +297,11 @@ function Quadro({ servico, usuario }) {
     [leitura, base]
   );
   const mapaAtivo = visao === 'livre' || (visao === 'auto' && setores.some((s) => !!s.posicao));
-  const podeDescartarMapa = () =>
-    !pendente || window.confirm('Descartar as posições e ligações que ainda não foram salvas?');
+
   function navegar(destino, confirmado = false) {
     if (salvando && !confirmado) return;
     if (aba === 'Organizar' && destino === secao) return;
-    if (!confirmado && !podeDescartarMapa()) return;
-    mudou(false);
+    fila.antecipar();
     if (destino === 'Meu mapa' || destino === 'Organograma') {
       modo(destino === 'Meu mapa' ? 'livre' : 'arvore');
       selecionar('Organograma');
@@ -270,8 +318,7 @@ function Quadro({ servico, usuario }) {
   const lista = servico.local ? alertas : base?.alertas || [];
   function abrir(nome, f = '') {
     if (salvando) return;
-    if (nome !== aba && !podeDescartarMapa()) return;
-    if (nome !== aba) mudou(false);
+    if (nome !== aba) fila.antecipar();
     if (nome === 'Organograma' && f) modo('arvore');
     selecionar(nome);
     filtrar(f);
@@ -307,7 +354,8 @@ function Quadro({ servico, usuario }) {
   async function salvar(novo, edicaoEquipes) {
     gravar(true);
     try {
-      const r = await servico.salvar(novo, base.versao, edicaoEquipes);
+      const versaoAtual = await fila.concluir(base.versao);
+      const r = await servico.salvar(novo, versaoAtual, edicaoEquipes);
       falha('');
       const dados = revalidarAtribuicoes(base.dados, base.estado, r.estado);
       carregar({ ...base, ...r, dados });
@@ -355,7 +403,8 @@ function Quadro({ servico, usuario }) {
     }
     try {
       gravar(true);
-      const r = await servico.exibirPessoa(pessoa.id, exibirPessoa, base.versao);
+      const versaoAtual = await fila.concluir(base.versao);
+      const r = await servico.exibirPessoa(pessoa.id, exibirPessoa, versaoAtual);
       falha('');
       carregar({ ...base, ...r });
       form(null);
@@ -515,9 +564,9 @@ function Quadro({ servico, usuario }) {
                 </p>
                 {servico.nuvem && (
                   <p>
-                    A Direção compartilha a estrutura salva no Supabase. Use “Salvar mapa” para guardar
-                    posições e ligações. Nomes, cargos e fotos vêm do RH. Nenhuma edição aqui altera o
-                    cadastro do RH.
+                    O Supabase salva automaticamente as transferências, as posições ao soltar um cartão e as
+                    ligações confirmadas. A Direção compartilha a mesma estrutura. Nomes, cargos e fotos
+                    continuam vindo do RH. As mudanças no organograma não alteram o cadastro.
                   </p>
                 )}
                 {!dados.fontes.length && <p>Esta consulta traz apenas os dados da equipe.</p>}
@@ -561,15 +610,20 @@ function Quadro({ servico, usuario }) {
                     <>
                       <span
                         className={
-                          'ov-nuvem' + (salvando || pendente || !base.versao ? ' ov-nuvem-pendente' : '')
+                          'ov-nuvem' +
+                          (envio?.erro
+                            ? ' ov-nuvem-erro'
+                            : salvando || pendente || !base.versao
+                              ? ' ov-nuvem-pendente'
+                              : '')
                         }
                         role="status"
                       >
                         {salvando || pendente || !base.versao ? <CloudUpload /> : <CircleCheck />}
-                        {salvando
-                          ? 'Salvando…'
-                          : pendente
-                            ? 'Mapa ainda não salvo'
+                        {envio?.erro
+                          ? 'Alterações não salvas'
+                          : salvando || pendente
+                            ? 'Salvando automaticamente…'
                             : base.versao
                               ? 'Salvo no Supabase · v' + base.versao + ' · ' + quando(base.salvoEm)
                               : 'Primeira versão ainda não salva'}
@@ -621,6 +675,41 @@ function Quadro({ servico, usuario }) {
               )}
             </div>
           </div>
+          {envio?.erro && (
+            <div role="alert" className="ov-warn ov-falha-auto">
+              <strong>Alterações não salvas.</strong> {envio.erro.message}
+              <div className="ov-actions">
+                {podeRepetir(envio.erro) && (
+                  <button className="ov-btn" onClick={() => fila.repetir()}>
+                    Tentar novamente
+                  </button>
+                )}
+                <button
+                  className="ov-btn"
+                  onClick={() => baixar(arquivoPrivado({ ...base, estado }), 'Rascunho-Organograma')}
+                >
+                  <Download /> Exportar rascunho
+                </button>
+                <button
+                  className="ov-btn"
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        'Descartar as mudanças locais sem confirmação e carregar a versão salva?'
+                      )
+                    )
+                      return;
+                    fila.descartar();
+                    form(null);
+                    exibir(null);
+                    reler((v) => v + 1);
+                  }}
+                >
+                  Recarregar versão salva
+                </button>
+              </div>
+            </div>
+          )}
           {base.soNestaAba && !!fora.length && (
             <div className="ov-warn" role="status">
               O navegador não salvou a preferência. A remoção vale só nesta aba.
@@ -700,7 +789,8 @@ function Quadro({ servico, usuario }) {
               salvando={salvando}
               detalhar={detalhar}
               editar={editar}
-              mudou={mudou}
+              aoAutomatico={automatico}
+              envio={envio}
               ir={navegar}
             />
           )}
@@ -724,6 +814,8 @@ function Quadro({ servico, usuario }) {
               {editor ? (
                 <Editores
                   {...editor}
+                  aoAutomatico={servico.nuvem ? automatico : null}
+                  envio={envio}
                   alterarVisibilidade={alterarVisibilidade}
                   somenteRH={servico.somenteRH}
                   marcarEquipes={marcarEquipes}
@@ -739,7 +831,7 @@ function Quadro({ servico, usuario }) {
                 <Detalhe
                   alterarVisibilidade={alterarVisibilidade}
                   somenteRH={servico.somenteRH}
-                  mapaPendente={pendente && aba === 'Organizar'}
+                  mapaPendente={pendente}
                   cadastro={cadastro}
                   setores={setores}
                   detalhar={detalhar}

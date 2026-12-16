@@ -321,7 +321,7 @@ function HierarquiaSetor({ s, setores, detalhar, mapaPendente }) {
   return (
     <nav className="ov-relacoes" aria-label="Hierarquia do setor">
       {mapaPendente && (
-        <small role="status">Este detalhe mostra os vínculos salvos. Há mudanças pendentes no mapa.</small>
+        <small role="status">Há mudanças pendentes no mapa. Aguarde a confirmação do salvamento.</small>
       )}
       <div className="ov-relacoes-trilha">
         <Network aria-hidden="true" />

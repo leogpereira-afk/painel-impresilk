@@ -2,7 +2,8 @@ import RemoverPessoa from './RemoverPessoa.jsx';
 import { rotuloEquipe } from './equipes-setor.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check,
+  CircleCheck,
+  CloudUpload,
   Link2,
   GraduationCap,
   LocateFixed,
@@ -27,13 +28,20 @@ import {
 } from 'lucide-react';
 import { normalizar } from './organograma-motor.mjs';
 import { chefias, funcaoChefia, listaChefia, tituloChefias } from './chefia.mjs';
-import { cartao, malha, reconciliar, mover, dimensoes, realocar } from './mapa.mjs';
+import { cartao, malha, mover, dimensoes, realocar } from './mapa.mjs';
 import { Card } from './Visoes.jsx';
 import { Iniciais } from './Detalhe.jsx';
 import Competencias from './Competencias.jsx';
 import { Linhas, Faixa } from './LigacoesMapa.jsx';
 import { motivoVinculo, salvarMapa } from './vinculos.mjs';
-import { avancarMapa, voltarMapa, inicioMapa, pendenciasMapa, projetarPais } from './edicao-mapa.mjs';
+import {
+  avancarMapa,
+  voltarMapa,
+  inicioMapa,
+  fotoMapa,
+  historicoDoMapa,
+  restaurarPasso,
+} from './edicao-mapa.mjs';
 import FotosRH from './FotosRH.jsx';
 import './organizar.css';
 
@@ -54,14 +62,13 @@ function caminho(p, q) {
     r = q.x + (sentido > 0 ? 0 : cartao.w);
   return 'M' + l + ' ' + (p.y + cartao.h / 2) + ' H' + (l + r) / 2 + ' V' + (q.y + cartao.h / 2) + ' H' + r;
 }
-const semPais = {};
 export function Mapa({
-  setores: leitura,
+  setores,
   estado,
   detalhar,
-  aoSalvar,
+  aoAutomatico,
   salvando,
-  mudou,
+  envio,
   ir,
   podeOrganizar,
   destacarId,
@@ -73,27 +80,19 @@ export function Mapa({
     [zoom, ampliar] = useState(null);
   const [erro, avisar] = useState(''),
     [arrasto, deslocar] = useState(null);
-  const [pasta, gravar] = useState(inicioMapa);
+  const [passos, gravar] = useState(inicioMapa);
+  const pasta = useMemo(() => historicoDoMapa(passos, estado.setores), [passos, estado.setores]);
   const [foco, selecionar] = useState('');
   const [sobre, realcar] = useState('');
   const [voltas, lembrar] = useState([]);
   const [modo, definirModo] = useState(null);
   const [puxando, tracar] = useState(null);
   const elo = useRef(null);
-  const base = useMemo(() => malha(estado.setores), [estado.setores]);
-  const edicao = !!aoSalvar;
+  const mapa = useMemo(() => malha(estado.setores), [estado.setores]);
+  const edicao = !!aoAutomatico;
   const pan = useRef(null),
     ancora = useRef(null),
     iniciou = useRef(false);
-  const rascunho = pasta.passos[pasta.indice];
-  const pais = rascunho?.pais || semPais;
-  const setores = useMemo(() => projetarPais(leitura, pais), [leitura, pais]);
-  const mapa = useMemo(
-    () => (rascunho ? reconciliar(estado.setores, rascunho.mapa) : base),
-    [base, estado.setores, rascunho]
-  );
-  const pendencias = pendenciasMapa(estado.setores, base, mapa, pais, rascunho?.automatico);
-  const alterado = pendencias.total > 0;
   const escolhendo = modo?.tipo === 'destino' || modo?.tipo === 'origem';
   const ativo = puxando?.id || modo?.id || arrasto?.id || sobre || foco;
   const destinoArrasto = puxando?.destino;
@@ -123,19 +122,6 @@ export function Mapa({
     caixa.current.scrollTo(x * escala - largura / 2, y * escala - caixa.current.clientHeight / 2);
     ancora.current = null;
   }, [escala, largura]);
-  useEffect(() => {
-    mudou?.(alterado);
-    return () => mudou?.(false);
-  }, [alterado, mudou]);
-  useEffect(() => {
-    if (!alterado) return;
-    const aviso = (e) => {
-      e.preventDefault();
-      e.returnValue = true;
-    };
-    window.addEventListener('beforeunload', aviso);
-    return () => window.removeEventListener('beforeunload', aviso);
-  }, [alterado]);
   // Não reaproveitar a prévia se a atualização do RH removeu uma das pontas.
   useEffect(() => {
     if (!modo?.id) return;
@@ -165,25 +151,35 @@ export function Mapa({
     window.addEventListener('keydown', cancelar);
     return () => window.removeEventListener('keydown', cancelar);
   }, [modo, arrasto, puxando]);
-  function aplicar(m, novosPais = pais, automatico = false) {
-    gravar((h) => avancarMapa(h, { mapa: m, pais: novosPais, automatico }));
-    mudar(null);
+  function aplicar(m, pais = {}, automatico = false) {
+    try {
+      const novo = salvarMapa(estado, automatico ? null : m, pais, agora());
+      const proximo = avancarMapa(pasta, fotoMapa(novo.setores));
+      aoAutomatico(novo);
+      gravar(proximo);
+      mudar(null);
+    } catch (e) {
+      avisar(e.message);
+    }
   }
   function mudarPasso(delta) {
-    gravar((h) => voltarMapa(h, delta));
-    mudar(null);
+    const proximo = voltarMapa(pasta, delta);
+    if (proximo === pasta) return;
+    try {
+      aoAutomatico(restaurarPasso(estado, proximo.passos[proximo.indice], delta, agora()));
+      gravar(proximo);
+      mudar(null);
+    } catch (e) {
+      avisar(e.message);
+    }
   }
   function alinhar(automatico = false) {
     const novo = malha(setores, true);
-    if (
-      !automatico &&
-      !rascunho?.automatico &&
-      setores.every(({ id }) => mapa[id].x === novo[id].x && mapa[id].y === novo[id].y)
-    ) {
+    if (!automatico && setores.every(({ id }) => mapa[id].x === novo[id].x && mapa[id].y === novo[id].y)) {
       avisar('Os cartões já estão alinhados.');
       return;
     }
-    aplicar(novo, pais, automatico);
+    aplicar(novo, {}, automatico);
   }
   function escolher(destino, id = modo?.id) {
     if (!editarLigacao) return;
@@ -201,9 +197,7 @@ export function Mapa({
     const { id, pai } = modo;
     const motivo = motivoVinculo(setores, id, pai);
     if (motivo) return avisar(motivo);
-    const novos = { ...pais, [id]: pai };
-    if (estado.setores.find((s) => s.id === id)?.pai === pai) delete novos[id];
-    aplicar(mapa, novos);
+    aplicar(mapa, { [id]: pai });
     selecionar(id);
   }
   function pegarElo(e, id) {
@@ -252,17 +246,6 @@ export function Mapa({
     if (novo !== mapa) aplicar(novo);
     else if (Math.abs(x - mapa[id].x) + Math.abs(y - mapa[id].y) > 16)
       avisar('Espaço ocupado. Solte no centro de outro cartão para trocar de lugar.');
-  }
-  async function salvar() {
-    try {
-      await aoSalvar(salvarMapa(estado, rascunho?.automatico ? null : mapa, pais, agora()));
-      gravar(inicioMapa);
-      avisar('');
-      mudou(false);
-      ir('Meu mapa', true);
-    } catch (e) {
-      avisar(e.message);
-    }
   }
   function comecar(ev, id) {
     if (modo || salvando || !ev.isPrimary || ev.button !== 0) return;
@@ -437,10 +420,20 @@ export function Mapa({
               <RotateCcw />
               Alinhar
             </button>
-            <button className="ov-primary" disabled={!alterado || ocupado} onClick={salvar}>
-              <Check />
-              {salvando ? 'Salvando…' : 'Salvar mapa'}
-            </button>
+            <span
+              className="ov-auto-mapa"
+              data-estado={envio?.erro ? 'erro' : envio ? 'enviando' : 'pronto'}
+              role="status"
+            >
+              {envio ? <CloudUpload /> : <CircleCheck />}
+              {envio?.erro
+                ? 'Não salvo'
+                : envio
+                  ? 'Salvando…'
+                  : servico?.nuvem
+                    ? 'Salvamento automático'
+                    : 'Edição local'}
+            </span>
           </div>
         ) : (
           <div className="ov-actions">
@@ -462,15 +455,12 @@ export function Mapa({
         setores={setores}
         foco={ativo}
         edicao={edicao}
-        pendencias={pendencias}
         mudar={mudar}
         escolher={escolher}
         apontar={apontar}
         voltar={voltar}
         confirmar={confirmar}
         aviso={erro}
-        alterado={alterado}
-        simulacao={servico?.somenteRH && !servico.nuvem}
       />
       {erro && !escolhendo && (
         <p className="ov-warn" role="alert">
@@ -622,19 +612,11 @@ export function Mapa({
       {edicao && (
         <div className="ov-mapbar">
           <small role="status">
-            {alterado
-              ? 'Alterações pendentes. Salve o mapa para aplicá-las.'
-              : 'Arraste pelo título ou use as setas para mover. Shift permite ajustes menores.'}
-            {servico?.nuvem
-              ? ' Salvar mapa guarda as posições e ligações para a Direção.'
-              : servico?.somenteRH && ' O mapa fica salvo somente nesta aba.'}
+            Arraste pelo título ou use as setas. Shift permite ajustes menores.
+            {servico?.nuvem && ' Ao soltar o cartão ou confirmar uma ligação, o Supabase salva a mudança.'}
           </small>
           {estado.setores.some((s) => s.posicao) && (
-            <button
-              className="ov-btn"
-              disabled={ocupado || !!rascunho?.automatico}
-              onClick={() => alinhar(true)}
-            >
+            <button className="ov-btn" disabled={ocupado} onClick={() => alinhar(true)}>
               Restaurar posições
             </button>
           )}
@@ -728,7 +710,7 @@ function membrosVisiveis(s, busca) {
     );
 }
 
-function Distribuicao({ estado, setores, aoSalvar, editar, salvando, somenteRH, alterarVisibilidade }) {
+function Distribuicao({ estado, setores, aoAutomatico, editar, salvando, somenteRH, alterarVisibilidade }) {
   const [escolha, marcar] = useState(''),
     [q, busca] = useState(''),
     [destino, definir] = useState(''),
@@ -740,7 +722,7 @@ function Distribuicao({ estado, setores, aoSalvar, editar, salvando, somenteRH, 
     definir('');
     avisar('');
   }
-  async function transferir(setorId, antes, id = escolha) {
+  function transferir(setorId, antes, id = escolha) {
     const p = estado.pessoas.find((p) => p.ativo && p.id === id);
     realcar('');
     if (!p || id === antes) return;
@@ -757,7 +739,7 @@ function Distribuicao({ estado, setores, aoSalvar, editar, salvando, somenteRH, 
     )
       return;
     try {
-      await aoSalvar(realocar(estado, id, setorId, antes, agora()));
+      aoAutomatico(realocar(estado, id, setorId, antes, agora()));
       selecionar('');
     } catch (e) {
       avisar(e.message);

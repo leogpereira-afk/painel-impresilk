@@ -1,7 +1,8 @@
+import ArvoreSetores from './ArvoreSetores.jsx';
 import CartaoRH from './CartaoRH.jsx';
 import { sugerida } from './cadastro.mjs';
 import { listaChefia } from './chefia.mjs';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { idsLideres } from './organograma-lideranca.mjs';
 import { Lideranca, quadroDoSetor } from './Detalhe.jsx';
 import { IconeSetor } from './Setor.jsx';
@@ -126,18 +127,6 @@ export function Card({ s, detalhar, raiz, resumoGeral }) {
     </button>
   );
 }
-function TituloRamo({ pai, quantidade, detalhar }) {
-  return (
-    <div className="ov-parent">
-      <button type="button" onClick={() => detalhar(pai)} aria-label={'Ver setor superior ' + pai.nome}>
-        <Network aria-hidden="true" />
-        {pai.nome}
-        <span>{quantidade}</span>
-      </button>
-    </div>
-  );
-}
-
 export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH, destacarId }) {
   const No = comRH ? CartaoRH : Card;
   const arvore = useRef(null);
@@ -171,51 +160,6 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH
         (set === 'proposta' && s.equipe.some(sugerida)))
   );
   const busca = !!(q || set || lista);
-  const nivel = (pais, prof = 0) => {
-    const filhos = setores.filter((s) => pais.some((p) => s.pai === p.id));
-    if (!filhos.length) return null;
-    const grupos = pais.map((p) => [p, filhos.filter((f) => f.pai === p.id)]).filter(([, g]) => g.length);
-    // Mantém o ramo com um único cartão na primeira coluna. A árvore genérica
-    // assume os demais casos, inclusive quando a Direção reorganiza os setores.
-    if (comRH && prof === 1 && grupos.length === 2 && grupos[0][1].length === 1) {
-      return (
-        <div className="rh-ramos">
-          <div className="rh-grid ov-ramos-ligados">
-            {grupos.map(([pai, grupo]) => (
-              <Fragment key={pai.id}>
-                <TituloRamo pai={pai} quantidade={grupo.length} detalhar={detalhar} />
-                {grupo.map((s) => (
-                  <CartaoRH key={s.id} s={s} detalhar={detalhar} />
-                ))}
-              </Fragment>
-            ))}
-          </div>
-          {nivel(filhos, prof + 1)}
-        </div>
-      );
-    }
-    return (
-      <div
-        className={'ov-level ' + (prof ? 'ov-lower' : '')}
-        style={{ '--cols': Math.min(filhos.length, 4) }}
-      >
-        {grupos.map(([pai, g]) => (
-          <div className="ov-group" key={pai.id} style={{ '--peso': Math.min(g.length, 4) }}>
-            {(prof > 0 || pais.length > 1) && (
-              <TituloRamo pai={pai} quantidade={g.length} detalhar={detalhar} />
-            )}
-            <div className="ov-branch" style={{ '--cols': Math.min(g.length, 4) }}>
-              {g.map((s) => (
-                <No key={s.id} s={s} detalhar={detalhar} />
-              ))}
-            </div>
-          </div>
-        ))}
-        {nivel(filhos, prof + 1)}
-      </div>
-    );
-  };
-  const raizes = setores.filter((s) => !s.pai);
   const totalCritico = setores.filter((s) => s.cor === 'vermelho').length;
   const resumoGeral = totalCritico
     ? totalCritico + (totalCritico === 1 ? ' setor crítico' : ' setores críticos')
@@ -292,14 +236,13 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH
           </button>
         </div>
       ) : (
-        <div className="ov-tree">
-          <div className="ov-roots">
-            {raizes.map((s) => (
-              <No key={s.id} s={s} raiz={raizes.length === 1} resumoGeral={resumoGeral} detalhar={detalhar} />
-            ))}
-          </div>
-          {nivel(raizes)}
-        </div>
+        <ArvoreSetores
+          setores={setores}
+          No={No}
+          detalhar={detalhar}
+          destacarId={destacarId}
+          resumoGeral={resumoGeral}
+        />
       )}
       <div className="ov-legend">
         <span>

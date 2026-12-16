@@ -83,21 +83,7 @@ function tipoDestino(modo, origem, setores) {
     : 'Nenhum superior disponível. Os demais setores já estão abaixo deste.';
 }
 
-export function Faixa({
-  modo,
-  setores,
-  foco,
-  edicao,
-  pendencias,
-  mudar,
-  escolher,
-  apontar,
-  voltar,
-  confirmar,
-  aviso,
-  alterado,
-  simulacao,
-}) {
+export function Faixa({ modo, setores, foco, edicao, mudar, escolher, apontar, voltar, confirmar, aviso }) {
   const porId = new Map(setores.map((s) => [s.id, s]));
   const origem = porId.get(modo?.id);
   const superior = porId.get(origem?.pai);
@@ -163,32 +149,6 @@ export function Faixa({
                 ? 'Mova pelo título. Clique no elo ou arraste-o até o setor superior.'
                 : 'Selecione uma linha para ver os setores ligados.'}
             </span>
-          )}
-          {alterado && (
-            <details className="ov-vx-pendencias">
-              <summary>
-                {pendencias.total} {pendencias.total === 1 ? 'alteração' : 'alterações'}
-                <span className="ov-vx-pendente"> {pendencias.total === 1 ? 'pendente' : 'pendentes'}</span>
-              </summary>
-              <div>
-                <strong>Alterações não salvas</strong>
-                {pendencias.vinculos.map((p, i) => (
-                  <p key={i}>
-                    <b>{p.nome}</b>
-                    <br />
-                    {p.antes} → {p.depois}
-                  </p>
-                ))}
-                {pendencias.posicoes.length > 0 && (
-                  <p>
-                    <b>Posições</b>
-                    <br />
-                    {pendencias.posicoes.join(', ')}
-                  </p>
-                )}
-                {simulacao && <small>Salvar aplica as mudanças somente nesta aba.</small>}
-              </div>
-            </details>
           )}
         </>
       )}

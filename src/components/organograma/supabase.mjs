@@ -38,6 +38,17 @@ async function anteriores(usuario, pessoas, memoria) {
   return ids;
 }
 
+// Uma segunda edição pode ter sido feita antes de o servidor confirmar a
+// primeira. Reaproveite o histórico já confirmado a partir da ação em comum.
+function historicoLocal(recebido, anterior) {
+  if (!anterior.length) return recebido;
+  const chave = (h) => JSON.stringify([h.em, h.acao]);
+  const salvo = new Set(anterior.map(chave));
+  const indice = recebido.findIndex((h) => salvo.has(chave(h)));
+  if (indice < 0) return [...recebido, ...anterior];
+  return [...recebido.slice(0, indice), ...anterior];
+}
+
 export function organogramaRemoto(solicitar, usuario, memoria) {
   let atual = null;
   let pedido = 0;
@@ -128,7 +139,7 @@ export function organogramaRemoto(solicitar, usuario, memoria) {
       const { versao, salvoEm } = r;
       const historico = [
         { em: salvoEm, acao: 'Organograma salvo · versão ' + versao },
-        ...completo.historico,
+        ...historicoLocal(completo.historico, atual.completo.historico),
       ];
       atual = {
         ...atual,

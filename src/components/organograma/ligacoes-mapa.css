@@ -122,19 +122,6 @@
   text-overflow: ellipsis;
   font-size: 12px;
 }
-.ov .ov-vx-pendencias {
-  margin-left: auto;
-  color: var(--accent);
-  flex: none;
-}
-.ov .ov-vx-pendencias summary {
-  cursor: pointer;
-  font-weight: 680;
-  background: var(--soft);
-  padding: 5px 9px;
-  border-radius: 8px;
-}
-.ov .ov-vx-pendencias > div,
 .ov .ov-vx-opcoes {
   z-index: 10;
   position: absolute;
@@ -148,12 +135,6 @@
   box-shadow: 0 12px 30px #10285120;
   max-height: min(290px, 40vh);
   overflow: auto;
-}
-.ov .ov-vx-pendencias > div {
-  right: 8px;
-  width: min(335px, 95%);
-  padding: 13px;
-  overflow-wrap: anywhere;
 }
 .ov .ov-vx-busca {
   position: relative;
@@ -380,10 +361,6 @@
   .ov .ov-vx-relacao {
     flex-basis: 100%;
   }
-  .ov .ov-vx-pendencias summary {
-    padding: 4px;
-    font-size: 11px;
-  }
 }
 
 .ov .ov-place.ov-vx-invalido .ov-node {
@@ -415,9 +392,5 @@
 @container org (max-width:580px) {
   .ov .ov-vx-pendente {
     display: none;
-  }
-  .ov .ov-vx-faixa[data-etapa='livre']:has(.ov-vx-pendencias) .ov-vx-dica {
-    max-height: 34px;
-    overflow: hidden;
   }
 }

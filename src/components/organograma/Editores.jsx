@@ -6,7 +6,8 @@ import { idsLideres, camposLideranca } from './organograma-lideranca.mjs';
 import { emComum } from './competencias.mjs';
 import { useState } from 'react';
 import { Check, Save } from 'lucide-react';
-import { areas, separar, necessidade } from './estrutura.mjs';
+import { realocar } from './mapa.mjs';
+import { registrar, areas, separar, necessidade } from './estrutura.mjs';
 import { motivoVinculo } from './vinculos.mjs';
 import { limitesBase } from './organograma-motor.mjs';
 
@@ -115,6 +116,11 @@ function Limites({ estado, dados }) {
 }
 export default function Editores(props) {
   if (props.tipo === 'equipes') return <EquipesSetor {...props} />;
+  if (props.aoAutomatico && props.tipo === 'setores' && props.obj?.id) {
+    const setor = props.estado.setores.find((s) => s.id === props.obj.id);
+    if (!setor?.ativo) return <p role="alert">Escolha um setor ativo.</p>;
+    return <Formulario {...props} obj={setor} />;
+  }
   if (props.somenteRH && props.tipo === 'pessoas') {
     const ficha = props.estado.pessoas.find((p) => p.ativo && p.rhId && p.id === props.obj?.id);
     if (!ficha) return <p role="alert">Escolha uma pessoa ativa do RH.</p>;
@@ -128,6 +134,8 @@ function Formulario({
   estado,
   dados,
   aoSalvar,
+  aoAutomatico,
+  envio,
   salvando,
   retratos,
   somenteRH,
@@ -148,9 +156,57 @@ function Formulario({
   const pessoas = estado.pessoas.filter((p) => p.ativo);
   const equipe = pessoas.filter((p) => p.setorId === obj.id);
   const pedido = necessidade(estado, setor, obj.id);
+  const trocaPessoa = pessoaRH && !!aoAutomatico;
+  const trocaPai = tipo === 'setores' && !!obj.id && !!aoAutomatico;
+  function mudarSetor(e) {
+    const destino = e.target.value;
+    if (!trocaPessoa) return setSetor(destino);
+    if (destino === obj.setorId || salvando) return;
+    const nome = setores.find((s) => s.id === destino)?.nome;
+    if (
+      !window.confirm(
+        'Mover ' +
+          obj.nome +
+          ' para ' +
+          nome +
+          ' no organograma? A mudança será salva automaticamente e removerá liderança, equipe, cobertura e vínculo comercial anteriores. O RH permanecerá intacto.'
+      )
+    )
+      return;
+    try {
+      aoAutomatico(realocar(estado, obj.id, destino, '', new Date().toISOString()));
+      setSetor(destino);
+      setErro('');
+    } catch (e) {
+      setErro(e.message);
+    }
+  }
+  function mudarPai(e) {
+    const pai = e.target.value;
+    if (pai === (obj.pai || '') || salvando) return;
+    const motivo = motivoVinculo(estado.setores, obj.id, pai);
+    if (motivo) return setErro(motivo);
+    const nome = superiores.find((s) => s.id === pai)?.nome;
+    const pergunta = pai
+      ? 'Vincular ' + obj.nome + ' a ' + nome + '?'
+      : 'Colocar ' + obj.nome + ' no topo do organograma?';
+    if (!window.confirm(pergunta + ' A ligação será salva automaticamente.')) return;
+    try {
+      aoAutomatico(registrar(estado, 'setores', { ...obj, pai }, new Date().toISOString()));
+      setErro('');
+    } catch (e) {
+      setErro(e.message);
+    }
+  }
   const selectSetor = (
-    <Campo nome="Setor">
-      <select name="setorId" required value={setor} onChange={(e) => setSetor(e.target.value)}>
+    <Campo
+      nome="Setor"
+      ajuda={
+        trocaPessoa &&
+        'Ao confirmar, o setor é salvo automaticamente. Os outros campos usam Salvar alterações.'
+      }
+    >
+      <select name="setorId" required disabled={salvando} value={setor} onChange={mudarSetor}>
         {opt(setores)}
       </select>
     </Campo>
@@ -248,9 +304,19 @@ function Formulario({
           {nome}
           <Campo
             nome="Responde a"
-            ajuda={obj.id && 'Só aparecem setores ativos. O próprio setor e seus subordinados ficam de fora.'}
+            ajuda={
+              trocaPai
+                ? 'Ao confirmar, a ligação é salva automaticamente. Os outros campos usam Salvar alterações.'
+                : obj.id && 'Só aparecem setores ativos. O próprio setor e seus subordinados ficam de fora.'
+            }
           >
-            <select name="pai" defaultValue={obj.id ? obj.pai || '' : 'diretoria'}>
+            <select
+              name="pai"
+              disabled={salvando}
+              {...(trocaPai
+                ? { value: obj.pai || '', onChange: mudarPai }
+                : { defaultValue: obj.id ? obj.pai || '' : 'diretoria' })}
+            >
               <option value="">Topo do organograma</option>
               {opt(superiores)}
             </select>
@@ -494,6 +560,13 @@ function Formulario({
       )}
       {pessoaRH && <RemoverPessoa pessoa={obj} alterar={alterarVisibilidade} />}
       {desativar && <p>O histórico será preservado. O ERP e o RH não serão alterados.</p>}
+      {(trocaPessoa || trocaPai) && envio && (
+        <p role="status" className={envio.erro ? 'ov-warn' : ''}>
+          {envio.erro
+            ? 'Alterações não salvas. Feche a ficha para ver as opções de recuperação.'
+            : 'Salvando automaticamente…'}
+        </p>
+      )}
       <footer className="ov-save">
         {erro && (
           <p role="alert" className="ov-warn">

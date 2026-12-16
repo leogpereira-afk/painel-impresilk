@@ -112,3 +112,41 @@
   background: #fff3db;
   color: #814704;
 }
+.ov .ov-auto-mapa {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 182px;
+  max-width: 100%;
+  min-height: 34px;
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: #08604b;
+  background: #e8f7f1;
+  font-size: 12px;
+  font-weight: 650;
+}
+.ov .ov-auto-mapa svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.ov .ov-auto-mapa[data-estado='enviando'] {
+  background: #fff3db;
+  color: #814704;
+}
+.ov .ov-auto-mapa[data-estado='erro'],
+.ov .ov-nuvem-erro {
+  background: #ffeded;
+  color: #a7242a;
+}
+.ov .ov-falha-auto .ov-actions {
+  margin-top: 8px;
+}
+@container org (min-width: 620px) {
+  .ov .ov-nuvem {
+    min-width: 278px;
+    justify-content: center;
+  }
+}
