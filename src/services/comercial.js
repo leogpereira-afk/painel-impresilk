@@ -1,7 +1,9 @@
 import {API} from '../lib/api.js';
 import {comCracha,mensagemDoStatus} from '../lib/sessao.js';
 import {leituraComPrazo} from './leituraComPrazo.js';
+import {criarRotaComercial} from './rotaComercial.js';
 
+const porRegiao=criarRotaComercial();
 export const alteracoesComerciais=new EventTarget();
 const consultas=new Set([
  'painel','dashboard','dashboardDetalhe','apoioComercial','consultarPedido','consultarClientes',
@@ -20,9 +22,9 @@ function painelValido(b,dados){
 export async function chamarComercial(action,dados={},signal){
  const leitura=consultas.has(action);
  async function solicitar(sinal){
-  const r=await comCracha(`${API}/painel-comercial`,{
+  const r=await porRegiao(action,dados?.projecao,sufixo=>comCracha(`${API}/painel-comercial${sufixo}`,{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...dados,action}),signal:sinal
-  });
+  }),sinal);
   const b=await r.json().catch(()=>null);
   if(!r.ok)throw Object.assign(new Error(b?.erro||mensagemDoStatus(r.status)),{status:r.status});
   if(!b||typeof b!=='object'||Array.isArray(b)||
