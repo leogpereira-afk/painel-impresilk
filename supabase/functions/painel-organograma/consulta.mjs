@@ -56,6 +56,7 @@ export async function atenderOrganograma(
     conferirMapa,
     gravarMapa,
     administrador,
+    vagasRH,
     alterarGestor,
     resultados,
   }
@@ -129,9 +130,17 @@ export async function atenderOrganograma(
         try {
           resposta.podeGerirRH = !!(await administrador(sessao.sub));
         } catch {
-          // O vínculo adicional só é necessário para resultados e troca de gestor.
+          // O quadro básico permanece disponível se falhar a consulta do acesso adicional.
           resposta.podeGerirRH = false;
           resposta.acessoRHIndisponivel = true;
+        }
+      }
+      if (resposta.podeGerirRH && vagasRH) {
+        try {
+          resposta.vagasRH = await vagasRH();
+        } catch {
+          // Uma falha em recrutamento não significa zero vagas nem impede consultar a equipe.
+          resposta.vagasRH = null;
         }
       }
       return responder(200, resposta);

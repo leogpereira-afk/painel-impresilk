@@ -50,6 +50,7 @@ import { Imprimir } from '../components/organograma/Impressao.jsx';
 import '../components/organograma/lideranca.css';
 
 import { BarraCartoes, QuadroComIndicadores } from '../components/organograma/IndicadoresCartoes.jsx';
+import { VagasRH, resumoVagasRH } from '../components/organograma/VagasRH.jsx';
 import Resultados from '../components/organograma/Resultados.jsx';
 import { Cadastro } from '../components/organograma/Cadastro.jsx';
 import '../components/organograma/setores-rh.css';
@@ -470,6 +471,9 @@ function Quadro({ servico, usuario }) {
           abrir('Custos e resultados');
         }
       : null;
+  const exibirVagasRH = gerirRH && !reuniao;
+  const vagasRH = erro ? null : base?.vagasRH;
+  const recrutamento = exibirVagasRH && resumoVagasRH(vagasRH);
   const resumo = [
     [
       'Pessoas',
@@ -509,14 +513,16 @@ function Quadro({ servico, usuario }) {
       'Cobertura',
       'postos',
     ],
-    [
-      'Vagas abertas',
-      soma((s) => s.vagas.reduce((n, v) => n + v.quantidade, 0)),
-      soma((s) => s.faltam) + ' a preencher no quadro',
-      BriefcaseBusiness,
-      'verde',
-      'Quadro de vagas',
-    ],
+    recrutamento
+      ? ['Vagas no RH', recrutamento.total, recrutamento.detalhe, BriefcaseBusiness, 'verde', 'Quadro de vagas']
+      : [
+          'Vagas no mapa',
+          soma((s) => s.vagas.reduce((n, v) => n + v.quantidade, 0)),
+          soma((s) => s.faltam) + ' a preencher no quadro',
+          BriefcaseBusiness,
+          'verde',
+          'Quadro de vagas',
+        ],
   ];
   const propostas = estado?.pessoas.filter((p) => p.ativo && sugerida(p)).length || 0;
   const antigas = dados?.fontes.filter((f) => atrasada(f, em)) || [];
@@ -775,7 +781,11 @@ function Quadro({ servico, usuario }) {
           )}
           <div className="ov-stats">
             {resumo.map(([nome, n, hint, Icon, cor, destino, f]) => (
-              <button key={nome} onClick={() => abrir(destino, f)}>
+              <button
+                key={nome}
+                data-vagas-rh={(exibirVagasRH && destino === 'Quadro de vagas') || undefined}
+                onClick={() => abrir(destino, f)}
+              >
                 <span className={'ov-tile ov-' + cor}>
                   <Icon />
                 </span>
@@ -787,9 +797,10 @@ function Quadro({ servico, usuario }) {
               </button>
             ))}
           </div>
+          {exibirVagasRH && <VagasRH vagas={vagasRH} mostrarTodas={aba === 'Quadro de vagas'} />}
           {base.acessoRHIndisponivel && (
             <div role="status" className="ov-warn">
-              Não foi possível conferir a permissão para alterar gestores e ver resultados. Use “Atualizar RH”
+              Não foi possível conferir a permissão para alterar gestores e ver vagas e resultados do RH. Use “Atualizar RH”
               para tentar de novo.
             </div>
           )}

@@ -1,3 +1,7 @@
+## Organograma Vivo · vagas da empresa no topo · codex · 16/12/2026
+
+Mostrar as posições abertas e em triagem no recrutamento do RH para a Direção com acesso ao RH. Separar o planejamento do organograma e manter a consulta em leitura, sem dados de candidatos.
+
 ## Organograma Vivo · resultados nos cartões · codex · 16/12/2026
 
 Mostrar à Direção com acesso ao RH a soma dos salários atuais e os resultados mensais de cada setor nos cartões. Exibir vendas e entregas de cada pessoa, acompanhando o setor salvo. Usar a integração publicada e preservar o sigilo na apresentação, na impressão e na exportação.

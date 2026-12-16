@@ -7,6 +7,7 @@ import { versoes } from "./versoes.mjs";
 import { carregarEquipe } from "./equipe.mjs";
 
 import { administradorRH, gravarGestor } from "./gestor.mjs";
+import { vagasDoRH } from "./vagas.mjs";
 import { resultadosDoMes } from "./resultados.mjs";
 
 const segredo = Deno.env.get("PAINEL_JWT_SECRET");
@@ -30,6 +31,7 @@ Deno.serve((req) => atenderOrganograma(req, {
   carregar: (opcoes: { comFotos: boolean }) => carregarEquipe(sb, opcoes),
   administrador: (login: string) => administradorRH(sb, login),
   alterarGestor: (pedido: unknown, autor: string) => gravarGestor(sb, pedido, autor),
+  vagasRH: () => vagasDoRH(sb),
   resultados: (mes: string, documento: unknown) => resultadosDoMes(sb, mes, documento),
   conferirMapa,
   ...versoes(sb),

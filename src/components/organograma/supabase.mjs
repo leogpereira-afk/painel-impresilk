@@ -134,6 +134,7 @@ export function organogramaRemoto(solicitar, usuario, memoria) {
         ...leitura,
         ...quadro(),
         podeGerirRH,
+        ...(podeGerirRH ? { vagasRH: Array.isArray(resposta.vagasRH) ? resposta.vagasRH : null } : {}),
         acessoRHIndisponivel: resposta.acessoRHIndisponivel === true,
       };
     } catch (e) {

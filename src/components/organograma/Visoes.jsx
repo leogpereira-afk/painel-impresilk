@@ -268,14 +268,19 @@ export function Vagas({ setores, editar, estado }) {
   return (
     <section className="ov-sheet">
       <div className="ov-spread">
-        <h2>Quadro de vagas</h2>
+        <h2>Planejamento de vagas do organograma</h2>
         {editar && (
           <button className="ov-btn ov-primary" onClick={() => editar('vagas')}>
             <Plus />
-            Abrir vaga
+            Abrir vaga no mapa
           </button>
         )}
       </div>
+      <p>
+        {abertas.reduce((n, v) => n + v.quantidade, 0)} em vagas do mapa ·{' '}
+        {setores.reduce((n, s) => n + s.faltam, 0)} posições a preencher no quadro.
+        O planejamento é separado do recrutamento do RH.
+      </p>
       <div className="ov-simple">
         {abertas.map((v) => (
           <button className="ov-job" key={v.id} onClick={() => editar?.('vagas', v)} disabled={!editar}>
@@ -295,7 +300,7 @@ export function Vagas({ setores, editar, estado }) {
         ))}
       </div>
       {!abertas.length && (
-        <p className="ov-empty">Nenhuma vaga aberta. Registre a necessidade de pessoas por setor.</p>
+        <p className="ov-empty">Nenhuma vaga registrada no mapa.</p>
       )}
       <h3>Quadro previsto e capacidade</h3>
       {setores.map((s) => (
