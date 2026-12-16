@@ -1,3 +1,7 @@
+## Patrimônio · agenda de manutenções e fotos · codex · 16/12/2026
+
+Publicação autorizada da agenda, serviços, custos e histórico responsivos. Fotos existentes por vínculo de inventário e acesso permitido. Previsões independentes dos serviços e das despesas. Sem alteração das fotos, cadastros, permissões ou servidor.
+
 ## Organograma Vivo · visões e múltiplos vínculos · codex · 16/12/2026
 
 Publicação autorizada após os testes. Primeiro validar vínculos funcionais e laterais no servidor. Depois liberar a visualização, a edição pelo mapa e as exportações seletivas. RH e ERP em leitura, sem migração ou criação de relações reais.

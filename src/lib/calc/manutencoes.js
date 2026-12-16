@@ -13,6 +13,7 @@
 //
 // Por isso tudo aqui gira em torno de SOMA POR ITEM e PRÓXIMA DATA.
 
+import { corte12Meses, dataValida } from "./informatica-patrimonio.js";
 import { diasEntre } from "../format.js";
 import { CATEGORIAS_PREDIAL_COMPARTILHADAS } from "./estrutura-patrimonio.js";
 
@@ -170,12 +171,39 @@ const soNumero = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 // Situação da PRÓXIMA manutenção de um item. Sem data prevista não inventamos
 // urgência: "sem previsão" é um estado honesto, não um alerta.
 export function situacaoProxima(proximaISO, hojeISO) {
-  if (!proximaISO) return { nivel: "sem", rotulo: "sem previsão", dias: null };
+  if (!dataValida(proximaISO)) return { nivel: "sem", rotulo: "Sem previsão", dias: null };
   const dias = diasEntre(hojeISO, proximaISO);
-  if (dias < 0) return { nivel: "vencida", rotulo: `atrasada ${-dias} ${-dias === 1 ? "dia" : "dias"}`, dias };
-  if (dias === 0) return { nivel: "vencida", rotulo: "é hoje", dias };
-  if (dias <= 30) return { nivel: "perto", rotulo: `em ${dias} ${dias === 1 ? "dia" : "dias"}`, dias };
-  return { nivel: "ok", rotulo: `em ${dias} dias`, dias };
+  if (dias < 0) return { nivel: "vencida", rotulo: `${-dias} ${-dias === 1 ? "dia" : "dias"} em atraso`, dias };
+  if (dias === 0) return { nivel: "hoje", rotulo: "Hoje", dias };
+  if (dias <= 30) return { nivel: "perto", rotulo: `Em ${dias} ${dias === 1 ? "dia" : "dias"}`, dias };
+  return { nivel: "ok", rotulo: `Em ${dias} dias`, dias };
+}
+
+// Um agendamento não é um serviço gratuito. Telas que só consultam serviços
+// continuam recebendo inclusive os serviços sem preço ou data.
+export function apenasServicos(mapa) {
+  return Object.fromEntries(Object.entries(mapa || {}).filter(([, m]) => m?.natureza !== "agendamento"));
+}
+
+const normalizarBusca = (texto) => String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+export function filtrarEquipamentos(lista, familia, busca) {
+  const termos = normalizarBusca(busca).split(/\s+/).filter(Boolean);
+  return lista.filter((item) => {
+    if (familia && familia !== "tudo" && item.familia !== familia) return false;
+    const texto = normalizarBusca([item.nome, item.categoria, item.identificacao, item.responsavel,
+      item.codigo, item.setor, FAMILIAS[item.familia]?.rotulo, ...resumoEspec(item)].filter(Boolean).join(" "));
+    return termos.every((parte) => texto.includes(parte));
+  });
+}
+
+export function selecionarPrazos(lista, prazo, ordem) {
+  const porNome = (a, b) => String(a.nome || "").localeCompare(b.nome || "", "pt-BR", {numeric:true});
+  return lista.filter((i) => !prazo || i.sit.nivel === prazo).sort((a,b) => {
+    if (ordem === "nome") return porNome(a, b);
+    if (ordem === "custo") return b.doze - a.doze || porNome(a, b);
+    return (a.proxima || "9999").localeCompare(b.proxima || "9999") || porNome(a, b);
+  });
 }
 
 // Junta itens (ativos) com os lançamentos de manutenção.
@@ -184,8 +212,9 @@ export function situacaoProxima(proximaISO, hojeISO) {
 // `mapa`    -- {id: lançamento} do painel-config (chave "manutencoes")
 // `hojeISO` -- dia local
 export function calcManutencoes(itens, mapa, hojeISO) {
-  const lancamentos = Object.entries(mapa || {})
-    .map(([id, m]) => ({ ...m, id, valor: soNumero(m?.valor) }))
+  const servicos = apenasServicos(mapa);
+  const lancamentos = Object.entries(servicos)
+    .map(([id, m]) => ({ ...m, id, valor: soNumero(m?.valor), valorInformado: Number.isFinite(m?.valor) }))
     .sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
 
   const ano = String(hojeISO).slice(0, 4);
@@ -198,10 +227,18 @@ export function calcManutencoes(itens, mapa, hojeISO) {
     porItem.get(chave).push(l);
   }
 
-  // Início da janela de 12 meses (data local, nunca UTC).
-  const jan = new Date();
-  jan.setMonth(jan.getMonth() - 12);
-  const inicioJanela = `${jan.getFullYear()}-${String(jan.getMonth() + 1).padStart(2, "0")}-${String(jan.getDate()).padStart(2, "0")}`;
+  // Uma previsão só é baixada por um serviço que a referencia no mesmo
+  // equipamento. Corrigir ou excluir o serviço restaura a previsão vinculada.
+  const previsoes = new Map();
+  for (const [id, m] of Object.entries(mapa || {})) {
+    if (m?.natureza !== "agendamento" || !dataValida(m.proxima)) continue;
+    if (porItem.get(m.ativoId)?.some(l => l.agendamentoId === id)) continue;
+    if (!previsoes.has(m.ativoId)) previsoes.set(m.ativoId, []);
+    previsoes.get(m.ativoId).push({...m, id});
+  }
+
+  const inicioJanela = corte12Meses(hojeISO);
+  const recente = (l) => dataValida(l.data) && l.data >= inicioJanela && l.data <= hojeISO;
 
   const lista = (itens || []).map((it) => {
     const hist = porItem.get(it.id) || [];
@@ -211,22 +248,25 @@ export function calcManutencoes(itens, mapa, hojeISO) {
        tela esquece tudo -- justamente na semana de decidir orçamento e troca de
        veículo. A janela móvel responde a pergunta que se faz o ano inteiro:
        quanto este carro me custou nos últimos doze meses? */
-    const doze = hist
-      .filter((l) => String(l.data || "") >= inicioJanela)
+    const recentes = hist.filter(recente);
+    const doze = recentes
       .reduce((s, l) => s + l.valor, 0);
     const ultima = hist[0] || null;
     // A próxima é a MAIOR data prevista entre os lançamentos: marcar a próxima
     // num lançamento antigo não pode ressuscitar um alerta já resolvido por um
     // lançamento mais novo.
-    const proxima = hist
+    const agendamentos = previsoes.get(it.id) || [];
+    const proxima = [...hist, ...agendamentos]
       .map((l) => l.proxima)
-      .filter(Boolean)
+      .filter(dataValida)
       .sort()
       .pop() || "";
     return {
       ...it,
       familia: it.tipo,
       historico: hist,
+      agendamentos,
+      temCustoDoze: recentes.some(l => l.valorInformado),
       quantos: hist.length,
       total,
       noAno,
@@ -262,9 +302,12 @@ export function calcManutencoes(itens, mapa, hojeISO) {
   return {
     lista,
     orfaos,
+    inicioJanela,
     lancamentos,
     kpis: {
       gastoMes: soma(doMes),
+      gastoDoze: soma(lancamentos.filter(recente)),
+      hoje: lista.filter(i => i.sit.nivel === "hoje").length,
       gastoAno: soma(doAno),
       lancamentosAno: doAno.length,
       itens: lista.length,
@@ -313,6 +356,7 @@ export function agruparGastos(lancamentos, itens) {
   const anos = new Map();
 
   for (const l of lancamentos || []) {
+    if (l.natureza === "agendamento") continue;
     const valor = soNumero(l.valor);
     const data = String(l.data || "");
     if (!/^\d{4}-\d{2}/.test(data)) {

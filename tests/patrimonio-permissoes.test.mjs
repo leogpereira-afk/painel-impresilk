@@ -128,6 +128,41 @@ test('lote de manutencoes com referencia invalida nao grava nem o primeiro item 
  const a=ambiente('painel-config',['manutencoes'],[registro('ativo','real',{tipo:'maquina'})]);
  const r=await a.chamar({action:'merge',chave:'manutencoes',patch:{primeiro:{ativoId:'real'},segundo:{ativoId:'inexistente'}}});assert.equal(r.status,409);assert.equal(a.escritas.length,0);
 });
+test('agendar e concluir usam registros distintos e mantêm a referência ao equipamento', async () => {
+  const maquina = registro('ativo', 'maq', {tipo:'maquina', nome:'Máquina exemplo'});
+  const plano = {natureza:'agendamento', ativoId:'maq', ativoNome:maquina.registro.nome, proxima:'2027-01-05', descricao:'Vistoria'};
+  const agendar = ambiente('painel-config', ['manutencoes'], [maquina]);
+  const r = await agendar.chamar({action:'merge', chave:'manutencoes', patch:{agenda:plano}});
+  assert.equal(r.status, 200);
+  assert.equal(agendar.escritas.length, 1);
+  const gravado = agendar.escritas[0].p;
+  assert.equal(gravado.p_id, 'agenda');
+  assert.deepEqual(structuredClone(gravado.p_registro), plano);
+
+  const concluir = ambiente('painel-config', ['manutencoes'], [maquina, registro('manutencoes', 'agenda', plano)]);
+  const feito = {ativoId:'maq', agendamentoId:'agenda', data:plano.proxima, valor:125};
+  const s = await concluir.chamar({action:'merge', chave:'manutencoes', patch:{servico:feito}});
+  assert.equal(s.status, 200);
+  assert.equal(concluir.escritas.length, 1);
+  assert.equal(concluir.escritas[0].p.p_id, 'servico');
+  assert.deepEqual(structuredClone(concluir.escritas[0].p.p_registro), feito);
+});
+
+test('agendamento exige Manutenções, ficha ativa e acesso adicional para Segurança', async () => {
+  const plano = {natureza:'agendamento', ativoId:'ficha', ativoNome:'Item de teste', proxima:'2027-01-05', descricao:'Vistoria'};
+  for (const [colecao, tipo, permissoes, status] of [
+    ['ativo', 'maquina', ['patrimonio'], 403],
+    ['ativo_lixeira', 'maquina', ['manutencoes'], 409],
+    ['ativo', 'seguranca', ['manutencoes'], 403],
+    ['ativo', 'seguranca', ['manutencoes', 'seguranca'], 200],
+  ]) {
+    const a = ambiente('painel-config', permissoes, [registro(colecao, 'ficha', {tipo})]);
+    const r = await a.chamar({action:'merge', chave:'manutencoes', patch:{agenda:plano}});
+    assert.equal(r.status, status);
+    assert.equal(a.escritas.length, status === 200 ? 1 : 0);
+  }
+});
+
 test('historico de item retirado continua corrigivel mas nao recebe novas manutencoes nem novo vinculo inexistente',async()=>{
  const h=registro('manutencoes','hist',{ativoId:'retirado',valor:42});
  let a=ambiente('painel-config',['manutencoes'],[h]);

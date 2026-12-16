@@ -1,0 +1,63 @@
+.mc-custos {
+  container: manut-custos / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  font-size: 13px;
+}
+.mc-custos .mv-between {gap: 5px 12px}
+.mc-custos select {margin-left: 8px}
+.mc-periodos {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px}
+.mc-periodos button {display: block; padding: 13px 15px; text-align: left; font-weight: 600}
+.mc-periodos button:hover {border-color: var(--brand)}
+.mc-custos .mc-periodos [aria-pressed=true] {border-color: var(--brand); box-shadow: inset 0 -3px var(--brand)}
+.mc-periodos strong {display: block; margin: 4px 0; font-size: clamp(16px,2.4cqi,22px); letter-spacing: -.55px}
+.mc-colunas {display: grid; grid-template-columns: minmax(0,1.18fr) minmax(0,1fr); align-items: start; gap: 12px}
+.mc-topo,.mc-custos .mc-mes,.mc-custos .mc-ranking,.mc-servico {padding: 12px 15px}
+.mc-custos .mc-linha,.mc-servico,.mc-vazio {border-top: 1px solid var(--line)}
+.mc-custos .mc-mes,.mc-custos .mc-ranking {border-radius: 0; display: flex; width: 100%; align-items: center; text-align: left; gap: 9px}
+.mc-mes:hover,.mc-ranking:hover,.mc-servico {background: var(--hover)}
+.mc-mes>span:first-child,.mc-valor {flex: 1; min-width: 0}
+.mc-mes>span {font-weight: 600}
+.mc-mes .mv-sub {display: block; margin-top: 2px}
+.mc-faixas {display: flex; width: 25%; height: 6px; border-radius: 6px; background: var(--fog); overflow: hidden}
+.mc-faixas span {background: var(--brand)}
+.mc-faixas [data-familia=maquina] {background: var(--teal)}
+.mc-faixas [data-familia=predial] {background: #62a4c9}
+.mc-faixas [data-familia=informatica] {background: #8564d7}
+.mc-faixas [data-familia=seguranca] {background: #d9931b}
+.mc-faixas [data-familia=removido] {background: #94a3b8}
+.mc-mes svg {flex: none}
+.mc-mes[aria-expanded=true] svg {transform: rotate(180deg)}
+.mc-mes>strong {max-width: 50%}
+.mc-colunas :is(.mc-ranking,.mc-servico,.mc-linha):last-child {border-radius: 0 0 12px 12px}
+.mc-linha:last-child .mc-mes[aria-expanded=false] {border-radius: 0 0 12px 12px}
+.mc-composicao:not(:empty) {padding: 0 15px 10px}
+.mc-identidade {display: flex; flex: 1 1 145px; align-items: center; gap: 8px}
+.mc-custos .mc-servico p {margin-top: 5px}
+.mc-custos .mc-ficha {display: inline-flex; gap: 6px; align-items: center; min-height: 36px; font-weight: 600; color: var(--brand)}
+.mc-vazio {text-align: center; padding: 24px 12px}
+.mc-barra {display: block; height: 6px; overflow: hidden; border-radius: 6px; background: var(--line); margin: 8px 0}
+.mc-barra span {display: block; height: 100%; border-radius: inherit; background: var(--brand)}
+.mc-detalhe {padding: 12px 15px}
+.mc-custos .mc-detalhe summary {cursor: pointer; font-weight: 600; color: var(--brand)}
+.mc-detalhe summary:hover,.mc-ficha:hover {text-decoration: underline}
+.mc-detalhe[open] summary {margin-bottom: 12px}
+.mc-detalhe>.mv-between,.mc-custos .mc-detalhe>p,.mc-detalhe>.mc-servico {margin-top: 6px}
+.mc-custos .mc-detalhe h3 {margin-top: 14px}
+@container manut-custos (max-width: 700px) {
+  .mc-colunas {grid-template-columns: minmax(0,1fr)}
+  .mc-topo,.mc-custos .mc-mes,.mc-custos .mc-ranking,.mc-servico,.mc-periodos button,.mc-detalhe {padding: 11px}
+  .mc-periodos {gap: 6px}
+}
+@container manut-custos (max-width: 480px) {
+  .mc-periodos {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .mc-periodos button:last-child {grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 7px}
+  .mc-periodos button:last-child .mv-sub {flex-basis:100%}
+  .mc-periodos button:last-child strong {margin:0}
+  .mc-faixas {display: none}
+  .mc-valor .mv-between {gap: 3px 6px}
+}
+@container manut-custos (max-width: 275px) {
+  .mc-periodos {grid-template-columns: minmax(0,1fr)}
+}

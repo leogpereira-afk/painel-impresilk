@@ -5,7 +5,10 @@
 // Os ITENS (o carro, a maquina, a camera) nao moram aqui: sao ativos do
 // painel-ativos. Veiculo e maquina ja estavam cadastrados em "Documentos e
 // ativos" e o cadastro físico é gerenciado em Bens e cadastros.
-// Manutenções só registra serviços vinculados ao ID existente.
+// Previsões e serviços apontam para o mesmo ID. Por padrão, os demais
+// módulos recebem só os serviços realizados.
+
+import { apenasServicos } from "../lib/calc/manutencoes.js";
 
 import { comCracha, mensagemDoStatus } from "../lib/sessao.js";
 import { API } from "../lib/api.js";
@@ -23,8 +26,9 @@ async function chamar(action, corpo) {
   return body;
 }
 
-export const lerManutencoes = () =>
-  chamar("get", { chave: "manutencoes" }).then((r) => r.valor || {});
+export const lerManutencoes = ({ incluirAgendamentos = false } = {}) =>
+  chamar("get", { chave: "manutencoes" }).then((r) =>
+    incluirAgendamentos ? (r.valor || {}) : apenasServicos(r.valor));
 
 export const salvarManutencao = (id, dados) =>
   chamar("merge", { chave: "manutencoes", patch: { [id]: dados } }).then((r) => r.valor || {});
