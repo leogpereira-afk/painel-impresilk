@@ -361,6 +361,7 @@ function HierarquiaSetor({ s, setores, detalhar, mapaPendente }) {
 }
 
 export function Detalhe({
+  resultados,
   s,
   dia,
   fontes,
@@ -524,6 +525,11 @@ export function Detalhe({
         <>
           <div className="ov-spread">
             <b>Equipe · {s.efetivo}</b>
+            {resultados && s.efetivo > 0 && (
+              <button type="button" className="ov-btn" onClick={() => resultados(s.id)}>
+                Custos e resultados <ChevronRight />
+              </button>
+            )}
             {editar && !somenteRH && (
               <button className="ov-btn" onClick={() => editar('pessoas', { setorId: s.id })}>
                 <UserPlus />

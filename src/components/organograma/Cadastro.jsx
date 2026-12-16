@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { UserRoundMinus, UserRoundPlus } from 'lucide-react';
 import { situacaoNoOrganograma } from './cadastro.mjs';
+import { BotaoGestor, GestorDireto } from './GestorDireto.jsx';
 import { Iniciais } from './Detalhe.jsx';
 import { normalizar } from './organograma-motor.mjs';
 import './cadastro-rh.css';
@@ -32,7 +33,7 @@ function AcaoPessoa({ pessoa, contexto }) {
 }
 
 function Pessoa({ p, contexto, classe = '', detalhe = '', linha = false }) {
-  const { abrir, chefia, foto } = contexto;
+  const { abrir, foto } = contexto;
   return (
     <button
       type="button"
@@ -50,12 +51,7 @@ function Pessoa({ p, contexto, classe = '', detalhe = '', linha = false }) {
           {!p.empresa && <span className="rh-sem-empresa">Empresa não informada</span>}
         </span>
       </span>
-      {linha && (
-        <>
-          <span className="rh-coluna-area">{p.area || 'Sem área'}</span>
-          <span className="rh-coluna-gestor">{chefia(p)?.nome || semGestor}</span>
-        </>
-      )}
+      {linha && <span className="rh-coluna-area">{p.area || 'Sem área'}</span>}
     </button>
   );
 }
@@ -73,7 +69,10 @@ function Lista({ lista, contexto }) {
       </div>
       {lista.map((p) => (
         <div key={p.id} className="rh-registro">
-          <Pessoa p={p} contexto={contexto} classe="rh-linha" linha />
+          <div className="rh-linha">
+            <Pessoa p={p} contexto={contexto} classe="rh-abrir-ficha" linha />
+            <BotaoGestor pessoa={p} contexto={contexto} />
+          </div>
           {contexto.alterar && (
             <div className="rh-acao">
               <AcaoPessoa pessoa={p} contexto={contexto} />
@@ -261,10 +260,18 @@ function Ficha({ pessoa, contexto, pessoas, fechar }) {
             .map(([label, valor]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>{valor}</dd>
+                <dd>
+                  {valor}
+                  {label === 'Gestor direto' && <BotaoGestor pessoa={pessoa} contexto={contexto} ficha />}
+                </dd>
               </div>
             ))}
         </dl>
+        {contexto.resultados && !contexto.inativas.has(pessoa.id) && (
+          <button type="button" onClick={() => contexto.resultados(pessoa.id)}>
+            Ver vendas e serviços entregues →
+          </button>
+        )}
         {!!equipe.length && (
           <>
             <h3>Equipe direta no RH · {equipe.length}</h3>
@@ -298,7 +305,29 @@ function Ficha({ pessoa, contexto, pessoas, fechar }) {
   );
 }
 
-export function Cadastro({ cadastro, retratos, fora = [], alterarVisibilidade, bloqueado }) {
+export function Cadastro({
+  cadastro,
+  retratos,
+  fora = [],
+  alterarVisibilidade,
+  bloqueado,
+  versao,
+  alterarGestor,
+  resultados,
+}) {
+  const [edicao, editar] = useState(null);
+  const [mensagem, informar] = useState('');
+  function editarGestor(pessoa, gestor) {
+    informar('');
+    editar({
+      pessoaId: pessoa.id,
+      nome: pessoa.nome,
+      anterior: gestor?.id ?? null,
+      nomeAnterior: gestor?.nome,
+      versao,
+      versaoRH: pessoa.versaoRH,
+    });
+  }
   const [situacao, mudarSituacao] = useState('ativas');
   const seletor = useRef(null);
   const [visao, mudar] = useState('org');
@@ -320,10 +349,7 @@ export function Cadastro({ cadastro, retratos, fora = [], alterarVisibilidade, b
       if (escopo !== 'rh' && escopo !== 's' && p.empresa !== empresas[escopo === 'i' ? 0 : Number(escopo)])
         return false;
       return (
-        !q ||
-        normalizar(
-          [p.nome, p.cargo, p.area, p.setor, p.subarea, chefia(p)?.nome].join(' ')
-        ).includes(q)
+        !q || normalizar([p.nome, p.cargo, p.area, p.setor, p.subarea, chefia(p)?.nome].join(' ')).includes(q)
       );
     })
     .sort(porNome);
@@ -336,6 +362,9 @@ export function Cadastro({ cadastro, retratos, fora = [], alterarVisibilidade, b
   }
   const contexto = {
     abrir,
+    versao,
+    resultados,
+    editarGestor: alterarGestor ? editarGestor : null,
     chefia,
     foto: (p) => retratos?.[p.id]?.fotoDataUrl,
     inativas,
@@ -390,17 +419,14 @@ export function Cadastro({ cadastro, retratos, fora = [], alterarVisibilidade, b
         <div className="rh-situacao">
           <div role="group" aria-label="Situação no organograma" ref={seletor}>
             {Object.entries(situacoes).map(([id, nome]) => (
-              <button
-                type="button"
-                key={id}
-                aria-pressed={situacao === id}
-                onClick={() => mudarSituacao(id)}
-              >
+              <button type="button" key={id} aria-pressed={situacao === id} onClick={() => mudarSituacao(id)}>
                 {nome} <span>{contagens[id]}</span>
               </button>
             ))}
           </div>
-          <small>A situação vale só para o organograma. O cadastro no RH permanece intacto.</small>
+          <small>
+            Inativar ou reativar só afeta o organograma.{alterarGestor && ' O lápis altera o gestor no RH.'}
+          </small>
         </div>
       )}
       <div className="rh-resumo" aria-live="polite">
@@ -417,6 +443,11 @@ export function Cadastro({ cadastro, retratos, fora = [], alterarVisibilidade, b
           {new Set(lista.map((p) => p.area)).size} de {areas.length} áreas com pessoas
         </span>
       </div>
+      {mensagem && (
+        <p role="status" className="rh-confirmacao">
+          {mensagem}
+        </p>
+      )}
       <div id="canvas">
         {!lista.length ? (
           <p className="rh-cadastro-vazio">
@@ -438,6 +469,18 @@ export function Cadastro({ cadastro, retratos, fora = [], alterarVisibilidade, b
         Uso interno · Os nomes e vínculos desta aba refletem a consulta ao RH. Ajustes nos cartões ficam
         apenas no organograma.
       </p>
+      {edicao && (
+        <GestorDireto
+          edicao={edicao}
+          pessoas={pessoas}
+          contexto={contexto}
+          salvar={alterarGestor}
+          fechar={(aviso) => {
+            editar(null);
+            informar(aviso || '');
+          }}
+        />
+      )}
       {atual && <Ficha pessoa={atual} contexto={contexto} pessoas={pessoas} fechar={() => abrir(null)} />}
     </section>
   );

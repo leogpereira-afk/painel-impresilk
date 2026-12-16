@@ -1,3 +1,5 @@
+import { pedidoGestor } from './gestor.mjs';
+
 // A Direção no Painel usa master estritamente booleano. Um módulo ou "*" não dá esse acesso.
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -46,7 +48,17 @@ async function atual(lerMapa) {
 
 export async function atenderOrganograma(
   req,
-  { autenticar, revogado, carregar, lerMapa, conferirMapa, gravarMapa }
+  {
+    autenticar,
+    revogado,
+    carregar,
+    lerMapa,
+    conferirMapa,
+    gravarMapa,
+    administrador,
+    alterarGestor,
+    resultados,
+  }
 ) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (req.method !== 'POST') return responder(405, { erro: 'Use POST.' });
@@ -63,6 +75,38 @@ export async function atenderOrganograma(
     if ((await revogado(sessao)) !== false) return expirada();
     const corpo = await lerCorpo(req).catch(() => null);
     if (corpo instanceof Response) return corpo;
+    if (corpo?.action === 'alterarGestor' || corpo?.action === 'resultados') {
+      const troca = corpo.action === 'alterarGestor';
+      if (
+        troca
+          ? !pedidoGestor(corpo)
+          : Object.keys(corpo).length !== 3 ||
+            typeof corpo.mes !== 'string' ||
+            !/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(corpo.mes) ||
+            !Number.isSafeInteger(corpo.versao) ||
+            corpo.versao < 1
+      )
+        return responder(400, { erro: 'Confira os dados informados.' });
+      const autor = await administrador?.(sessao.sub);
+      if (!autor) return responder(403, { erro: 'É necessário acesso de administração do RH.' });
+      if (!troca) {
+        const salvo = await atual(lerMapa);
+        if (salvo.versao !== corpo.versao) return conflito();
+        return responder(200, await resultados(corpo.mes, salvo.documento));
+      }
+      const r = await alterarGestor(corpo, autor);
+      if (r?.status === 409) return conflito();
+      if (r?.status === 422) return responder(422, { erro: 'Confira as pessoas ativas e a hierarquia.' });
+      if (
+        r?.status !== 200 ||
+        r.pessoaId !== corpo.pessoaId ||
+        r.gestorId !== corpo.gestorId ||
+        !Number.isSafeInteger(r.versaoRH) ||
+        r.versaoRH <= corpo.versaoRH
+      )
+        throw Error('Sem confirmação');
+      return responder(200, { pessoaId: r.pessoaId, gestorId: r.gestorId, versaoRH: r.versaoRH });
+    }
     const consulta = corpo?.action === 'consultar' && Object.keys(corpo).length === 1;
     const escrita =
       corpo?.action === 'salvar' &&
@@ -79,7 +123,19 @@ export async function atenderOrganograma(
     if (escrita && corpo.anterior !== registro.versao) return conflito();
     const quadro = await carregar({ comFotos: consulta });
     if (!Array.isArray(quadro?.pessoas) || !quadro.pessoas.length) throw Error('Leitura incompleta');
-    if (consulta) return responder(200, registro ? { ...quadro, organograma: registro } : quadro);
+    if (consulta) {
+      const resposta = registro ? { ...quadro, organograma: registro } : quadro;
+      if (administrador) {
+        try {
+          resposta.podeGerirRH = !!(await administrador(sessao.sub));
+        } catch {
+          // O vínculo adicional só é necessário para resultados e troca de gestor.
+          resposta.podeGerirRH = false;
+          resposta.acessoRHIndisponivel = true;
+        }
+      }
+      return responder(200, resposta);
+    }
 
     let documento;
     try {

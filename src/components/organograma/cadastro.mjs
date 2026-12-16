@@ -58,3 +58,19 @@ export function situacaoNoOrganograma(pessoas, fora, filtro) {
     contagens: { ativas: ativas.length, inativas: retiradas.length, todas: pessoas.length },
   };
 }
+
+// A busca e os filtros da tela não podem esconder um elo da cadeia de chefia.
+export function gestoresDisponiveis(pessoas, pessoaId, inativas) {
+  const porUid = new Map(pessoas.map((p) => [p.uid, p]));
+  return pessoas.filter((p) => {
+    if (inativas.has(p.id)) return false;
+    const visitados = new Set([pessoaId]);
+    let atual = p;
+    while (atual) {
+      if (visitados.has(atual.id)) return false;
+      visitados.add(atual.id);
+      atual = porUid.get(atual.gestor);
+    }
+    return true;
+  });
+}

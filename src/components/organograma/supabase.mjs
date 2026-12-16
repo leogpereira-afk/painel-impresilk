@@ -56,9 +56,13 @@ export function organogramaRemoto(solicitar, usuario, memoria) {
 
   async function enviar(corpo, signal) {
     const erro =
-      corpo.action === 'salvar'
-        ? 'Não foi possível confirmar a gravação. Confira a conexão e a versão antes de tentar de novo.'
-        : 'Não foi possível ler o organograma e o RH. Tente atualizar em instantes.';
+      corpo.action === 'alterarGestor'
+        ? 'Não foi possível confirmar a mudança no RH. Atualize o cadastro antes de tentar novamente.'
+        : corpo.action === 'resultados'
+          ? 'Não foi possível consultar os resultados agora.'
+          : corpo.action === 'salvar'
+            ? 'Não foi possível confirmar a gravação. Confira a conexão e a versão antes de tentar de novo.'
+            : 'Não foi possível ler o organograma e o RH. Tente atualizar em instantes.';
     let resposta;
     try {
       resposta = await solicitar({
@@ -72,7 +76,18 @@ export function organogramaRemoto(solicitar, usuario, memoria) {
       if (signal.aborted) throw e;
       throw falha(e.status || 503, erro);
     }
-    if (!resposta.ok) throw falha(resposta.status, erro);
+    if (!resposta.ok) {
+      if (corpo.action === 'alterarGestor' && [409, 422].includes(resposta.status))
+        throw Object.assign(
+          Error(
+            resposta.status === 409
+              ? 'O cadastro ou o organograma mudou. Feche e atualize o RH antes de escolher novamente.'
+              : 'Confira se as duas pessoas estão ativas e se a troca não cria um ciclo na hierarquia.'
+          ),
+          { status: resposta.status }
+        );
+      throw falha(resposta.status, erro);
+    }
     try {
       return await resposta.json();
     } catch {
@@ -110,7 +125,17 @@ export function organogramaRemoto(solicitar, usuario, memoria) {
       if (atual?.versao === versao) completo.historico = atual.completo.historico;
       else if (versao) completo.historico = [{ em: salvoEm, acao: 'Organograma salvo · versão ' + versao }];
       atual = { oficial, completo, fora, versao, salvoEm };
-      return { ...leitura, ...quadro() };
+      const podeGerirRH = resposta.podeGerirRH === true;
+      if (podeGerirRH) {
+        const revisoes = new Map(resposta.pessoas.map((p) => [p.id, p.versaoRH]));
+        for (const p of leitura.cadastro.pessoas) p.versaoRH = revisoes.get(p.id);
+      }
+      return {
+        ...leitura,
+        ...quadro(),
+        podeGerirRH,
+        acessoRHIndisponivel: resposta.acessoRHIndisponivel === true,
+      };
     } catch (e) {
       if (signal.aborted || seq !== pedido) throw interrompida();
       if ([401, 403].includes(e.status)) atual = null;
@@ -165,6 +190,38 @@ export function organogramaRemoto(solicitar, usuario, memoria) {
     nuvem: true,
     local: true,
     consultar,
+    resultados(mes, versao, signal) {
+      return enviar({ action: 'resultados', mes, versao }, signal);
+    },
+    async alterarGestor({ pessoaId, gestorId, anterior, versao, versaoRH }) {
+      if (salvando || !atual || atual.versao !== versao) throw falha(409);
+      salvando = true;
+      pedido++;
+      const ctrl = new AbortController();
+      const limite = setTimeout(() => ctrl.abort(), 30000);
+      try {
+        const r = await enviar(
+          { action: 'alterarGestor', pessoaId, gestorId, anterior, versao, versaoRH },
+          ctrl.signal
+        );
+        if (
+          r?.pessoaId !== pessoaId ||
+          r.gestorId !== gestorId ||
+          !Number.isSafeInteger(r.versaoRH) ||
+          r.versaoRH <= versaoRH
+        )
+          throw falha(502, 'O RH não confirmou o gestor. Atualize o cadastro.');
+        return r;
+      } catch (e) {
+        if ([401, 403].includes(e.status)) atual = null;
+        if (ctrl.signal.aborted)
+          throw falha(504, 'A confirmação demorou. Atualize o RH antes de tentar de novo.');
+        throw e;
+      } finally {
+        clearTimeout(limite);
+        salvando = false;
+      }
+    },
     temCoberturaOculta(id) {
       return atual?.completo.cobertura.some(
         ({ titularId, substitutoId }) =>

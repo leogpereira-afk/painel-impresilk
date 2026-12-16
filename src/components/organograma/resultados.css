@@ -1,0 +1,165 @@
+.ov .or-painel {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ov .or-painel header {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ov .or-painel h2 {
+  margin-right: auto;
+  padding-block: 6px;
+}
+.ov .or-painel header label {
+  display: grid;
+  gap: 4px;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ov .or-painel header :is(select, input) {
+  color: var(--ink);
+  min-width: 0;
+  max-width: 260px;
+}
+.ov .or-painel header .ov-btn {
+  min-height: 38px;
+}
+.ov .or-painel > p {
+  margin-block: 12px;
+}
+.ov .or-avisos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ov .or-avisos span,
+.ov small.or-parcial {
+  color: #884907;
+  background: #fff3d6;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.ov .or-grupo {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-block: 10px;
+  overflow-wrap: anywhere;
+}
+.ov .or-grupo .or-setor {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr)) 18px;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 16px;
+  border-radius: 11px;
+}
+.ov .or-setor:hover,
+.ov .or-setor[aria-expanded='true'] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.ov .or-setor[aria-expanded='true'] {
+  border-radius: 11px 11px 0 0;
+}
+.ov .or-setor[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.ov .or-setor strong {
+  font-size: 15px;
+}
+.ov .or-setor small {
+  font-weight: 500;
+}
+.ov small.or-parcial {
+  width: fit-content;
+  margin-top: 3px;
+}
+.ov .or-cabecalho,
+.ov .or-pessoa {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  padding: 10px 16px;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.ov .or-cabecalho {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ov .or-nome {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ov .or-pessoa > div {
+  color: var(--muted);
+}
+.ov .or-pessoa.or-destaque {
+  background: color-mix(in srgb, var(--soft) 55%, var(--paper));
+}
+.ov .or-valor strong {
+  color: var(--ink);
+}
+.ov .or-painel details {
+  padding: 12px 0;
+}
+.ov .or-painel summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+.ov small.or-rotulo {
+  display: none;
+}
+@container org (max-width: 770px) {
+  .ov .or-painel h2 {
+    width: 100%;
+  }
+  .ov .or-painel header label {
+    flex: 1 1 145px;
+  }
+  .ov .or-painel header :is(select, input) {
+    max-width: 100%;
+  }
+  .ov .or-grupo .or-setor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: relative;
+    gap: 10px;
+    padding: 12px;
+  }
+  .ov .or-setor svg {
+    position: absolute;
+    top: 13px;
+    right: 12px;
+  }
+  .ov .or-setor > span:nth-child(2) {
+    padding-right: 20px;
+  }
+  .ov .or-setor strong {
+    font-size: 14px;
+  }
+  .ov .or-cabecalho {
+    display: none;
+  }
+  .ov .or-pessoa {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+    gap: 8px;
+  }
+  .ov .or-nome {
+    grid-column: span 2;
+  }
+  .ov small.or-rotulo {
+    display: block;
+  }
+}

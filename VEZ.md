@@ -1,3 +1,7 @@
+## Organograma Vivo · gestor no RH e resultados por setor · codex · 16/12/2026
+
+Integrar a edição explícita do gestor direto ao RH, com controle de acesso, revisão e histórico. A Direção consulta salários agregados por setor e resultados mensais de vendas e entregas por pessoa. Publicação da integração autorizada após os testes, com o servidor verificado antes da tela. Nenhuma mudança de gestor durante a publicação.
+
 ## Central Comercial · publicação e atualização automática · codex · 16/12/2026
 
 Publicar as correções auditadas com o servidor antes da interface. Conferir as seis fontes do ERP mesmo sem o painel aberto, o acesso aos procedimentos, o e-mail e o desempenho. Preservar as demais entregas e os registros de negócio.

@@ -1,6 +1,7 @@
 import { sugerida } from '../components/organograma/cadastro.mjs';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ChartNoAxesCombined,
   UsersRound,
   ShieldAlert,
   UserRoundPlus,
@@ -48,12 +49,14 @@ import { Organizar, Mapa } from '../components/organograma/Organizar.jsx';
 import { Imprimir } from '../components/organograma/Impressao.jsx';
 import '../components/organograma/lideranca.css';
 
+import Resultados from '../components/organograma/Resultados.jsx';
 import { Cadastro } from '../components/organograma/Cadastro.jsx';
 import '../components/organograma/setores-rh.css';
 
 const abas = {
   Organograma: Network,
   'Cadastro RH': UsersRound,
+  'Custos e resultados': ChartNoAxesCombined,
   Organizar: LayoutGrid,
   'Quadro de vagas': BriefcaseBusiness,
   Cobertura: ShieldAlert,
@@ -146,6 +149,14 @@ function Quadro({ servico, usuario }) {
   const [ocupado, aguardar] = useState(false);
   const [envio, sinalizar] = useState(null);
   const pendente = !!envio;
+  const negarAcesso = useCallback((e) => {
+    if (![401, 403].includes(e.status)) return;
+    carregar(null);
+    exibir(null);
+    form(null);
+    apresentar(false);
+    falha(e.message);
+  }, []);
   const [fila] = useState(() => {
     const sessao = servico.nuvem && getToken();
     return filaAutomatica({
@@ -226,14 +237,6 @@ function Quadro({ servico, usuario }) {
     !salvando &&
     (!equipesPendentes || window.confirm('Descartar as alterações nas equipes que ainda não foram salvas?'));
   const emEdicao = !!editor || salvando || pendente;
-  function negarAcesso(e) {
-    if (![401, 403].includes(e.status)) return;
-    carregar(null);
-    exibir(null);
-    form(null);
-    apresentar(false);
-    falha(e.message);
-  }
   useEffect(() => {
     let cancelado = false,
       ctrl;
@@ -278,7 +281,7 @@ function Quadro({ servico, usuario }) {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', consultar);
     };
-  }, [servico, versao, emEdicao, fila]);
+  }, [servico, versao, emEdicao, fila, negarAcesso]);
   const estado = envio?.estado || base?.estado;
   const dados = useMemo(() => {
     if (!base) return null;
@@ -383,6 +386,29 @@ function Quadro({ servico, usuario }) {
       }
     : null;
   const fora = base?.fora || [];
+  const gerirRH = editar && base.podeGerirRH && servico.nuvem;
+  async function trocarGestor(pedido) {
+    if (!gerirRH || salvando || ocupado || fila.pendente() || pedido.versao !== base.versao)
+      throw Error('O quadro mudou. Atualize o RH antes de tentar de novo.');
+    gravar(true);
+    try {
+      const r = await servico.alterarGestor(pedido);
+      carregar((anterior) => {
+        if (!anterior) return anterior;
+        const pessoas = anterior.cadastro.pessoas;
+        const gestor = pessoas.find((p) => p.id === r.gestorId)?.uid ?? null;
+        const atuais = pessoas.map((p) => (p.id === r.pessoaId ? { ...p, gestor, versaoRH: r.versaoRH } : p));
+        return { ...anterior, cadastro: { ...anterior.cadastro, pessoas: atuais } };
+      });
+      falha('');
+      reler((v) => v + 1);
+    } catch (e) {
+      negarAcesso(e);
+      throw e;
+    } finally {
+      gravar(false);
+    }
+  }
   const alterarVisibilidade = editar && servico.somenteRH && servico.exibirPessoa ? mudarVisibilidade : null;
   async function mudarVisibilidade(pessoa, exibirPessoa) {
     if (salvando) return false;
@@ -394,8 +420,15 @@ function Quadro({ servico, usuario }) {
     const aviso = editor ? ' Os ajustes não salvos desta ficha serão descartados.' : '';
     if (
       !window.confirm(
-        acao + ' ' + pessoa.nome + ' no organograma?\n\n' + efeito + '\n\n' + alcance +
-          'O cadastro no RH e o número de postos previstos ficam intactos.' + aviso
+        acao +
+          ' ' +
+          pessoa.nome +
+          ' no organograma?\n\n' +
+          efeito +
+          '\n\n' +
+          alcance +
+          'O cadastro no RH e o número de postos previstos ficam intactos.' +
+          aviso
       )
     )
       return false;
@@ -428,6 +461,14 @@ function Quadro({ servico, usuario }) {
     criticos = setores.filter((s) => s.cor === 'vermelho').length;
   const soma = (fn) => setores.reduce((n, s) => n + fn(s), 0);
   const cadastro = base?.cadastro;
+  const [inicioResultados, definirInicio] = useState({});
+  const resultados =
+    gerirRH && servico.resultados
+      ? (setorId, pessoaId) => {
+          definirInicio({ setorId, pessoaId });
+          abrir('Custos e resultados');
+        }
+      : null;
   const resumo = [
     [
       'Pessoas',
@@ -557,8 +598,8 @@ function Quadro({ servico, usuario }) {
                   subárea. Abra um cartão para conferir os vínculos de cada pessoa.
                 </p>
                 <p>
-                  Para inativar ou reativar alguém, abra Cadastro RH → Lista de pessoas. O filtro
-                  “Inativas” mostra quem está fora do organograma.
+                  Para inativar ou reativar alguém, abra Cadastro RH → Lista de pessoas. O filtro “Inativas”
+                  mostra quem está fora do organograma.
                 </p>
                 {servico.nuvem && (
                   <p>
@@ -597,7 +638,10 @@ function Quadro({ servico, usuario }) {
             )}
             <div className="ov-sync-acoes">
               {!!fora.length && alterarVisibilidade && (
-                <button className="ov-btn ov-fora" onClick={() => exibir({ nome: 'Inativas no organograma' })}>
+                <button
+                  className="ov-btn ov-fora"
+                  onClick={() => exibir({ nome: 'Inativas no organograma' })}
+                >
                   <UserRoundMinus /> Inativas no organograma ({fora.length})
                 </button>
               )}
@@ -732,15 +776,26 @@ function Quadro({ servico, usuario }) {
               </button>
             ))}
           </div>
+          {base.acessoRHIndisponivel && (
+            <div role="status" className="ov-warn">
+              Não foi possível conferir a permissão para alterar gestores e ver resultados. Use “Atualizar RH”
+              para tentar de novo.
+            </div>
+          )}
           <nav className="ov-tabs" aria-label="Seções do organograma">
             {Object.entries(abas)
-              .filter(([n]) => (editar || n !== 'Organizar') && (cadastro || n !== 'Cadastro RH'))
+              .filter(
+                ([n]) =>
+                  (resultados || n !== 'Custos e resultados') &&
+                  (editar || n !== 'Organizar') &&
+                  (cadastro || n !== 'Cadastro RH')
+              )
               .map(([nome, Icon]) => (
                 <button
                   aria-label={nome}
                   aria-current={nome === aba ? 'page' : undefined}
                   key={nome}
-                  onClick={() => abrir(nome)}
+                  onClick={() => (nome === 'Custos e resultados' ? resultados() : abrir(nome))}
                 >
                   <Icon />
                   {nome}
@@ -748,9 +803,24 @@ function Quadro({ servico, usuario }) {
                 </button>
               ))}
           </nav>
+          {aba === 'Custos e resultados' && resultados && (
+            <Resultados
+              inicio={inicioResultados}
+              servico={servico}
+              setores={setores}
+              versao={base.versao}
+              pendente={salvando || pendente}
+              negar={negarAcesso}
+            />
+          )}
           {aba === 'Cadastro RH' && cadastro && (
             <Cadastro
               cadastro={cadastro}
+              versao={base.versao}
+              resultados={
+                resultados && ((id) => resultados(estado.pessoas.find((p) => p.id === id)?.setorId, id))
+              }
+              alterarGestor={gerirRH && servico.alterarGestor ? trocarGestor : null}
               retratos={base.retratos}
               fora={fora}
               alterarVisibilidade={alterarVisibilidade}
@@ -835,6 +905,7 @@ function Quadro({ servico, usuario }) {
                 />
               ) : atual ? (
                 <Detalhe
+                  resultados={resultados}
                   alterarVisibilidade={alterarVisibilidade}
                   somenteRH={servico.somenteRH}
                   mapaPendente={pendente}

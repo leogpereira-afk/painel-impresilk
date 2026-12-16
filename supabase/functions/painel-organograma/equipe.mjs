@@ -2,6 +2,7 @@
 const colunas = {
   colaboradores: [
     'id',
+    'versaoRH:rh_versao',
     'apagado',
     'nome:registro->>nome',
     'empresa:registro->>empresa',
@@ -81,6 +82,7 @@ export function projetarEquipe(fichas, areas, cargos) {
     return {
       id,
       nome,
+      ...(Number.isSafeInteger(p.versaoRH) ? { versaoRH: p.versaoRH } : {}),
       empresa: texto(p.empresa),
       gestor: gestor !== id && ids.has(gestor) ? gestor : null,
       cargo_id: cargo ? texto(p.cargoId) : null,

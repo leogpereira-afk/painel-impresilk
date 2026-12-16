@@ -6,6 +6,9 @@ import { conferirMapa } from "./modelo.mjs";
 import { versoes } from "./versoes.mjs";
 import { carregarEquipe } from "./equipe.mjs";
 
+import { administradorRH, gravarGestor } from "./gestor.mjs";
+import { resultadosDoMes } from "./resultados.mjs";
+
 const segredo = Deno.env.get("PAINEL_JWT_SECRET");
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -25,6 +28,9 @@ Deno.serve((req) => atenderOrganograma(req, {
     return data;
   },
   carregar: (opcoes: { comFotos: boolean }) => carregarEquipe(sb, opcoes),
+  administrador: (login: string) => administradorRH(sb, login),
+  alterarGestor: (pedido: unknown, autor: string) => gravarGestor(sb, pedido, autor),
+  resultados: (mes: string, documento: unknown) => resultadosDoMes(sb, mes, documento),
   conferirMapa,
   ...versoes(sb),
 }));
