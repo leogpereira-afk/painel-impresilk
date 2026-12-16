@@ -30,8 +30,11 @@ export function estadoPosVenda(p,hoje){
  return p.acaoPosVenda.data&&p.acaoPosVenda.data<hoje?'atrasados':'programados';
 }
 export function resumirPosVenda(pedidos,{busca='',situacao='pendentes'}={},hoje){
- const termos=normal(busca).split(/\s+/).filter(Boolean);
- const encontrados=pedidos.filter(p=>termos.every(t=>normal([p.numero,p.cliente,p.vendedorNome,p.acaoPosVenda?.vendedorNome,p.acaoPosVenda?.descricao,p.acaoPosVenda?.resultado,p.ultimaInteracao?.relatoAtendimento].join(' ')).includes(t)));
+ const termos=normal(busca).replace(/(^|\s)(?:o\.?\s?s\.?\s*)?#?\s*(?=\d)/g,'$1').split(/\s+/).filter(Boolean);
+ const encontrados=termos.length?pedidos.filter(p=>{
+  const texto=normal([p.numero,p.cliente,p.vendedorNome,p.acaoPosVenda?.vendedorNome,p.acaoPosVenda?.descricao,p.acaoPosVenda?.resultado,p.ultimaInteracao?.relatoAtendimento].join(' '));
+  return termos.every(t=>texto.includes(t));
+ }):pedidos;
  const contagens={todos:encontrados.length,pendentes:0,sem_acao:0,programados:0,atrasados:0,concluidos:0,a_conferir:0};
  for(const p of encontrados){const e=estadoPosVenda(p,hoje);contagens[e]++;if(e!=='concluidos')contagens.pendentes++;}
  const ordem={atrasados:0,sem_acao:1,a_conferir:2,programados:3,concluidos:4};

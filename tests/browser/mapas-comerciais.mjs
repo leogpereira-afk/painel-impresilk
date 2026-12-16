@@ -12,6 +12,29 @@ try{
   const p=await ctx.newPage();
   p.setDefaultTimeout(6500);
   const botao=name=>p.getByRole('button',{name,exact:true});
+  await p.addInitScript(()=>{window.impressoes=0;window.print=()=>{window.impressoes++;};});
+  const imprimir=async(titulo,tela)=>{
+    const imprimirPop=botao('Imprimir POP');
+    assert.ok(await imprimirPop.isVisible(),'O leitor precisa oferecer impressão');
+    assert.ok(await p.locator('.mm-visor').evaluate(e=>e.scrollWidth===e.clientWidth));
+    const antes=await p.evaluate(()=>window.impressoes);
+    await imprimirPop.click();
+    assert.equal(await p.evaluate(()=>window.impressoes),antes+1);
+    await p.emulateMedia({media:'print'});
+    const texto=await p.locator('body').innerText();
+    assert.ok(texto.includes(titulo));
+    assert.match(texto,/Escolha um ramo\./);
+    assert.match(texto,/Como navegar\?\s*Use as setas\./);
+    assert.match(texto,/Consultei o exemplo\./);
+    assert.match(texto,/Encontre o segundo mapa\./);
+    assert.doesNotMatch(texto,/Central Comercial|Drive|O mapa central abre o índice|Como voltar ao começo|Imprimir POP|Voltar ao mapa|Mapas Mentais/i);
+    const pdf=await p.pdf({preferCSSPageSize:true,printBackground:true,
+      path:process.env.NAV_SCREENSHOTS&&process.env.NAV_SCREENSHOTS+'/pop-'+tela+'.pdf'});
+    const folhas=[...pdf.toString('latin1').matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+    assert.equal(folhas.length,1);
+    assert.ok(Math.abs(Number(folhas[0][1])-595)<2&&Math.abs(Number(folhas[0][2])-842)<2,'Formato A4 retrato');
+    await p.emulateMedia({media:'screen'});
+  };
   const pagina=n=>p.locator('.mm-navegar').getByText(n+' / 2',{exact:true}).waitFor();
   await p.goto(base+'/revisao-local.html?perfil=comercial-ana#/comercial',{waitUntil:'networkidle'});
   await botao('Mapas Mentais').click();
@@ -20,7 +43,11 @@ try{
   await pagina(2);
   await botao('Ler POP').click();
   await p.getByRole('checkbox').first().check();
+  await imprimir('Produto de exemplo','desktop');
+  assert.ok(await p.getByRole('checkbox').first().isChecked());
   await botao('Voltar ao mapa').click();
+  assert.equal(await botao('Imprimir POP').count(),0);
+  assert.equal(await p.locator('.mm-imprimir-pop,.mm-folha-pop').count(),0);
   await botao('Fechar mapas').click();
   await botao('Mapas Mentais').click();
   await pagina(2);
@@ -40,11 +67,23 @@ try{
   await p.locator('.mm-respostas button').last().click();
   await p.locator('.mm-retorno button').click();
   await pagina(1);
+  await p.keyboard.press('End');
+  await pagina(2);
+  await p.keyboard.press('Home');
+  await pagina(1);
   await botao('Voltar ao teste').click();
+  await botao('Treinamento').click();
+  await pagina(2);
+  await botao('Mapa central').click();
+  await botao('Ler POP').click();
+  await imprimir('Índice de demonstração','celular');
+  await botao('Mapa central').click();
+  await p.locator('.mm-diagrama').waitFor();
+  await botao('Teste').click();
   await p.locator('.mm-passo .mm-primario').click();
   await botao('Refazer teste').click();
   await p.keyboard.press('Escape');
   await p.locator('.mm-modal').waitFor({state:'detached'});
   assert.deepEqual(erros,[]);
-  console.log('OK · abertura, leitura, retomada, busca, gesto, teste e revisão');
+  console.log('OK · abertura, leitura, impressão A4 em desktop e celular, retomada, busca, gesto, teste e revisão');
 }finally{await browser.close();}

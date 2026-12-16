@@ -145,3 +145,8 @@
  .atend-canais .atend-canal{flex-direction:column;gap:4px;font-size:clamp(10px,3cqw,11.5px);padding:7px 2px}
  .atend-canais .atend-canal svg:first-child{display:block}
 }
+
+.com-horarios{max-width:100%;overflow-wrap:anywhere;line-height:1.5}
+.com-horarios summary{cursor:pointer;padding:5px 0;font-weight:600}
+.com-horarios[data-aviso="true"] summary{color:#85420c;background:#fff3d9;border-radius:6px;padding:5px 9px}
+.com-horarios[open]{padding-bottom:6px;color:#334155}

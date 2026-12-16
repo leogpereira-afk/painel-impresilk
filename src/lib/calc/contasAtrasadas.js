@@ -6,6 +6,7 @@
 
 import { diasEntre, dataCurta } from "../format.js";
 import { proximaAcao } from "../recomendacao.js";
+import { numerosDeOSComercial } from "../../../supabase/functions/_shared/vinculo-financeiro-os.mjs";
 
 // Quem vendeu cada titulo. O contas-receber do Mubisys nao guarda vendedor: o
 // vinculo e o campo `os` do titulo (que e o numero da Ordem de Servico, e pode
@@ -52,14 +53,16 @@ function mapaVendedorPorOS(ordens) {
   const m = new Map();
   for (const o of ordens || []) {
     const n = String(o.numero || "").trim();
-    if (n && o.vendedor) m.set(n, o.vendedor);
+    // Não eleger o último registro para um número de O.S. ambíguo.
+    if (n) m.set(n, m.has(n) ? null : o.vendedor);
   }
   return m;
 }
 
 function vendedoresDoTitulo(osTexto, mapa) {
-  const numeros = String(osTexto || "").match(/\d+/g) || [];
-  return [...new Set(numeros.map((n) => mapa.get(n)).filter(Boolean))];
+  const nomes = numerosDeOSComercial(osTexto).map((n) => mapa.get(n));
+  // Um vínculo apenas parcial não comprova a carteira do título.
+  return nomes.every(Boolean) ? [...new Set(nomes)] : [];
 }
 
 // Onde a divida esta concentrada: por ano e por mes de VENCIMENTO (quando a
@@ -130,63 +133,67 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
     return { ...r, dias, chaveCliente };
   });
 
-  /* O QUE VENCE NA SEMANA JÁ ESTÁ AQUI, E ERA JOGADO FORA.
-     O cache traz os títulos pendentes até 90 dias à frente; a linha abaixo
-     (`dias > 0`) descartava tudo que ainda não venceu. Um telefonema dois dias
-     ANTES do vencimento evita o atraso inteiro — e o caso mais caro é o cliente
-     que já está devendo e tem mais um vencendo sexta: é quem não deveria
-     receber trabalho novo sem uma conversa. */
+  // As duas listas consultam a mesma O.S. e as mesmas marcações.
+  function dadosTitulo(r) {
+    const ov = overrides[r.id] || {};
+    const motivo = motivoMap.get(ov.motivoId);
+    const vendedores = vendedoresDoTitulo(r.os, vendPorOS);
+    return {
+      id: r.id,
+      cliente: r.cliente,
+      cnpj: r.cnpj,
+      nf: r.nf,
+      os: r.os,
+      vendedores,
+      vendedor: vendedores.join(", "),
+      valor: r.valor,
+      /* O QUE JÁ FOI PAGO deste título. Vai adiante para a tela poder
+         mostrar a conta -- "R$ 28.000 − R$ 21.000 pago" -- em vez de um
+         líquido sem origem. Título antigo do cache, gravado antes do campo
+         existir, vem sem: aí a tela não mostra nada, que é o certo. */
+      valorTitulo: r.valorTitulo ?? null,
+      pago: r.pago ?? 0,
+      dias: r.dias,
+      emissao: r.emissao,
+      vencimento: r.vencimento,
+      motivoId: ov.motivoId || null,
+      motivoNome: motivo?.nome || "Sem motivo",
+      grupo: motivo?.grupo || null,
+      grupoNome: motivo ? grupoNome(motivo.grupo) : r.dias > 0 ? "Sem classificacao" : "No prazo",
+      tag: motivo?.tag || null,
+      cobrado: !!ov.cobrado,
+      /* HÁ QUANTOS DIAS foi cobrado. `null` = marcado antes de existir data
+         (as marcações antigas não têm), e a tela diz só "Cobrado".
+         É esta conta que separa "acabei de falar com ele" de "falei há vinte
+         dias e o dinheiro não entrou" -- a segunda é a cobrança que mais
+         rende, e até aqui ela não existia na tela. */
+      cobradoHa: ov.cobradoEm ? diasEntre(ov.cobradoEm, hojeISO) : null,
+      observacao: ov.observacao || "",
+      reincidente: (vencidosPorCliente[r.chaveCliente]?.size || 0) > 1,
+      antiga: ehAntiga(r.vencimento),
+      proximaAcao: r.dias > 0 ? proximaAcao(ov.motivoId, r.dias, config) : null,
+    };
+  }
+
+  // Na semana incluem-se os títulos de hoje e os próximos sete dias.
   const aVencer = abertos
     .filter((r) => r.dias <= 0 && r.dias >= -7)
-    .map((r) => ({
-      ...r,
-      diasAte: -r.dias,
-      jaDeve: (vencidosPorCliente[r.chaveCliente]?.size || 0) > 0,
-    }))
-    .sort((a, b) => a.diasAte - b.diasAte);
-
-  const todosAtrasados = abertos
-    .filter((r) => r.dias > 0)
     .map((r) => {
-      const ov = overrides[r.id] || {};
-      const motivo = motivoMap.get(ov.motivoId);
-      const vendedores = vendedoresDoTitulo(r.os, vendPorOS);
+      const jaDeve = (vencidosPorCliente[r.chaveCliente]?.size || 0) > 0;
       return {
-        id: r.id,
-        cliente: r.cliente,
-        cnpj: r.cnpj,
-        nf: r.nf,
-        os: r.os,
-        vendedores,
-        vendedor: vendedores.join(", "),
-        valor: r.valor,
-        /* O QUE JÁ FOI PAGO deste título. Vai adiante para a tela poder
-           mostrar a conta -- "R$ 28.000 − R$ 21.000 pago" -- em vez de um
-           líquido sem origem. Título antigo do cache, gravado antes do campo
-           existir, vem sem: aí a tela não mostra nada, que é o certo. */
-        valorTitulo: r.valorTitulo ?? null,
-        pago: r.pago ?? 0,
-        dias: r.dias,
-        emissao: r.emissao,
-        vencimento: r.vencimento,
-        motivoId: ov.motivoId || null,
-        motivoNome: motivo?.nome || "Sem motivo",
-        grupo: motivo?.grupo || null,
-        grupoNome: motivo ? grupoNome(motivo.grupo) : "Sem classificacao",
-        tag: motivo?.tag || null,
-        cobrado: !!ov.cobrado,
-        /* HÁ QUANTOS DIAS foi cobrado. `null` = marcado antes de existir data
-           (as marcações antigas não têm), e a tela diz só "Cobrado".
-           É esta conta que separa "acabei de falar com ele" de "falei há vinte
-           dias e o dinheiro não entrou" -- a segunda é a cobrança que mais
-           rende, e até aqui ela não existia na tela. */
-        cobradoHa: ov.cobradoEm ? diasEntre(ov.cobradoEm, hojeISO) : null,
-        observacao: ov.observacao || "",
-        reincidente: (vencidosPorCliente[r.chaveCliente]?.size || 0) > 1,
-        antiga: ehAntiga(r.vencimento),
-        proximaAcao: proximaAcao(ov.motivoId, r.dias, config),
+        ...r,
+        ...dadosTitulo(r),
+        aVencer: true,
+        diasAte: Math.abs(r.dias),
+        jaDeve,
+        proximaAcao: jaDeve
+          ? "Ligar antes de vencer: este cliente já tem atraso em aberto."
+          : "Lembrete amigável antes do vencimento.",
       };
     })
+    .sort((a, b) => a.diasAte - b.diasAte);
+
+  const todosAtrasados = abertos.filter((r) => r.dias > 0).map(dadosTitulo)
     .sort((a, b) => b.valor - a.valor);
 
   // Daqui para baixo TODO calculo usa so a cobranca ativa: totais, DSO, faixas,
@@ -294,21 +301,14 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
   // Serve para repassar a cobranca a quem tem a relacao com o cliente. Um
   // titulo que cita varias OS conta para cada vendedor envolvido (por isso a
   // soma das carteiras pode passar do total; o rotulo na tela avisa).
-  const porVendedorMapa = {};
-  for (const t of atrasados) {
-    for (const v of t.vendedores.length ? t.vendedores : ["Nao localizado"]) {
-      const b = (porVendedorMapa[v] ||= { nome: v, qtd: 0, valor: 0 });
-      b.qtd += 1;
-      b.valor += t.valor;
-    }
-  }
-  const porVendedor = Object.values(porVendedorMapa).sort((a, b) => b.valor - a.valor);
+  const porVendedor = agruparPorVendedor(atrasados);
 
   return {
     /* Vence nos próximos 7 dias: quantidade, valor e quantos são de quem JÁ
        está devendo -- esse cruzamento é o que vira ligação preventiva. */
     aVencer: {
       lista: aVencer,
+      porVendedor: agruparPorVendedor(aVencer),
       qtd: aVencer.length,
       valor: aVencer.reduce((s2, r) => s2 + (r.valor || 0), 0),
       deQuemJaDeve: aVencer.filter((r) => r.jaDeve).length,
@@ -349,6 +349,18 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
     cobrarHojeTotal,
     dsoHistorico,
   };
+}
+
+function agruparPorVendedor(titulos) {
+  const porVendedorMapa = Object.create(null);
+  for (const t of titulos) {
+    for (const v of t.vendedores.length ? t.vendedores : ["Nao localizado"]) {
+      const b = (porVendedorMapa[v] ||= { nome: v, qtd: 0, valor: 0 });
+      b.qtd += 1;
+      b.valor += t.valor;
+    }
+  }
+  return Object.values(porVendedorMapa).sort((a, b) => b.valor - a.valor);
 }
 
 function soma(arr) {

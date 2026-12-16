@@ -5,8 +5,14 @@ import Silk from '../Silk.jsx';
 
 const MapasMentais=lazy(()=>import('./mapas/MapasMentais.jsx'));
 
-export default function CanaisComerciais({emailAtivo,rascunho,usuario}) {
+export default function CanaisComerciais({emailAtivo,rascunho,usuario,retomar}) {
   const [abrir,setAbrir]=useState(false);
+  const podeRetomar=rascunho&&(!emailAtivo||!!retomar);
+  function abrirEmail(e){
+    if(!emailAtivo||!podeRetomar||e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
+    e.preventDefault();
+    retomar();
+  }
   return <section aria-label="Atendimento comercial" className="atend sem-impressao">
     <div className="atend-barra">
       <div className="atend-marca"><Silk portrait decorative/><div><span>IMPRESILK</span><strong>Central Comercial</strong></div></div>
@@ -15,7 +21,7 @@ export default function CanaisComerciais({emailAtivo,rascunho,usuario}) {
         <a className="atend-canal atend-whatsapp" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer"
           title="Abrir WhatsApp Web em outra aba"><MessageCircle size={20} aria-hidden="true"/>WhatsApp Web<ArrowUpRight aria-hidden="true" size={14}/></a>
         <Link className="atend-canal atend-locaweb" to="/comercial/email" aria-label="Meu e-mail" aria-current={emailAtivo?'page':undefined}
-          title={rascunho?'Retomar rascunho':'Consultar sua caixa da Locaweb no Comercial'}><Mail size={19} aria-hidden="true"/>Meu e-mail{rascunho&&<span className="atend-rascunho" aria-hidden="true"/>}</Link>
+          onClick={abrirEmail} title={podeRetomar?'Retomar rascunho':'Consultar sua caixa da Locaweb no Comercial'}><Mail size={19} aria-hidden="true"/>Meu e-mail{rascunho&&<span className="atend-rascunho" aria-hidden="true"/>}</Link>
       </div>
     </div>
     {abrir&&<Suspense fallback={<span role="status" className="sr-only">Abrindo mapas…</span>}>

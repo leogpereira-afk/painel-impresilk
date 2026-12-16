@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {agrupar,chaveEmail,completarModelos,corpoPedido,destinoAutomatico,emailDe,indicadores,prepararResposta,silkLocal} from './organizarEmail.js';
+import {agrupar,chaveEmail,completarModelos,corpoPedido,destinoAutomatico,emailDe,indexarContatos,indicadores,prepararResposta,silkLocal} from './organizarEmail.js';
 import {previaEmail} from '../../review/email-comercial.mjs';
 
 const email='pedidos@oficina.example';
@@ -54,6 +54,22 @@ test('modelos personalizados e revisão local preservam links e e-mails',()=>{
   const revisado=silkLocal('corrigir',texto);
   assert.equal(revisado,'Segue o orçamento em https://loja.example/orcamento e orcamento@oficina.example');
   assert.match(silkLocal('prazos','A visita é quinta às 9h.'),/quinta/);
+});
+test('caixa compartilhada e vários destinatários exigem saudação neutra',()=>{
+  const contatos=[...carteira,{nome:'Bia',email:email.toUpperCase()}];
+  const indice=indexarContatos(contatos);
+  assert.equal(indice.size,1);
+  assert.match(indice.get(email).busca,/amanda.*bia/);
+  assert.equal(contatos[0].nome,'Amanda Maia');
+  for(const [pessoas,para] of [[contatos,email],[indice,email],[carteira,email+'; outro@empresa.example']]){
+    const [modelo]=completarModelos(undefined,pessoas,para,'Ana');
+    assert.match(modelo.texto,/^Olá!/);
+    assert.doesNotMatch(modelo.texto,/Amanda|Bia/);
+  }
+  assert.equal(destinoAutomatico(remetente,{},contatos),'');
+  assert.equal(destinoAutomatico(remetente,{},indice),'');
+  assert.deepEqual(indicadores([remetente],{},indice).clientes,[remetente]);
+  assert.deepEqual(indicadores([remetente],{},contatos).clientes,[remetente]);
 });
 test('indicadores excluem respostas e a pendência é consultada além das últimas 20 mensagens',async()=>{
   const u='pendencia-teste';

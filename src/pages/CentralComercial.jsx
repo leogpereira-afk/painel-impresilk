@@ -4,6 +4,7 @@ import {LayoutDashboard,CalendarCheck,Landmark,BookOpen,Clock3,ClipboardList,Sho
 import {podeAbrir} from '../lib/sessao.js';
 import {secoesComerciais,secaoComercialAtual,destinoSecaoComercial,destinoComercialLegado} from '../lib/calc/navegacao-comercial.js';
 import GuardaDeRota from '../components/GuardaDeRota.jsx';
+import {AtalhosNfContext} from '../hooks/atalhosNfContext.js';
 import {FiltrosCentralContext} from '../hooks/useFiltroCentral.js';
 import './central-comercial.css';
 import './comercial-acentos.css';
@@ -54,6 +55,7 @@ function CentralComercialTela({sessao}) {
   const {rascunho}=editor;
   const [enviando,setEnviando]=useState(false);
   const [avisoEmail,setAvisoEmail]=useState('');
+  const [retomarNoTopo,setRetomarNoTopo]=useState(null);
   async function escrever(para='',fechar){
     if(!podeEmail||enviando)return;
     if(!rascunho||rascunho.para!==para){
@@ -63,6 +65,7 @@ function CentralComercialTela({sessao}) {
     setAvisoEmail('');fechar?.();navegar('/comercial/email');
   }
   const memoria=useRef({});
+  const atalhosNf=useRef(null);
   const filtros=useRef(new Map());
   const foco=useRef(null);
   const ultimaSecao=useRef(secao?.id);
@@ -86,7 +89,7 @@ function CentralComercialTela({sessao}) {
   // Uma pessoa só com Bancos entra diretamente em Bancos; não ganha Orçamentos.
   if(secao?.id==='visao-geral'&&!permitida)return <Navigate to={secoes[0]?.caminho||'/'} replace/>;
   return <div className="central-comercial">
-    {permitida&&podeEmail&&<CanaisComerciais usuario={sessao.usuario} emailAtivo={secao.id==='email'} rascunho={!!rascunho}/>}
+    {permitida&&podeEmail&&<CanaisComerciais usuario={sessao.usuario} emailAtivo={secao.id==='email'} rascunho={!!rascunho} retomar={retomarNoTopo}/>}
     <nav className="central-comercial__nav sem-impressao" aria-label="Central Comercial">
       {secoes.map(s=>{const Icone=ICONES[s.icone];return <Link key={s.id} to={s.id===secao?.id?`${s.caminho}${location.search}${location.hash}`:destinoSecaoComercial(s,memoria.current)}
         className={`central-comercial__link central-comercial__link--${s.id}`}
@@ -98,7 +101,7 @@ function CentralComercialTela({sessao}) {
       className={`central-comercial__conteudo ${secao?.id==='brief'?'central-comercial__conteudo--brief':''}`}>
       {!secao?<div className="cc-empty"><h1>Área não encontrada</h1><p>Escolha uma das áreas da Central Comercial acima.</p></div>
         :!permitida?<div className="cc-empty"><LockKeyhole size={24} aria-hidden="true"/><h1>Acesso não liberado</h1><p>Sua conta não tem acesso a {secao.nome}. As outras áreas autorizadas continuam disponíveis acima.</p></div>
-        :<EmailComercialContext.Provider value={podeEmail?{escrever,...editor,enviando,setEnviando,avisoEmail,setAvisoEmail}:null}><FiltrosCentralContext.Provider value={filtros.current}><GuardaDeRota chave={secao.id}><Suspense fallback={<div className="central-comercial__carregando" role="status"><span aria-hidden="true"/><p>Abrindo {secao.nome}…</p></div>}><TelaAtiva secao={secao} sessao={sessao}/></Suspense></GuardaDeRota></FiltrosCentralContext.Provider></EmailComercialContext.Provider>}
+        :<EmailComercialContext.Provider value={podeEmail?{escrever,...editor,enviando,setEnviando,avisoEmail,setAvisoEmail,setRetomarNoTopo}:null}><FiltrosCentralContext.Provider value={filtros.current}><GuardaDeRota chave={secao.id}><Suspense fallback={<div className="central-comercial__carregando" role="status"><span aria-hidden="true"/><p>Abrindo {secao.nome}…</p></div>}><AtalhosNfContext.Provider value={atalhosNf}><TelaAtiva secao={secao} sessao={sessao}/></AtalhosNfContext.Provider></Suspense></GuardaDeRota></FiltrosCentralContext.Provider></EmailComercialContext.Provider>}
     </section>
   </div>;
 }

@@ -3,7 +3,8 @@ import {Search,UserRound,ClipboardList,ChevronRight} from 'lucide-react';
 import Dialogo from './DialogoComercial.jsx';
 import {chamarComercial} from '../../services/comercial.js';
 import {ymdLocal} from '../../lib/format.js';
-import {numeroWhatsApp} from '../../lib/calc/agendaCompromissos.js';
+import {numeroWhatsApp,mensagemWhatsAppComercial} from '../../lib/calc/whatsAppComercial.js';
+import {validarContextoCliente} from '../../lib/calc/apresentacaoComercial.js';
 import {TIPOS_ACAO,CANAIS,FASES_ACAO,BRIEFING_CAMPOS,RESULTADOS_CONTATO,MOTIVOS_PERDA,validarContato,elegivelPosVenda,vendedorOriginalPosVenda} from '../../../supabase/functions/_shared/relacionamento-comercial.mjs';
 import {clienteCorresponde} from '../../../supabase/functions/_shared/consulta-clientes.mjs';
 import ComercialDicas from '../ComercialDicas.jsx';
@@ -19,19 +20,43 @@ function responsavel(inicial,dados,filtro){
  return encontrados.length===1?String(encontrados[0].id):filtro.vendedor||'';
 }
 function vendedorDaOrdem(id,vendas,vendedores){const venda=(vendas||[]).find(v=>String(v.id)===String(id));return venda?vendedorOriginalPosVenda(venda,vendedores)||'':'';}
+const contatoVazio=()=>({resultado:'',nota:'',relatoAtendimento:'',resultadoContato:'',motivoPerda:'',observacaoPerda:''});
+function planejamentoInicial(inicial,dados,filtro){
+ return {
+  clienteId:'',orcamentoId:'',ordemId:'',tipoAcao:'acompanhamento',descricao:'',data:ymdLocal(new Date()),
+  pendencias:'',decisao:'',status:'pendente',objetivo:'',estrategia:'',canal:'outro',fase:'planejada',prioridade:'normal',
+  briefing:{},esperaJustificada:false,justificativaEspera:'',revisaoEm:'',...inicial,
+  resultado:inicial?.resultado||'',nota:inicial?.nota||'',relatoAtendimento:'',resultadoContato:'',
+  vendedorId:responsavel(inicial,dados,filtro),id:inicial?.versao!=null?inicial.id:crypto.randomUUID()
+ };
+}
 export default function AcaoComercial({inicial,dados,filtro,salvo,fechar}){
  const persistida=inicial?.versao!=null,posVendaVinculada=persistida&&inicial.tipoAcao==='pos_venda';
  const [registroRapido,setRegistroRapido]=useState(!!inicial?.registroRapido);
- const [a,setA]=useState(()=>({clienteId:'',orcamentoId:'',ordemId:'',tipoAcao:'acompanhamento',descricao:'',data:ymdLocal(new Date()),pendencias:'',decisao:'',status:'pendente',objetivo:'',estrategia:'',canal:'outro',fase:'planejada',prioridade:'normal',briefing:{},esperaJustificada:false,justificativaEspera:'',revisaoEm:'',...inicial,resultado:inicial?.registroRapido?'':inicial?.resultado||'',nota:inicial?.registroRapido?'':inicial?.nota||'',relatoAtendimento:'',resultadoContato:'',vendedorId:responsavel(inicial,dados,filtro),id:inicial?.versao!=null?inicial.id:crypto.randomUUID()}));
+ // O contato exige um relato novo. Alternar o modo não pode editar a nota da ação.
+ const [planejamento,setA]=useState(()=>planejamentoInicial(inicial,dados,filtro));
+ const [contato,setContato]=useState(contatoVazio);
+ const a=registroRapido?{...planejamento,...contato}:planejamento;
  const [busca,setBusca]=useState(''),[encontrados,setEncontrados]=useState(null),[buscando,setBuscando]=useState(false),[erroBusca,setErroBusca]=useState('');
  const [ctx,setCtx]=useState(null),[carregando,setCarregando]=useState(false),[erroContexto,setErroContexto]=useState(''),[tentativa,setTentativa]=useState(0);
  const [erro,setErro]=useState(''),[salvando,setSalvando]=useState(false),[mostrarGuias,setMostrarGuias]=useState(false);
  const [carregandoMais,setCarregandoMais]=useState(false),[erroMais,setErroMais]=useState('');
- const [mensagem,setMensagem]=useState(''),[preparandoWhats,setPreparandoWhats]=useState(false);
+ const [rascunho,setRascunho]=useState(null);
  const buscaControle=useRef(null),maisControle=useRef(null),filtroChave=JSON.stringify(filtro);
  const vendedorOriginalId=vendedorDaOrdem(a.ordemId,ctx?.vendas,dados.catalogo.vendedores);
- function registrarContato(){if(!registroRapido)setA(x=>({...x,resultado:'',nota:'',resultadoContato:'',relatoAtendimento:''}));setRegistroRapido(true);}
+ function registrarContato(){if(!registroRapido)setContato(contatoVazio());setRegistroRapido(true);}
+ function trocarCliente(){
+  if(persistida)return;
+  const preenchido=rascunho?.texto||Object.values(contato).some(Boolean)||Object.values(a.briefing||{}).some(Boolean)||
+   ['orcamentoId','ordemId','objetivo','estrategia','descricao','pendencias','nota','resultado','justificativaEspera','decisao']
+    .some(k=>planejamento[k])||a.data!==ymdLocal(new Date())||a.status!=='pendente';
+  if(preenchido&&!globalThis.confirm('Ao trocar de cliente, os dados desta ação e o rascunho de WhatsApp serão descartados. Deseja continuar?'))return;
+  maisControle.current?.abort();buscarValor('');setCtx(null);setErro('');setErroContexto('');
+  setContato(contatoVazio());setRascunho(null);setMostrarGuias(false);
+  setA(planejamentoInicial({tipoAcao:a.tipoAcao},dados,filtro));
+ }
  function set(k,v){
+  if(registroRapido&&Object.hasOwn(contato,k)){setContato(x=>({...x,[k]:v}));return;}
   if((posVendaVinculada&&['tipoAcao','clienteId','ordemId'].includes(k))||(persistida&&!posVendaVinculada&&k==='tipoAcao'&&v==='pos_venda'))return;
   if(a.tipoAcao==='pos_venda'&&k==='vendedorId')return;
   if((k==='status'&&v==='concluida'&&a.tipoAcao==='pos_venda')||(k==='tipoAcao'&&v==='pos_venda'&&a.status==='concluida'))registrarContato();
@@ -41,7 +66,7 @@ export default function AcaoComercial({inicial,dados,filtro,salvo,fechar}){
  useEffect(()=>{
   maisControle.current?.abort();setCarregandoMais(false);setErroMais('');setCtx(null);setErroContexto('');if(!a.clienteId||a.prospecto){setCarregando(false);return;}
   const ctl=new AbortController();setCarregando(true);
-  chamarComercial('contextoRelacionamento',{clienteId:a.clienteId,filtro:JSON.parse(filtroChave)},ctl.signal).then(r=>{if(!ctl.signal.aborted){setCtx(r);if(!persistida)setA(x=>{const id=vendedorDaOrdem(x.ordemId,r.vendas,dados.catalogo.vendedores);return x.tipoAcao==='pos_venda'&&String(x.clienteId)===String(a.clienteId)&&id?{...x,vendedorId:id}:x;});}}).catch(e=>{if(!ctl.signal.aborted)setErroContexto(e.message);}).finally(()=>{if(!ctl.signal.aborted)setCarregando(false);});
+  chamarComercial('contextoRelacionamento',{clienteId:a.clienteId,filtro:JSON.parse(filtroChave)},ctl.signal).then(r=>{if(!ctl.signal.aborted){setCtx(validarContextoCliente(r,a.clienteId));if(!persistida)setA(x=>{const id=vendedorDaOrdem(x.ordemId,r.vendas,dados.catalogo.vendedores);return x.tipoAcao==='pos_venda'&&String(x.clienteId)===String(a.clienteId)&&id?{...x,vendedorId:id}:x;});}}).catch(e=>{if(!ctl.signal.aborted)setErroContexto(e.message);}).finally(()=>{if(!ctl.signal.aborted)setCarregando(false);});
   return()=>ctl.abort();
  },[a.clienteId,a.prospecto,filtroChave,tentativa,persistida,dados.catalogo.vendedores]);
  const selecionado=ctx?.cliente||dados.base.clientes.find(c=>String(c.id)===String(a.clienteId))||(a.clienteId?{nome:a.cliente,documento:a.clienteDocumento,responsavel:a.responsavelCarteira}:null);
@@ -56,7 +81,7 @@ export default function AcaoComercial({inicial,dados,filtro,salvo,fechar}){
  async function maisVendas(){
   if(carregandoMais||!ctx?.paginacao?.temMais)return;
   const ctl=new AbortController();maisControle.current=ctl;setCarregandoMais(true);setErroMais('');
-  try{const r=await chamarComercial('contextoRelacionamento',{clienteId:a.clienteId,filtro,pagina:ctx.paginacao.pagina+1},ctl.signal);if(!ctl.signal.aborted)setCtx(x=>({...x,vendas:[...new Map([...(x?.vendas||[]),...r.vendas].map(v=>[String(v.id),v])).values()],paginacao:r.paginacao}));}catch(e){if(!ctl.signal.aborted)setErroMais(e.message);}finally{if(!ctl.signal.aborted)setCarregandoMais(false);}
+  try{const r=await chamarComercial('contextoRelacionamento',{clienteId:a.clienteId,filtro,pagina:ctx.paginacao.pagina+1},ctl.signal);if(ctl.signal.aborted)return;validarContextoCliente(r,a.clienteId);setCtx(x=>({...x,vendas:[...new Map([...(x?.vendas||[]),...r.vendas].map(v=>[String(v.id),v])).values()],paginacao:r.paginacao}));}catch(e){if(!ctl.signal.aborted)setErroMais(e.message);}finally{if(!ctl.signal.aborted)setCarregandoMais(false);}
  }
  async function enviar(e,finalizarPosVenda=false){
   e.preventDefault();if(salvando)return;setErro('');setSalvando(true);
@@ -70,8 +95,11 @@ export default function AcaoComercial({inicial,dados,filtro,salvo,fechar}){
  }
  const historicoCliente=ctx?.acoes||dados.base.acoes.filter(x=>String(x.clienteId)===String(a.clienteId));
  const clienteBase=dados.base.clientes.find(c=>String(c.id)===String(a.clienteId));
- const telefone=(String(inicial?.clienteId)===String(a.clienteId)?inicial?.telefone:'')||clienteBase?.celular||clienteBase?.telefone||ctx?.cliente?.celular||ctx?.cliente?.telefone;
- const numeroWhats=telefone?numeroWhatsApp(telefone):'';
+ const numeroWhats=ctx?.autorizado&&String(ctx.cliente.id)===String(a.clienteId)
+  ?numeroWhatsApp(ctx.cliente.celular,ctx.cliente.telefone,clienteBase?.celular,clienteBase?.telefone,a.telefone):'';
+ const chaveWhats=JSON.stringify([a.clienteId,numeroWhats,a.orcamentoId,a.ordemId]);
+ const numeroOrcamento=ctx?.orcamentos.find(o=>String(o.id)===String(a.orcamentoId))?.numero;
+ const mensagem=rascunho?.chave===chaveWhats?rascunho.texto:mensagemWhatsAppComercial({orcamento:numeroOrcamento});
  const vendasDisponiveis=(ctx?.vendas||[]).filter(v=>a.tipoAcao!=='pos_venda'||elegivelPosVenda(v));
  const contatos=historicoCliente.flatMap(x=>(x.contatos||[]).map(c=>({...c,acaoId:x.id})));
  return <Dialogo titulo={a.tipoAcao==='pos_venda'?(registroRapido?'Registrar atendimento de pós-venda':'Planejar pós-venda'):registroRapido?'Confirmar atendimento e próximo passo':inicial?.versao?'Ação e histórico do cliente':a.tipoAcao==='acompanhamento'?'Combinar o próximo passo':'Nova ação comercial'} fechar={()=>{if(!salvando)fechar();}}><form className="com-form com-action-form" onSubmit={enviar}>
@@ -82,7 +110,7 @@ export default function AcaoComercial({inicial,dados,filtro,salvo,fechar}){
   {a.tipoAcao==='pos_venda'&&<p className="com-muted">O pós-venda acompanha o vendedor original da O.S. {posVendaVinculada&&dados.escopo.gestor&&vendedorOriginalId&&vendedorOriginalId!==String(a.vendedorId)&&<button type="button" className="com-link" onClick={()=>setA(x=>({...x,vendedorId:vendedorOriginalId}))}>Usar vendedor da O.S.</button>}</p>}
   {posVendaVinculada?<p className="com-muted">Vinculado à O.S. original; edite a ação e o prazo.</p>:persistida&&<p className="com-muted">Para pós-venda, crie a ação na aba Pós-venda.</p>}
   <section className="com-client-choice" aria-label="Cliente da ação">
-   {a.clienteId&&!a.prospecto?<><div className="com-section-head"><div><small>CLIENTE SELECIONADO</small><strong>{selecionado?.nome||'Consultando cliente…'}</strong><span>{selecionado?.documento||'Documento não informado'}{selecionado?.responsavel?` · Carteira: ${selecionado.responsavel}`:''}</span></div>{!persistida&&<button type="button" className="com-link" onClick={()=>setA(x=>({...x,clienteId:'',orcamentoId:'',ordemId:'',cliente:''}))}>Trocar cliente</button>}</div>{ctx&&!ctx.autorizado&&<p className="com-muted">A ação será sua. O responsável pela carteira permanece o mesmo e o histórico de outras consultoras não é liberado.</p>}</>:a.prospecto?<><div className="com-section-head"><strong>Prospecto local</strong><button type="button" className="com-link" onClick={()=>setA(x=>({...x,clienteId:'',prospecto:null}))}>{inicial?.versao?'Vincular ao cadastro do ERP':'Buscar cadastro existente'}</button></div><label>Nome da empresa<input required minLength={3} maxLength={180} value={a.prospecto.nome} onChange={e=>set('prospecto',{...a.prospecto,nome:e.target.value})}/></label><label>CNPJ do prospecto (opcional)<input autoCapitalize="characters" maxLength={18} value={a.prospecto.documento} onChange={e=>set('prospecto',{...a.prospecto,documento:e.target.value})}/></label><small>Este prospecto fica no Painel. Não cria nem altera um cadastro no ERP.</small></>:<><label>Buscar cliente por CNPJ ou nome<div className="com-picker-search"><input autoFocus value={busca} maxLength={160} onChange={e=>buscarValor(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();buscar();}}} placeholder="Nome da empresa ou CNPJ"/><button type="button" className="btn-primary" disabled={buscando||busca.trim().length<3} onClick={buscar}><Search size={16}/>{buscando?'Buscando…':'Buscar cliente'}</button></div></label>{erroBusca&&<p role="alert" className="com-alert">{erroBusca}</p>}
+   {a.clienteId&&!a.prospecto?<><div className="com-section-head"><div><small>CLIENTE SELECIONADO</small><strong>{selecionado?.nome||'Consultando cliente…'}</strong><span>{selecionado?.documento||'Documento não informado'}{selecionado?.responsavel?` · Carteira: ${selecionado.responsavel}`:''}</span></div>{!persistida&&<button type="button" className="com-link" onClick={trocarCliente}>Trocar cliente</button>}</div>{ctx&&!ctx.autorizado&&<p className="com-muted">A ação será sua. O responsável pela carteira permanece o mesmo e o histórico de outras consultoras não é liberado.</p>}</>:a.prospecto?<><div className="com-section-head"><strong>Prospecto local</strong><button type="button" className="com-link" onClick={()=>setA(x=>({...x,clienteId:'',prospecto:null}))}>{inicial?.versao?'Vincular ao cadastro do ERP':'Buscar cadastro existente'}</button></div><label>Nome da empresa<input required minLength={3} maxLength={180} value={a.prospecto.nome} onChange={e=>set('prospecto',{...a.prospecto,nome:e.target.value})}/></label><label>CNPJ do prospecto (opcional)<input autoCapitalize="characters" maxLength={18} value={a.prospecto.documento} onChange={e=>set('prospecto',{...a.prospecto,documento:e.target.value})}/></label><small>Este prospecto fica no Painel. Não cria nem altera um cadastro no ERP.</small></>:<><label>Buscar cliente por CNPJ ou nome<div className="com-picker-search"><input autoFocus value={busca} maxLength={160} onChange={e=>buscarValor(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();buscar();}}} placeholder="Nome da empresa ou CNPJ"/><button type="button" className="btn-primary" disabled={buscando||busca.trim().length<3} onClick={buscar}><Search size={16}/>{buscando?'Buscando…':'Buscar cliente'}</button></div></label>{erroBusca&&<p role="alert" className="com-alert">{erroBusca}</p>}
     {encontrados&&<div aria-live="polite" className="com-picker-results"><small>{encontrados.total} cadastro(s) encontrado(s){encontrados.total>encontrados.clientes.length?' · refine a busca para localizar a empresa':''}</small>{encontrados.clientes.map(c=><button type="button" key={c.id} onClick={()=>escolher(c)}><UserRound size={17}/><span><strong>{c.nome}</strong><small>{c.documento||'Sem documento'} · {c.responsavel||'Responsável a conferir'}</small></span><ChevronRight size={16}/></button>)}{encontrados.total===0&&<p>Não encontramos na base sincronizada. Confira o nome ou o CNPJ antes de criar um prospecto local.</p>}</div>}
     {busca.trim().length>=3&&locais.length>0&&<div className="com-picker-results"><small>Prospectos locais com ações autorizadas</small>{locais.slice(0,8).map(p=><button type="button" key={p.id} onClick={()=>prospecto(p)}>{p.nome} · {p.documento||'Sem CNPJ'}</button>)}</div>}
     {encontrados?.total===0&&<button type="button" className="btn-outline" onClick={()=>prospecto()}>Criar prospecto local</button>}
@@ -101,7 +129,7 @@ export default function AcaoComercial({inicial,dados,filtro,salvo,fechar}){
   <details className="com-form-details" open={a.status==='concluida'&&!registroRapido||undefined}><summary>Prioridade e descrição do resultado</summary><label>Prioridade<select value={a.prioridade} onChange={e=>set('prioridade',e.target.value)}><option value="normal">Normal</option><option value="alta">Alta</option></select></label><label>Resultado {a.status==='concluida'&&!registroRapido?'(obrigatório)':'em detalhes (opcional)'}<textarea required={a.status==='concluida'&&!registroRapido} maxLength={3000} rows={2} value={a.resultado} onChange={e=>set('resultado',e.target.value)} placeholder="Registre a resposta e o que foi combinado"/></label></details>
   <details open={!registroRapido&&(a.tipoAcao==='prospeccao'||a.tipoAcao==='relacionamento')||undefined} className="com-form-details"><summary>Estratégia e pendências</summary><label>Estratégia para o cliente<textarea maxLength={3000} value={a.estrategia} onChange={e=>set('estrategia',e.target.value)} placeholder="Oportunidade, pessoas a envolver, solução proposta e abordagem"/></label>{!registroRapido&&<label>Observação da ação<textarea maxLength={3000} value={a.nota} onChange={e=>set('nota',e.target.value)}/></label>}<label>O que falta resolver<textarea maxLength={1000} value={a.pendencias} onChange={e=>set('pendencias',e.target.value)}/></label><label>Previsão de decisão<input type="date" value={a.decisao||''} onChange={e=>set('decisao',e.target.value)}/></label></details>
   <details className="com-form-details" open={inicial?.abrirBriefing||undefined}><summary><ClipboardList size={16}/> Briefing e informações do trabalho</summary><p className="com-muted">Salvo com esta ação e vinculado ao orçamento selecionado. Prazo confirmado somente após validação da operação.</p>{Object.entries(BRIEFING_CAMPOS).map(([k,l])=><label key={k}>{l}<textarea rows={2} maxLength={1500} value={a.briefing?.[k]||''} onChange={e=>set('briefing',{...a.briefing,[k]:e.target.value})}/></label>)}</details>
-  {numeroWhats&&<details className="com-form-details" open={preparandoWhats||undefined}><summary onClick={()=>{if(!preparandoWhats){setMensagem(`Olá! Aqui é da Impresilk.${a.orcamentoId?` Sobre o orçamento #${ctx?.orcamentos.find(o=>String(o.id)===String(a.orcamentoId))?.numero||a.orcamentoId}.`:''} Podemos combinar o próximo passo?`);setPreparandoWhats(true);}}}>Preparar mensagem no WhatsApp</summary><label>Revise a mensagem<textarea maxLength={3000} rows={3} value={mensagem} onChange={e=>setMensagem(e.target.value)}/></label><a className="btn-outline" href={`https://wa.me/${numeroWhats}?text=${encodeURIComponent(mensagem)}`} target="_blank" rel="noopener noreferrer">Abrir WhatsApp com este rascunho</a><p className="com-muted">Abrir o canal não registra atendimento. Confirme o resultado após o contato.</p></details>}
+  {numeroWhats&&<details className="com-form-details" key={chaveWhats}><summary>Preparar mensagem no WhatsApp</summary><label>Revise a mensagem<textarea maxLength={3000} rows={3} value={mensagem} onChange={e=>setRascunho({chave:chaveWhats,texto:e.target.value})}/></label><a className="btn-outline" href={`https://wa.me/${numeroWhats}?text=${encodeURIComponent(mensagem)}`} target="_blank" rel="noopener noreferrer">Abrir WhatsApp com este rascunho</a><p className="com-muted">Abrir o canal não registra atendimento. Confirme o resultado após o contato.</p></details>}
   </fieldset>
   {erro&&<p role="alert" className="com-alert">{erro} Seus campos foram mantidos para conferência.</p>}
   <footer><button type="button" className="btn-outline" disabled={salvando} onClick={fechar}>Cancelar</button>{registroRapido&&a.tipoAcao==='pos_venda'?<>{a.status!=='concluida'&&<button type="submit" className="btn-outline" disabled={salvando||carregando||!!erroContexto||!a.clienteId}>{salvando?'Salvando…':'Registrar e continuar'}</button>}<button type="button" className="btn-primary" disabled={salvando||carregando||!!erroContexto||!a.clienteId} onClick={e=>enviar(e,true)}>{salvando?'Salvando…':'Registrar e finalizar'}</button></>:<button type="submit" className="btn-primary" disabled={salvando||carregando||!!erroContexto||!a.clienteId}>{salvando?'Salvando…':registroRapido?a.status==='concluida'?'Confirmar contato e concluir':'Confirmar contato e próximo passo':a.tipoAcao==='pos_venda'?'Salvar ação':a.status==='concluida'?'Salvar conclusão':'Salvar ação'}</button>}</footer>

@@ -22,6 +22,22 @@ export function agrupar(lista){
   }
   return out;
 }
+// Índice de consulta da caixa. A carteira original conserva todos os vínculos do CRM.
+export function indexarContatos(contatos=[]){
+  if(contatos instanceof Map)return contatos;
+  const indice=new Map();
+  for(const c of contatos){
+    const email=normal(c.email);
+    if(!email)continue;
+    const outro=indice.get(email);
+    if(outro){
+      outro.compartilhado=true;
+      outro.nome='Endereço compartilhado';
+      outro.busca+=' '+normal(c.nome);
+    }else indice.set(email,{email,nome:c.nome,busca:normal(c.nome)+' '+email});
+  }
+  return indice;
+}
 export function destinoAutomatico(m,prefs,contatos=[]){
   if(m.pasta!=='entrada'||m.estrela||prefs.mantidas?.includes(chaveEmail(m)))return '';
   const email=emailDe(m.de),assunto=normal(m.assunto);
@@ -29,7 +45,8 @@ export function destinoAutomatico(m,prefs,contatos=[]){
   const regras=prefs.regras||[];
   const porEmail=regras.find(r=>r.tipo==='email'&&normal(r.valor)===email);
   if(porEmail)return porEmail.destino==='entrada'?'':porEmail.destino;
-  if(contatos.some(c=>normal(c.email)===email)||/^(re|enc|res|fw|fwd):/.test(assunto))return '';
+  const cliente=contatos instanceof Map?contatos.has(email):contatos.some(c=>normal(c.email)===email);
+  if(cliente||/^(re|enc|res|fw|fwd):/.test(assunto))return '';
   if(/\b(orcamentos?|propostas?|pedidos?|aprovacao|contrato|pagamento|boleto|cotacoes|cotacao|instalacao|projeto|arte|nota fiscal|nf-e)\b/.test(assunto))return '';
   const regra=regras.find(r=>r.tipo==='dominio'?normal(r.valor).replace(/^@/,'')===email.split('@')[1]:r.tipo==='assunto'&&normal(r.valor)&&assunto.includes(normal(r.valor)));
   if(regra)return regra.destino==='entrada'?'':regra.destino;
@@ -42,7 +59,8 @@ export function indicadores(mensagens,preferencias,contatos){
   const marcados=new Set(preferencias.pendentes||[]);
   const entrada=mensagens.filter(m=>m.pasta==='entrada');
   const retorno=mensagens.filter(m=>marcados.has(chaveEmail(m))&&!['lixeira','spam','rascunhos'].includes(m.pasta));
-  const clientes=entrada.filter(m=>!m.respondida&&contatos.some(c=>normal(c.email)===emailDe(m.de)));
+  const indice=indexarContatos(contatos);
+  const clientes=entrada.filter(m=>!m.respondida&&indice.has(emailDe(m.de)));
   const orcamentos=entrada.filter(m=>!m.respondida&&/\b(orcamento|proposta|cotacao|medidas da fachada|aprovacao da arte)\b/.test(normal(m.assunto)));
   return {naolidos:entrada.filter(m=>!m.lida),aguardando:retorno,orcamentos,clientes};
 }
@@ -74,7 +92,8 @@ export const modelosPadrao=[
  ['Retomar contato','Novidades para sua comunicação visual','Olá, {cliente}!\n\nFaz algum tempo desde o nosso último projeto. Há alguma nova demanda de sinalização, fachada ou material de divulgação em que possamos ajudar?']
 ].map(([nome,assunto,texto])=>({nome,assunto,texto}));
 export function completarModelos(modelos,contatos,para,vendedor){
-  const cliente=contatos.find(c=>normal(c.email)===emailDe(para))?.nome?.split(' ')[0]||'';
+  const contato=/[,;]/.test(para)?null:indexarContatos(contatos).get(emailDe(para));
+  const cliente=contato?.compartilhado?'':contato?.nome?.split(' ')[0]||'';
   const preencher=s=>s.replaceAll('{vendedor}',vendedor||'a equipe').replaceAll('{cliente}',cliente).replace('Olá, !','Olá!');
   return (modelos||modelosPadrao).map(m=>({...m,texto:preencher(m.texto),assunto:preencher(m.assunto)}));
 }

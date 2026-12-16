@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useState} from 'react';
+import {useFiltroCentral} from '../../hooks/useFiltroCentral.js';
 import {Link} from 'react-router-dom';
 import {Plus,ArrowUpRight,AlertCircle,Target,Search,ContactRound} from 'lucide-react';
 import {filtrarFilaPrioridades} from '../../lib/calc/apresentacaoComercial.js';
@@ -10,7 +11,7 @@ const moeda=v=>v==null?'Valor não informado':Number(v).toLocaleString('pt-BR',{
 export default function RotinaComercial({r,dados,filtro,abrirAcao,abrirOrc,abrirCliente,grupoInicial='todas',aoGrupo}){
  const [limite,setLimite]=useState(8),[crm,setCrm]=useState(null),[erroCrm,setErroCrm]=useState(''),[consulta,setConsulta]=useState(0);
  const grupo=grupoInicial;
- const [busca,setBusca]=useState('');
+ const [busca,setBusca]=useFiltroCentral('comercial.fila.busca','');
  useEffect(()=>{const ctl=new AbortController();setErroCrm('');getCrm(ctl.signal).then(c=>{if(!ctl.signal.aborted)setCrm(c);}).catch(e=>{if(!ctl.signal.aborted)setErroCrm(e.message);});return()=>ctl.abort();},[consulta]);
  const escopo=useMemo(()=>({...dados.escopo,nomes:dados.catalogo.vendedores.filter(v=>!dados.escopo.ids||dados.escopo.ids.includes(String(v.id))).filter(v=>dados.catalogo.vendedores.filter(x=>normal(x.nome)===normal(v.nome)).length===1).map(v=>normal(v.nome))}),[dados]);
  const funil=(crm?.cards||[]).filter(c=>pertence(c,escopo,'responsavel'));

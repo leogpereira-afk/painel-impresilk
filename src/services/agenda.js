@@ -8,9 +8,9 @@ import { API } from "../lib/api.js";
 
 const BASE = `${API}/painel-agenda`;
 
-async function chamar(action, mes) {
+async function chamar(action, mes, signal) {
   const resp = await comCracha(BASE, {
-    method: "POST",
+    method: "POST", signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, mes }),
   });
@@ -46,7 +46,7 @@ export const lerAgendaDocumentos = mes => chamar('documentos', mes).then(r => {
 });
 
 /** Projeções das ações originais: calendário por mês ou agenda completa. */
-export const lerAgendaComercial = mes => chamar('comercial', mes).then(r => {
+export const lerAgendaComercial = (mes,signal) => chamar('comercial', mes,signal).then(r => {
   if (!Array.isArray(r?.eventos) || !Array.isArray(r?.vinculosLegados)) throw new Error('Resposta inválida ao consultar as atividades comerciais.');
   return {eventos:r.eventos,vinculosLegados:r.vinculosLegados,escopo:r.escopo||null,consultadoEm:r.consultadoEm||null};
 });

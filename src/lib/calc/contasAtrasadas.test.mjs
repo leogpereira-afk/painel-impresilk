@@ -92,3 +92,44 @@ test("motivo marcado vira grupo, e origem interna aparece separada", () => {
   const interna = vm.porOrigem.find((o) => o.grupo === "interna");
   assert.equal(interna.valor, 100, "o valor da falha nossa aparece com nome");
 });
+
+test("somente O.S. confirmadas atribuem carteira, sem confundir NF ou duplicar saldo compartilhado", () => {
+  const ordens = [{ id: "o1", numero: "123", vendedor: "Ana" }, { id: "o2", numero: "456", vendedor: "Bia" }];
+  const titulos = ["O.S. 123 NF 456", "Sem OS 456", "NF 456", "123-456", "123-789"]
+    .map((os, i) => titulo(i + 1, { os }));
+  const vm = calcContasAtrasadas(titulos, {}, CONFIG, [], ordens);
+  assert.deepEqual(vm.titulos.map(t => t.vendedores), [["Ana"], [], [], ["Ana", "Bia"], []]);
+  assert.equal(vm.kpis.totalAtrasado, 500);
+  assert.equal(vm.porVendedor.find(v => v.nome === "Ana").valor, 200);
+  assert.equal(vm.porVendedor.find(v => v.nome === "Bia").valor, 100);
+});
+
+test("O.S. ambígua não seleciona vendedor pela ordem do cache", () => {
+  const ordens = [{ id: "o1", numero: "123", vendedor: "Ana" }, { id: "o2", numero: "123", vendedor: "Bia" }];
+  for (const lista of [ordens, [...ordens].reverse()]) {
+    const vm = calcContasAtrasadas([titulo(1, { os: "123" })], {}, CONFIG, [], lista);
+    assert.deepEqual(vm.titulos[0].vendedores, []);
+    assert.equal(vm.kpis.totalAtrasado, 100);
+  }
+});
+
+test("o recorte a vencer usa a carteira e as marcações existentes sem alterar atrasados", () => {
+  const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); };
+  const titulos = [titulo(1, { os: "123", vencimento: dia(2), valor: 60, valorTitulo: 90, pago: 30 }),
+    titulo(2, { vencimento: dia(0) }), titulo(3, { vencimento: dia(8) }), titulo(4)];
+  const vm = calcContasAtrasadas(titulos, {1: {cobrado:true, cobradoEm:dia(0), motivoId:"esqueceu"}}, CONFIG, [],
+    [{ id: "o1", numero: "123", vendedor: "Ana" }]);
+  assert.equal(vm.kpis.totalAtrasado, 100);
+  assert.equal(vm.aVencer.valor, 160);
+  assert.equal(vm.aVencer.qtd, 2);
+  assert.deepEqual(vm.aVencer.lista.map(t => t.diasAte), [0, 2]);
+  const t = vm.aVencer.lista[1];
+  assert.equal(t.cobrado, true);
+  assert.equal(t.cobradoHa, 0);
+  assert.equal(t.motivoNome, "Esqueceu");
+  assert.equal(t.jaDeve, true);
+  assert.equal(t.pago, 30);
+  assert.equal(t.valor, 60);
+  assert.equal(t.vendedor, "Ana");
+  assert.equal(vm.aVencer.porVendedor.find(v => v.nome === "Ana").valor, 60);
+});

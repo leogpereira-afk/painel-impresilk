@@ -105,11 +105,10 @@ export function getDsoHistorico() {
 const demora = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 
 export async function getRecebiveis() {
-  if (MODO_DEMO) {
-    await demora();
-    return demo.getRecebiveis();
-  }
-  return (await chamarFunction("contas-atrasadas")).itens || [];
+  if (MODO_DEMO) await demora();
+  const itens = MODO_DEMO ? demo.getRecebiveis() : (await chamarFunction("contas-atrasadas"))?.itens;
+  if (!Array.isArray(itens)) throw new Error("A consulta de recebíveis não retornou uma lista válida.");
+  return itens;
 }
 
 export async function getPagar() {

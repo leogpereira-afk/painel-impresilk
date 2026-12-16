@@ -202,3 +202,35 @@ test('pós-venda novo de O.S. antiga usa o nome original mesmo fora da primeira 
  assert.equal(f.campo('Responsável').props.value,'consultora-exemplo');
  await f.carregarContexto(ctx);assert.equal(f.campo('Responsável').props.value,'consultora-exemplo');assert.equal(f.campo('Responsável').props.disabled,true);
 });
+
+test('alternar o modo não apaga a nota ou o resultado do planejamento e não confirma contato',async()=>{
+ for(const registroRapido of [false,true]){
+  const chamadas=[];globalThis.__posVendaUiService=async(_,payload)=>{chamadas.push(payload);return {};};
+  const f=await formulario({...inicial,registroRapido});
+  if(registroRapido)f.clicar('Planejar / editar ação');
+  assert.equal(f.campo('Observação da ação').props.value,'Observação anterior');
+  f.alterar('Observação da ação','Conferir a medida após a visita');
+  f.alterar('Resultado em detalhes','Esperando fotografias');
+  f.clicar('Registrar contato');
+  assert.equal(f.campo('Observação (opcional)').props.value,'');
+  f.alterar('Observação (opcional)','Nota do contato não confirmado');
+  f.clicar('Planejar / editar ação');await f.enviar();
+  assert.equal(chamadas.length,1);
+  const {acao}=chamadas[0];
+  assert.equal(acao.confirmarContato,false);
+  assert.equal(acao.nota,'Conferir a medida após a visita');
+  assert.equal(acao.resultado,'Esperando fotografias');
+ }
+});
+
+test('trocar de cliente exige confirmação de descarte e não transfere a estratégia ou briefing',async t=>{
+ const f=await formulario({...inicial,versao:undefined,tipoAcao:'relacionamento',orcamentoId:'proposta',briefing:{medidas:'4m'},estrategia:'Proposta especial'});
+ const confirmar=globalThis.confirm;
+ t.after(()=>{if(confirmar===undefined)delete globalThis.confirm;else globalThis.confirm=confirmar;});
+ globalThis.confirm=()=>false;f.clicar('Trocar cliente');
+ assert.match(texto(f.arvore),/CLIENTE SELECIONADO/);
+ assert.equal(f.campo('Observação da ação').props.value,'Observação anterior');
+ globalThis.confirm=()=>true;f.clicar('Trocar cliente');
+ assert.match(texto(f.arvore),/Buscar cliente por CNPJ ou nome/);
+ for(const campo of ['Observação da ação','Estratégia para o cliente','Medidas, quantidades e unidades','Próxima ação','Resultado em detalhes'])assert.equal(f.campo(campo).props.value,'');
+});

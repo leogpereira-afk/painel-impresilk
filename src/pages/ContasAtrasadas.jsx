@@ -281,6 +281,7 @@ export default function ContasAtrasadas() {
     recarregar,
     frescorDe,
     fontesNegadas = [],
+    fontesQueFalharam = [],
     aguardandoMarcacoes,
   } = useApp();
 
@@ -368,9 +369,11 @@ export default function ContasAtrasadas() {
   // titulos sem vendedor -- entao a tela avisa em vez de deixar parecer que
   // ninguem vendeu nada.
   const semVendedor = fontesNegadas.includes("ordens");
+  const falhaOrdens = fontesQueFalharam.includes("ordens");
 
   // Pedir um periodo (ano ou intervalo de datas) e o gesto que revela a divida
   // antiga. So o mes nao basta: "junho" sem ano nao e um pedido pelo passado.
+  const aVencer = filtro === "aVencer";
   const pediuPeriodo = !!anoSel || !!venceDe || !!venceAte;
 
   // Frase que descreve o recorte, para carimbar no PDF: sem isto o papel sai
@@ -381,7 +384,7 @@ export default function ContasAtrasadas() {
     if (anoSel) p.push(`ano ${anoSel}`);
     if (mesSel) p.push(`mes ${MESES[Number(mesSel) - 1]}`);
     if (venceDe || venceAte)
-      p.push(`vencimento de ${venceDe ? dataCurta(venceDe) : "o inicio"} a ${venceAte ? dataCurta(venceAte) : "hoje"}`);
+      p.push(`vencimento de ${venceDe ? dataCurta(venceDe) : "o inicio"} a ${venceAte ? dataCurta(venceAte) : filtro === "aVencer" ? "fim do período" : "hoje"}`);
     if (vendedorSel) p.push(`vendedor ${vendedorSel}`);
     if (faixaSel) p.push(`idade ${faixaSel.faixa}`);
     if (busca) p.push(`busca "${busca}"`);
@@ -392,38 +395,9 @@ export default function ContasAtrasadas() {
     if (!vm) return [];
     const min = Number(diasMin) || 0;
     const q = norm(busca.trim());
-    /* O recorte "aVencer" troca a FONTE: são títulos ainda no prazo (não estão
-       em vm.titulos). Ganham a forma da linha com o que têm -- sem motivo, sem
-       cobrança, vencimento à frente -- e o selo diz "vence em N d". */
-    if (filtro === "aVencer") {
-      return (vm.aVencer?.lista || [])
-        .filter((r) => (!q ? true : norm(`${r.cliente} ${r.cnpj || ""} ${r.nf || ""} ${r.os || ""}`).includes(q)))
-        .map((r) => ({
-          id: r.id,
-          cliente: r.cliente,
-          cnpj: r.cnpj || "",
-          nf: r.nf || "",
-          os: r.os || "",
-          vencimento: r.vencimento || "",
-          emissao: r.emissao || "",
-          valor: r.valor || 0,
-          dias: r.dias,
-          diasAte: r.diasAte,
-          aVencer: true,
-          jaDeve: !!r.jaDeve,
-          vendedores: [],
-          vendedor: "",
-          cobrado: false,
-          reincidente: false,
-          motivoId: null,
-          motivoNome: "",
-          grupoNome: "no prazo",
-          proximaAcao: r.jaDeve
-            ? "Ligar antes de vencer: este cliente já tem atraso em aberto."
-            : "Lembrete amigável antes do vencimento.",
-        }));
-    }
-    const filtrados = vm.titulos.filter((t) => {
+    // Muda só a fonte. Datas, carteira, busca e ordenação valem para ambas.
+    const fonte = filtro === "aVencer" ? vm.aVencer.lista : vm.titulos;
+    const filtrados = fonte.filter((t) => {
       if (filtro === "pendentes" && t.cobrado) return false;
       if (filtro === "reincidentes" && !t.reincidente) return false;
       if (filtro === "acima" && t.dias < min) return false;
@@ -456,8 +430,8 @@ export default function ContasAtrasadas() {
     };
     const ordenadores = {
       valor: (a, b) => b.valor - a.valor,
-      recentes: porVenc(-1),
-      antigos: porVenc(1),
+      recentes: porVenc(filtro === "aVencer" ? 1 : -1),
+      antigos: porVenc(filtro === "aVencer" ? -1 : 1),
       atraso: (a, b) => b.dias - a.dias,
     };
     return [...filtrados].sort(ordenadores[ordem] || ordenadores.valor);
@@ -588,10 +562,11 @@ export default function ContasAtrasadas() {
   // Anos disponiveis (dos titulos, nao inventados), para o seletor.
   const anosDisponiveis = useMemo(() => {
     if (!vm) return [];
-    return [...new Set(vm.titulos.map((t) => (t.vencimento || "").slice(0, 4)).filter(Boolean))].sort(
+    const fonte = aVencer ? vm.aVencer.lista : vm.titulos;
+    return [...new Set(fonte.map((t) => (t.vencimento || "").slice(0, 4)).filter(Boolean))].sort(
       (a, b) => b.localeCompare(a)
     );
-  }, [vm]);
+  }, [vm, aVencer]);
 
   /* Opcoes do seletor de vendedor. "Nao localizado" fica de fora da lista: nao e
      pessoa, e o titulo cuja O.S. nao casou com nenhuma venda.
@@ -602,13 +577,20 @@ export default function ContasAtrasadas() {
      React derruba a tela inteira com "Rendered more hooks than during the
      previous render". Por isso o `vm?.` — aqui `vm` ainda pode ser null. */
   const opcoesVendedor = useMemo(
-    () => (vm?.porVendedor || []).filter((v) => v.nome && v.nome !== "Nao localizado"),
-    [vm]
+    () => ((aVencer ? vm?.aVencer : vm)?.porVendedor || []).filter((v) => v.nome && v.nome !== "Nao localizado"),
+    [vm, aVencer]
   );
 
   if (aguardandoMarcacoes) return <EstadoMarcacoes />;
   if (erro) return <ErroModulo mensagem={erro} aoTentar={recarregar} />;
   if (!pronto || !vm) return <CarregandoModulo />;
+
+  if (fontesNegadas.includes("recebiveis")) {
+    return <ErroModulo mensagem="Seu acesso não inclui os recebíveis. Os valores não podem ser exibidos." />;
+  }
+  if (fontesQueFalharam.includes("recebiveis")) {
+    return <ErroModulo mensagem="Não foi possível consultar os recebíveis. Os saldos e os títulos estão indisponíveis." aoTentar={recarregar} />;
+  }
 
   const k = vm.kpis;
   const tomDso = k.dso <= k.dsoMeta ? "ok" : k.dso <= k.dsoAlerta ? "warn" : "bad";
@@ -662,6 +644,9 @@ export default function ContasAtrasadas() {
 
       <AvisoDadoParado atualizadoEm={atualizadoEm} />
 
+      {falhaOrdens && aba !== "vendas" && (
+        <p className="text-sm text-warn-700">As ordens de serviço estão indisponíveis. Os títulos estão sem identificação de vendedor.</p>
+      )}
       {semVendedor && (
         <p className="flex items-start gap-2 rounded-lg bg-warn-50 px-3 py-2 text-sm text-warn-700">
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
@@ -754,15 +739,21 @@ export default function ContasAtrasadas() {
       )}
 
       {/* Titulos: logo abaixo do painel de numeros */}
-      {aba === "lista" && (
+      {aba === "lista" && vendedorSel && (falhaOrdens || semVendedor) && (
+        <Card role="alert">
+          Não é possível consultar a carteira de {vendedorSel} sem as ordens de serviço.
+          <button type="button" className="btn-outline ml-2" onClick={() => setVendedorSel("")}>Limpar filtro de vendedor</button>
+        </Card>
+      )}
+      {aba === "lista" && !(vendedorSel && (falhaOrdens || semVendedor)) && (
       <Card ref={titulosRef}>
         <CabecalhoImpressao
           atualizadoEm={atualizadoEm}
-          titulo="Impresilk - Contas a receber em atraso"
+          titulo={aVencer ? "Impresilk - Títulos a vencer" : "Impresilk - Contas a receber em atraso"}
           linhas={[
             `Emitido em ${dataLonga(ymdLocal(new Date()))} · ${numero(titulosFiltrados.length)} titulos · ${moedaCheia(somaFiltrada)}`,
             `Recorte: ${resumoFiltros}${
-              vm.antigas.qtd > 0 && !pediuPeriodo
+              !aVencer && vm.antigas.qtd > 0 && !pediuPeriodo
                 ? ` · nao inclui ${numero(vm.antigas.qtd)} titulos anteriores a ${dataLonga(vm.antigas.corte)} (${moeda(vm.antigas.valor)})`
                 : ""
             }`,
@@ -775,7 +766,7 @@ export default function ContasAtrasadas() {
           <SectionTitle
             className="sem-impressao"
             titulo="Títulos"
-            sub="Toque na linha para ver a ficha. Marque o que já foi cobrado e diga por que atrasou."
+            sub={aVencer ? "Toque na linha para consultar a ficha antes do vencimento." : "Toque na linha para ver a ficha. Marque o que já foi cobrado e diga por que atrasou."}
             acao={<BotaoPDF titulo="Gera um PDF com exatamente o recorte que esta na tela" />}
           />
         </div>
@@ -808,14 +799,14 @@ export default function ContasAtrasadas() {
               </label>
               <select
                 id="ordem-titulos"
-                value={ordem}
+                value={aVencer && ordem === "atraso" ? "recentes" : ordem}
                 onChange={(e) => setOrdem(e.target.value)}
                 className={`filtro font-display ${ordem !== "recentes" ? "filtro-ativo" : ""}`}
               >
                 <option value="valor">Maior valor</option>
-                <option value="recentes">Vencimento mais recente</option>
-                <option value="antigos">Vencimento mais antigo</option>
-                <option value="atraso">Maior atraso</option>
+                <option value="recentes">{aVencer ? "Vencimento mais próximo" : "Vencimento mais recente"}</option>
+                <option value="antigos">{aVencer ? "Vencimento mais distante" : "Vencimento mais antigo"}</option>
+                {!aVencer && <option value="atraso">Maior atraso</option>}
               </select>
             </div>
           </div>
@@ -861,7 +852,7 @@ export default function ContasAtrasadas() {
                     // procurar o "Todos", e a pessoa acha que travou.
                     onClick={() => setVendedorSel(aberto ? "" : v.nome)}
                     aria-pressed={aberto}
-                    title={`${v.qtd ?? 0} título(s) atrasado(s) — ${moeda(v.valor)}`}
+                    title={`${v.qtd ?? 0} título(s) ${aVencer ? "a vencer" : "em atraso"} — ${moeda(v.valor)}`}
                     className={`h-9 whitespace-nowrap rounded-full border px-3.5 font-display text-sm font-medium transition-all ${
                       aberto
                         ? "border-brand bg-brand text-white"
@@ -885,7 +876,8 @@ export default function ContasAtrasadas() {
               frase fixa vira ruído. */}
           {opcoesVendedor.length > 0 && (() => {
             const somaChips = opcoesVendedor.reduce((t, v) => t + (v.valor || 0), 0);
-            const sobra = Math.round((somaChips - (k.totalAtrasado || 0)) * 100) / 100;
+            const total = aVencer ? vm.aVencer.valor : k.totalAtrasado;
+            const sobra = Math.round((somaChips - total) * 100) / 100;
             return sobra > 1 ? (
               <p className="mt-1.5 text-xs text-slate-400">
                 As carteiras somam {moeda(sobra)} a mais que o total: título que cita O.S. de mais de um
@@ -1093,13 +1085,13 @@ export default function ContasAtrasadas() {
               }}
             >
               vencimento: {venceDe ? dataCurta(venceDe) : "início"} a{" "}
-              {venceAte ? dataCurta(venceAte) : "hoje"} <X size={12} />
+              {venceAte ? dataCurta(venceAte) : filtro === "aVencer" ? "fim do período" : "hoje"} <X size={12} />
             </button>
           )}
 
           {/* Dinheiro que existe mas esta fora dos numeros: dito em voz alta e
               a um clique de distancia. Esconder sem avisar seria mentir. */}
-          {vm.antigas.qtd > 0 &&
+          {!aVencer && vm.antigas.qtd > 0 &&
             (pediuPeriodo ? (
               <span className="chip-warn">
                 incluindo divida de {vm.antigas.anos.join(", ")} (fora do total do painel)
@@ -1139,7 +1131,7 @@ export default function ContasAtrasadas() {
                       </p>
                       <p className="truncate text-sm text-slate-500">
                         NF {t.nf || "—"} · OS {t.os || "—"}
-                        {t.vencimento ? ` · venceu em ${dataLonga(t.vencimento)}` : ""}
+                        {t.vencimento ? ` · ${t.aVencer ? "vence" : "venceu"} em ${dataLonga(t.vencimento)}` : ""}
                       </p>
                     </button>
 
@@ -1148,6 +1140,7 @@ export default function ContasAtrasadas() {
                         <Selo tom={t.jaDeve ? "warn" : "brand"}>
                           {t.diasAte === 0 ? "Vence hoje" : `Vence em ${t.diasAte} d`}
                           {t.jaDeve ? " · já deve" : ""}
+                          {t.cobrado ? " · cobrado" : ""}
                         </Selo>
                       ) : t.cobrado ? (
                         <Selo tom="ok">
@@ -1161,7 +1154,7 @@ export default function ContasAtrasadas() {
                         <Selo tom={tom}>{t.reincidente ? "Reincidente" : "A cobrar"}</Selo>
                       )}
                       <span className="text-xs text-slate-500 xl:hidden">
-                        {t.vendedor || "sem vendedor"} · {numero(t.dias)} {t.dias === 1 ? "dia" : "dias"}
+                        {t.vendedor || "sem vendedor"}{!t.aVencer && ` · ${numero(t.dias)} ${t.dias === 1 ? "dia" : "dias"}`}
                       </span>
                     </div>
 
@@ -1188,7 +1181,7 @@ export default function ContasAtrasadas() {
                         t.dias >= 90 ? "text-bad-700" : t.dias >= 30 ? "text-warn-700" : "text-slate-500"
                       }`}
                     >
-                      {t.aVencer ? `em ${numero(t.diasAte)} d` : `${numero(t.dias)} ${t.dias === 1 ? "dia" : "dias"}`}
+                      {t.aVencer ? (t.diasAte === 0 ? "hoje" : `em ${numero(t.diasAte)} d`) : `${numero(t.dias)} ${t.dias === 1 ? "dia" : "dias"}`}
                     </p>
 
                     <div className="mt-2 xl:mt-0">
@@ -1213,7 +1206,7 @@ export default function ContasAtrasadas() {
                             </span>
                           )
                           : t.motivoId ? t.motivoNome
-                          : t.cobrado ? <span className="text-warn-700">cobrado, sem motivo</span>
+                          : t.cobrado && !t.aVencer ? <span className="text-warn-700">cobrado, sem motivo</span>
                           : null
                         }
                       />
@@ -1272,20 +1265,22 @@ export default function ContasAtrasadas() {
                         <Detalhe rotulo="Ordem de serviço" valor={t.os || "sem OS"} />
                         <Detalhe
                           rotulo={t.vendedores.length > 1 ? "Vendedores" : "Vendedor"}
-                          valor={t.vendedor || "não localizado (OS de outro ano)"}
+                          valor={t.vendedor || "não localizado"}
                         />
                         <Detalhe rotulo="Emissão" valor={t.emissao ? dataLonga(t.emissao) : "não informada"} />
                         <Detalhe
                           rotulo="Vencimento"
                           valor={t.vencimento ? dataLonga(t.vencimento) : "não informado"}
                         />
-                        <Detalhe rotulo="Atraso" valor={`${numero(t.dias)} dias`} />
+                        {t.aVencer
+                          ? <Detalhe rotulo="Prazo" valor={t.diasAte === 0 ? "Vence hoje" : `Vence em ${numero(t.diasAte)} ${t.diasAte === 1 ? "dia" : "dias"}`} />
+                          : <Detalhe rotulo="Atraso" valor={`${numero(t.dias)} dias`} />}
                         <Detalhe rotulo="Classificação" valor={t.grupoNome} />
                       </dl>
 
                       <div className="sem-impressao mt-3 border-t pt-3" style={{ borderColor: "var(--hairline)" }}>
                         <label className="label mb-1 block" htmlFor={`m-${t.id}`}>
-                          Por que está atrasado?
+                          {t.aVencer ? "Motivo registrado" : "Por que está atrasado?"}
                         </label>
                         <select
                           id={`m-${t.id}`}
@@ -1329,7 +1324,9 @@ export default function ContasAtrasadas() {
           empilhados embaixo da lista: leitura de reunião ocupando a tela de
           quem está cobrando. Nada foi apagado -- mudou de lugar. */}
       {/* ------------------------------------------------------- COBRANÇA */}
-      {aba === "vendas" && (
+      {aba === "vendas" && (falhaOrdens ? (
+        <ErroModulo mensagem="Não foi possível consultar as ordens de serviço. As vendas em aberto estão indisponíveis." aoTentar={recarregar} />
+      ) : (
         <VendasEmAberto
           ordens={dados?.ordens}
           ordensNegadas={fontesNegadas.includes("ordens")}
@@ -1337,7 +1334,7 @@ export default function ContasAtrasadas() {
           totalAtrasadoTitulos={k.totalAtrasado}
           atualizadoEm={atualizadoEm}
         />
-      )}
+      ))}
 
       {aba === "cobranca" && (
         <div className="space-y-4 sem-impressao">

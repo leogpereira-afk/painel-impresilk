@@ -4,7 +4,7 @@ import {chamarComercial} from '../../services/comercial.js';
 import {salvarCompromisso} from '../../services/compromissos.js';
 import {podeAbrir} from '../../lib/sessao.js';
 import {ymdLocal} from '../../lib/format.js';
-import {numeroWhatsApp} from '../../lib/calc/agendaCompromissos.js';
+import {numeroWhatsApp} from '../../lib/calc/whatsAppComercial.js';
 import AcaoComercial from './AcaoComercial.jsx';
 import {sessaoAtual} from './contatosEmail.js';
 import useApoioComercial from './useApoioComercial.js';
@@ -147,8 +147,8 @@ function Acoes({usuario,filtro,contato,onCompor}){
   if(!s||erro)return <p role="alert">{erro||'Acesso indisponível.'}</p>;
   if(!ficha)return <p role="status">Conferindo o cliente na carteira…</p>;
   const cliente=ficha.cliente;
-  const numero=numeroWhatsApp(cliente.celular||cliente.telefone);
-  const linkWhats=!previa&&/^55\d{10,11}$/.test(numero)?'https://wa.me/'+numero:'https://web.whatsapp.com/';
+  const numero=numeroWhatsApp(cliente.celular,cliente.telefone);
+  const linkWhats=!previa&&numero?'https://wa.me/'+numero:'https://web.whatsapp.com/';
   const fechar=()=>setTela('');
   const concluir=texto=>{setAviso(texto);fechar();};
   const items=[

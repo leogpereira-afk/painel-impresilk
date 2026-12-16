@@ -2,7 +2,8 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Archive,ArrowLeft,ArrowRight,Bell,ChevronDown,Clock3,FilePenLine,Folder,FolderPlus,Inbox,Mail,MailOpen,Maximize2,Megaphone,Minimize2,PanelLeft,Paperclip,PenLine,Plus,RefreshCw,Search,Send,Settings,ShieldAlert,SlidersHorizontal,Star,Trash2,UserRound,FileText,X} from 'lucide-react';
 import {useEmailComercial} from '../../hooks/useEmailComercial.js';
 import {solicitarEmail} from '../../services/emailComercial.js';
-import {PASTAS,VISOES,agrupar,chaveEmail,nomeDe,pessoa,indicadores,completarModelos,corpoPedido,destinoAutomatico,emailDe,silkLocal} from '../../lib/calc/organizarEmail.js';
+import {leituraComPrazo} from '../../services/leituraComPrazo.js';
+import {PASTAS,VISOES,agrupar,chaveEmail,nomeDe,pessoa,indicadores,indexarContatos,completarModelos,corpoPedido,destinoAutomatico,emailDe,silkLocal} from '../../lib/calc/organizarEmail.js';
 import EditorEmail from './EditorEmail.jsx';
 import PreferenciasEmail,{assinaturaInicial,assinaturaPara,carregarMarca} from './PreferenciasEmail.jsx';
 import LeitorEmail,{Avatar,horario} from './LeitorEmail.jsx';
@@ -58,7 +59,7 @@ function SessaoDeEmail({usuario,nomeUsuario,comercial=false}){
     queueMicrotask(async()=>{
       if(ctl.signal.aborted)return;
       try{
-        const {caixas}=await solicitarEmail(usuario,{action:'caixas'},ctl.signal);
+        const {caixas}=await leituraComPrazo(s=>solicitarEmail(usuario,{action:'caixas'},s),{signal:ctl.signal});
         if(ctl.signal.aborted||!Array.isArray(caixas))return;
         const validas=caixas.filter(c=>c?.id&&c.email&&typeof c.propria==='boolean');
         if(validas.some(c=>c.propria)&&validas.some(c=>!c.propria))setCaixas(validas);
@@ -77,7 +78,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
   const somenteLeitura=!!caixa;
   const [avisoLocal,setAvisoLocal]=useState('');
   const kpis=comercial?indicadoresComerciais:indicadoresGerais;
-  const {rascunho:rascunhoProprio,abrirRascunho,salvarRascunho,fecharRascunho,alterarRascunho,descartar,salvamento,pendenciaRascunho,retomarRascunho,enviando,setEnviando,avisoEmail:avisoProprio,setAvisoEmail}=useEmailComercial();
+  const {rascunho:rascunhoProprio,abrirRascunho,salvarRascunho,fecharRascunho,alterarRascunho,descartar,salvamento,pendenciaRascunho,retomarRascunho,enviando,setEnviando,avisoEmail:avisoProprio,setAvisoEmail,setRetomarNoTopo}=useEmailComercial();
   const rascunho=somenteLeitura?null:rascunhoProprio;
   const avisoEmail=somenteLeitura?avisoLocal:avisoProprio;
   const aviso=somenteLeitura?setAvisoLocal:setAvisoEmail;
@@ -88,7 +89,9 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
   const [mensagens,setLista]=useState([]),[mais,setMais]=useState(false),[parcial,setParcial]=useState(false);
   const [carteira,setCarteira]=useState(null),[tentativa,setTentativa]=useState(0);
   const [logo,setLogo]=useState(null),[pref,setPref]=useState(null),[erroPref,setErroPref]=useState('');
-  const contatos=carteira?.contatos||semContatos;
+  const [tentativaPref,repetirPref]=useState(0);
+  const contatos=useMemo(()=>indexarContatos(carteira?.contatos||semContatos),[carteira]);
+  const sugestoes=useMemo(()=>Array.from(contatos.values()),[contatos]);
   const [triagemPendente,setTriagemPendente]=useState(false),[movendo,setMovendo]=useState([]);
   const ultimaRevisao=useRef(null),triagem=useRef(null);
   const [filtros,filtrar]=useState(filtrosIniciais),[aplicados,aplicar]=useState(filtrosIniciais),[painelFiltro,setPainelFiltro]=useState(false);
@@ -102,7 +105,12 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
   },[retorno]);
   useEffect(()=>()=>{leituraEmCurso.current?.abort();triagem.current?.abort();},[]);
   const consultar=useCallback(async(b,signal)=>{
-    const r=await solicitarEmail(usuario,b,signal,caixa?.id);
+    // Preferências usam a mesma ação para consulta e gravação. Não impor
+    // o limite a gravações nem reenviar uma operação de resultado incerto.
+    const leitura=['pastas','listar','buscar','pendencias','ler'].includes(b.action)||
+      (b.action==='preferencias'&&!Object.hasOwn(b,'valor'));
+    const executar=s=>solicitarEmail(usuario,b,s,caixa?.id);
+    const r=await (leitura?leituraComPrazo(executar,{signal}):executar(signal));
     if(caixa&&['pastas','listar','buscar'].includes(b.action)&&r.email!==caixa.email)
       throw Error('A caixa mudou. Reabra o e-mail para atualizar seus acessos.');
     return r;
@@ -113,7 +121,9 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
   const modelos=prefs.modelos??(comercial?undefined:modelosGerais);
   const pastas={...PASTAS,...Object.fromEntries((dados?.pastas||[]).map(p=>[p.id,PASTAS[p.id]||p.nome]))};
   const metrics=useMemo(()=>comercial?indicadores(base,prefs,contatos):null,[comercial,base,prefs,contatos]);
-  const lista=comercial&&['orcamentos','clientes'].includes(rota)?metrics[rota]:mensagens;
+  const soNaoLidas=rota==='naolidos'||(rota==='busca'&&aplicados.naoLidas);
+  const lista=soNaoLidas?mensagens.filter(m=>!m.lida):
+    comercial&&['orcamentos','clientes'].includes(rota)?metrics[rota]:mensagens;
   const refresh=()=>atualizar(x=>x+1);
   const nomes={...VISOES,...pastas};
   const mudanca=useCallback(async (campos)=>{
@@ -137,7 +147,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
       }catch(e){if(!ctl.signal.aborted)setErroPref(erroDaCaixa(e));}
     });
     return ()=>ctl.abort();
-  },[consultar,somenteLeitura]);
+  },[consultar,somenteLeitura,tentativaPref]);
   useEffect(()=>{
     // O acesso individual e a consulta da Direção não importam o CRM.
     if(!comercial||somenteLeitura)return;
@@ -223,18 +233,32 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
     filtrarEntrada();
   },[somenteLeitura,pref,comercial,carteira,triagemPendente,rota,carregando,selecionada,config,editor,ocupado,movendo,mensagens,contatos,consultar,aviso]);
   useEffect(()=>{
-    if(editor||config||selecionada||ocupado||movendo.length||carregando||erroPref)return;
+    if(editor||config||selecionada||ocupado||movendo.length||carregando||erroPref||erro)return;
     const timer=setInterval(()=>{if(!document.hidden)atualizar(n=>n+1);},120000);
     return ()=>clearInterval(timer);
-  },[editor,config,selecionada,ocupado,movendo,carregando,erroPref]);
+  },[editor,config,selecionada,ocupado,movendo,carregando,erroPref,erro]);
+  function tentarNovamente(){
+    if(erroPref){setErroPref('');repetirPref(x=>x+1);}
+    if(erro)refresh();
+  }
   useEffect(()=>{
     if(!max)return;
     const sair=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]'))setMax(false);};
     window.addEventListener('keydown',sair);return ()=>window.removeEventListener('keydown',sair);
   },[max,setMax]);
-  function sairLeitura(){
+  const sairLeitura=useCallback(()=>{
     leituraEmCurso.current?.abort();seq.current++;setSelecao(null);setFalha('');setLeitura(null);
-  }
+  },[]);
+  const retomar=useCallback(()=>{
+    sairLeitura();setMenu(false);setPainelFiltro(false);setEditor(true);
+  },[sairLeitura]);
+  const podeRetomar=!!rascunho&&!editor&&!config&&!enviando&&!ocupado&&pronto&&!!dados&&!erro;
+  useEffect(()=>{
+    // Só a caixa própria pode oferecer o rascunho pessoal no cabeçalho.
+    if(!setRetomarNoTopo||!podeRetomar)return;
+    setRetomarNoTopo(()=>retomar);
+    return ()=>setRetomarNoTopo(null);
+  },[setRetomarNoTopo,podeRetomar,retomar]);
   function mudar(destino,n=1){
     // Não exibir nem permitir ações na pasta anterior enquanto a próxima carrega.
     setLista([]);setMais(false);setParcial(false);carregar(true);
@@ -254,8 +278,11 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
       abrirRascunho(campos);setEditor(true);setMenu(false);sairLeitura();
     });
   }
-  async function selecionar(m){
+  async function selecionar(item){
     if(ocupado||editor)return;
+    // O grupo fica em negrito se qualquer mensagem estiver por ler. O
+    // contador deve seguir somente a mensagem realmente aberta.
+    const m=item.grupo?.[0]||item;
     leituraEmCurso.current?.abort();
     const ctl=new AbortController();leituraEmCurso.current=ctl;
     const numero=++seq.current;
@@ -377,7 +404,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
       <button className="em-btn" onClick={()=>mudar('entrada')}>Limpar</button><button className="em-btn prim" onClick={()=>pesquisar()}>Aplicar</button>
     </div>}
     {avisoEmail&&<div className="em-alerta" role="status"><span>{avisoEmail}</span><button className="em-ico" onClick={()=>aviso('')} aria-label="Fechar aviso de e-mail"><X size={15}/></button></div>}
-    {erroPref||erro?<div className="em-estado" role="alert"><p>{erroPref||erro}</p><button className="em-btn" onClick={()=>pronto?refresh():location.reload()}>Tentar novamente</button></div>:
+    {erroPref||erro?<div className="em-estado" role="alert"><p>{erroPref||erro}</p><button className="em-btn" onClick={tentarNovamente}>Tentar novamente</button></div>:
     !dados||!pronto?<div className="em-estado" role="status">{somenteLeitura?'Consultando a caixa…':'Consultando sua caixa…'}</div>:
     config?<PreferenciasEmail comercial={comercial} aba={config} logo={logo} valor={{...prefs,modelos}} padrao={padrao} pastas={pastas} voltar={()=>setConfig(null)}
       salvar={async v=>{await mudanca(v);aviso('Preferências salvas.');if(rota==='entrada')setTriagemPendente(true);}}/>:
@@ -385,7 +412,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
       conferencia={pendenciaRascunho&&<ConferirRascunho falha={pendenciaRascunho} consultar={consultar} email={email} retomar={retomarRascunho}/>}
       onMinimizar={()=>tarefa(async()=>{await salvarRascunho();setEditor(false);refresh();})}
       onDescartar={()=>{if(confirm(pendenciaRascunho?'Descartar as alterações desta tela? As cópias da caixa serão mantidas.':'Descartar a mensagem e mover o rascunho salvo para a Lixeira?'))tarefa(async()=>{await descartar();setEditor(false);refresh();});}}
-      contatos={contatos} modelos={completarModelos(modelos,contatos,rascunho.para,assinatura.nome)} assinatura={assinaturaPara(assinatura,logo,rascunho.tipo)}
+      contatos={sugestoes} modelos={completarModelos(modelos,contatos,rascunho.para,assinatura.nome)} assinatura={assinaturaPara(assinatura,logo,rascunho.tipo)}
       silkLocal={!pref.silk} onSilk={perguntar} onConfigurar={()=>setConfig('assinatura')} salvamento={salvamento}/>:
     <>
       {carteira?.erro&&<p className="em-alerta" role="status">Carteira indisponível. A classificação automática está pausada para proteger as mensagens de clientes.
@@ -412,7 +439,7 @@ function CaixaAberta({usuario,nomeUsuario,comercial,caixas,caixa,max,setMax,reto
         </nav>
         <div className="em-caixa">
           <div className="em-listatitulo"><button className="em-mobile-toggle" aria-expanded={menu} onClick={()=>setMenu(!menu)}>{nomes[rota]}<ChevronDown size={15}/></button><h2>{nomes[rota]}</h2>
-            {rascunho&&<button className="em-link" onClick={()=>setEditor(true)}>Retomar rascunho</button>}
+            {rascunho&&<button className="em-link" disabled={!podeRetomar} onClick={retomar}>Retomar rascunho</button>}
             {rota==='entrada'&&<button className="em-link" onClick={()=>mudar('naolidos')}><MailOpen size={15}/>Não lidas</button>}
             {rota==='busca'&&<button className="em-link" onClick={()=>mudar('entrada')}>Limpar busca</button>}
           </div>

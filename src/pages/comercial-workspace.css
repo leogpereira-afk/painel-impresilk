@@ -80,3 +80,16 @@
 .com-modern .com-form-details{border-radius:10px;margin:10px 0}
 .com-modern .com-form-details>summary{padding:9px 10px;cursor:pointer;font-size:13px}
 @media(max-width:650px){.com-modern .com-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 24px);border-radius:14px}.com-modern .com-dialog-body{padding:14px}.com-modern .com-dialog>header{padding:14px}}
+
+/* Mantenha os centavos junto do total e o atalho junto do título. */
+@media screen and (max-width:440px){
+ .com-modern>.com-kpis{grid-template-columns:minmax(0,1fr)}
+ .com-modern>.com-kpis .com-kpi{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;min-height:56px;padding:9px 12px}
+ .com-modern>.com-kpis .com-kpi>span{flex-wrap:nowrap;justify-content:flex-start;align-items:center;font-size:12px}
+ .com-modern>.com-kpis .com-kpi>span>svg:last-child{flex:none;margin-left:0}
+ .com-modern>.com-kpis .com-kpi strong{grid-column:2;grid-row:1/3;margin:0;white-space:nowrap}
+ .com-modern>.com-kpis .com-kpi-sales strong{font-size:clamp(16px,5vw,21px)}
+}
+@media screen and (min-width:441px) and (max-width:600px){
+ .com-modern>.com-kpis .com-kpi-sales strong{font-size:clamp(18px,4.2vw,22px)}
+}

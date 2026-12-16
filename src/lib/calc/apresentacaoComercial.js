@@ -1,3 +1,4 @@
+import {normal} from '../../../supabase/functions/_shared/comercial.mjs';
 const iso=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||'').slice(0,10))?String(d).slice(0,10):'';
 export function validadeOrcamento(o){
  const de=iso(o.dataCadastro),dias=Number(o.validade);
@@ -30,4 +31,47 @@ export function filtrarFilaPrioridades(r,grupo='todas'){
  const semIds=new Set((r.semProximaAcao||[]).map(o=>String(o.id)));
  const filtros={atrasadas:a=>tem(a,'Retorno atrasado'),hoje:a=>tem(a,'Retorno de hoje'),programadas:a=>tem(a,'Retorno programado'),sem_acao:a=>semIds.has(String(a.orcamentoId))||tem(a,'Sem próxima ação'),pendencias:a=>!!a.pendencias||tem(a,'Negociação com pendência'),relacionamento:a=>a.tipoAcao&&a.tipoAcao!=='acompanhamento'};
  return (r.prioridades||[]).filter(filtros[grupo]||(()=>true));
+}
+
+// A consulta do cliente é uma fronteira de autorização. Uma resposta sem
+// vínculo com o cadastro solicitado nunca deve preencher o formulário.
+export function validarContextoCliente(d,clienteId){
+ if(!clienteId||String(d?.cliente?.id)!==String(clienteId)||typeof d?.autorizado!=='boolean'||
+    ![d.orcamentos,d.vendas,d.acoes].every(lista=>Array.isArray(lista)&&lista.every(x=>x&&
+     (x.clienteId==null||String(x.clienteId)===String(clienteId))))){
+  throw new Error('Não foi possível confirmar o histórico deste cliente. Consulte novamente.');
+ }
+ return d;
+}
+
+export function buscarNegociacoes(lista,busca){
+ const termo=normal(busca).replace(/(^|\s)#\s*(?=\d)/g,'$1');
+ if(!termo)return lista;
+ return lista.filter(x=>normal([x.cliente||x.nome,x.numero,x.vendedorNome||x.vendedor,x.trabalho,x.categoria,x.documento].join(' ')).includes(termo));
+}
+
+export function filtrosNegociacao(fase,situacao,priorizar='fase'){
+ if(!FILTROS_ORCAMENTOS.some(([id])=>id===fase))fase='';
+ if(!['aberto','ganho','perdido','conferir'].includes(situacao))situacao='';
+ const esperada=['ganho','perdido'].includes(fase)?fase:'aberto';
+ if(fase&&situacao&&situacao!==esperada){
+  if(priorizar==='situacao')fase='';
+  else situacao='';
+ }
+ return {fase,situacao};
+}
+
+// O histórico devolve apenas um resumo do ERP. Aproveite o acompanhamento
+// autorizado do painel sem trocar os campos da revisão que a pessoa escolheu.
+export function detalharProposta(resumo,propostas=[]){
+ if(!resumo?.id||!resumo.clienteId)return resumo;
+ const cliente=String(resumo.clienteId),id=String(resumo.id);
+ const grupo=propostas.find(o=>String(o.clienteId)===cliente&&
+  (String(o.id)===id||o.orcamentoIds?.includes(id)));
+ if(!grupo||grupo===resumo)return resumo;
+ const versao=String(grupo.id)===id?grupo:grupo.revisoes?.find(o=>String(o.id)===id&&String(o.clienteId)===cliente);
+ if(!versao||grupo.revisoes?.some(o=>String(o.clienteId)!==cliente))return resumo;
+ const {proximaAcao,ultimaAcao,ultimoContato,orcamentoIds,revisoes}=grupo;
+ return {...resumo,...versao,proximaAcao,ultimaAcao,ultimoContato,orcamentoIds,revisoes,
+  valor:versao.valorConfirmado===false||resumo.valor===null?null:resumo.valor??versao.valor};
 }

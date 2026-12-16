@@ -1,5 +1,6 @@
-import {useState} from 'react';
-import {ArrowRight,ArrowUpRight,BookOpen,FolderOpen,FileText} from 'lucide-react';
+import {useLayoutEffect} from 'react';
+import {createPortal} from 'react-dom';
+import {ArrowRight,ArrowUpRight,BookOpen,FolderOpen,FileText,Printer} from 'lucide-react';
 import Silk from '../../Silk.jsx';
 import {buscar} from './modelo.js';
 
@@ -35,8 +36,32 @@ function Conectores({total}){
   </svg>;
 }
 
-function Procedimento({pop,voltar}){
+// A orientação do caso integra o POP. As questões e o gabarito do teste ficam fora.
+function FolhaPOP({pop,etapa}){
+  useLayoutEffect(()=>{
+    const html=document.documentElement;
+    html.classList.add('mm-imprimir-pop');
+    return ()=>html.classList.remove('mm-imprimir-pop');
+  },[]);
+  return createPortal(<article className="mm-folha-pop">
+    <small>Procedimento operacional padrão · Etapa {etapa}</small>
+    <h1>{pop.titulo}</h1>
+    {pop.intro&&<p>{pop.intro}</p>}
+    <h2>{pop.como}</h2>
+    <ol>{pop.passos.map((texto,i)=><li key={i}>{texto}</li>)}</ol>
+    <h2>Na prática</h2>
+    <p><strong>{pop.caso}</strong></p>
+    <p>{pop.resposta}</p>
+    <h2>Antes de concluir</h2>
+    <ul>{pop.conferir.map((texto,i)=><li key={i}>{texto}</li>)}</ul>
+    <h2>Exercício</h2>
+    <p>{pop.pratica}</p>
+  </article>,document.body);
+}
+
+function Procedimento({pop,etapa,voltar}){
   return <section className="mm-pop">
+    <FolhaPOP pop={pop} etapa={etapa}/>
     <div>
       {pop.intro&&<p className="mm-resumo">{pop.intro}</p>}
       <h3>{pop.como}</h3>
@@ -52,8 +77,7 @@ function Procedimento({pop,voltar}){
   </section>;
 }
 
-export default function Slide({mapa:m,links,ir,teste,procedimento}){
-  const [lendo,ler]=useState(false);
+export default function Slide({mapa:m,links,ir,teste,procedimento,lendo,ler}){
   function alternar(e){
     e.currentTarget.closest('.mm-visor')?.scrollTo(0,0);
     e.currentTarget.closest('.mm-slide')?.querySelector('.mm-ler')?.focus({preventScroll:true});
@@ -67,11 +91,12 @@ export default function Slide({mapa:m,links,ir,teste,procedimento}){
       </div>
       <div className="mm-documentos">
         {procedimento&&<button type="button" className="mm-ler" aria-expanded={lendo} onClick={alternar}><BookOpen size={16}/>{lendo?'Ver mapa':'Ler POP'}</button>}
+        {lendo&&<button type="button" onClick={()=>window.print()}><Printer size={16}/>Imprimir POP</button>}
         <a href={links['pop'+m.etapa]} target="_blank" rel="noopener noreferrer" title="Abrir POP no Google Drive"><ArrowUpRight size={16}/>{procedimento?'Drive':'Ler POP'}</a>
         <a href={links[m.pasta||'et'+m.etapa]} target="_blank" rel="noopener noreferrer"><FolderOpen size={16}/>Pasta</a>
       </div>
     </div>
-    {lendo?<Procedimento pop={procedimento} voltar={alternar}/>:<>
+    {lendo?<Procedimento pop={procedimento} etapa={m.etapa} voltar={alternar}/>:<>
     <p className="mm-resumo">{m.resumo}</p>
     <div className="mm-diagrama" style={{'--por-lado':m.ramos.length/2}}>
       <Conectores total={m.ramos.length}/>

@@ -21,8 +21,13 @@ function Enderecos({nome,valor='',contatos,onChange}){
   const id=useId();
   const prefixo=valor.slice(0,Math.max(valor.lastIndexOf(','),valor.lastIndexOf(';'))+1).trim();
   const q=normal(valor.slice(prefixo.length).trim());
-  const opcoes=contatos.filter(c=>c.email&&normal(c.nome+' '+c.email).includes(q)&&
-    !normal(prefixo).split(/[;,]/).some(e=>e.trim()===normal(c.email))).slice(0,12);
+  const usados=new Set(normal(prefixo).split(/[;,]/).map(e=>e.trim()));
+  const opcoes=[];
+  for(const c of contatos){
+    if(!c.email||!(c.busca??normal(c.nome+' '+c.email)).includes(q)||usados.has(normal(c.email)))continue;
+    opcoes.push(c);
+    if(opcoes.length===12)break;
+  }
   return <div className="ime-endereco">
     <label htmlFor={id}>{nome}</label>
     <input id={id} aria-label={nome} spellCheck={false} inputMode="email" autoComplete="off" autoCapitalize="none"

@@ -48,7 +48,13 @@ try{
   await modo('Ano').click();await conferir({modo:'ano',ano:String(Number(ano)-1),vendedor:'101'});
   assert.equal(await modo('Ano').getAttribute('aria-pressed'),'true');
   await periodo().getByRole('button',{name:'Próximo ano',exact:true}).click();await conferir({modo:'ano',ano,vendedor:'101'});
-  await modo('Mês').click();assert.equal(params().get('mes'),ano+'-12');
+  assert.equal(await periodo().getByRole('button',{name:'Próximo ano',exact:true}).isDisabled(),true);
+  await modo('Mês').click();assert.equal(params().get('mes'),mes);
+  await conferir({modo:'mes',mes,vendedor:'101'});
+  assert.equal(await periodo().getByRole('button',{name:'Próximo mês',exact:true}).isDisabled(),true);
+  assert.equal(await periodo().getByLabel('Mês',{exact:true}).locator('option:disabled').count(),12-Number(mes.slice(5)));
+  await periodo().getByRole('button',{name:'Mês anterior',exact:true}).click();
+  assert.notEqual(params().get('mes'),mes);
   await periodo().getByRole('button',{name:'Este mês',exact:true}).click();await conferir({modo:'mes',mes,vendedor:'101'});
   assert.equal(await periodo().getByRole('button',{name:'Este mês',exact:true}).isDisabled(),true);
  });
@@ -59,7 +65,10 @@ try{
   assert.equal(params().get('vendedor'),'101');await page.screenshot({path:`${saida}/todos-desktop.png`,fullPage:false});
  });
  await testar('datas personalizadas e limpar seleção não alteram o intervalo',async()=>{
-  await modo('Personalizado').click();const de=mes+'-02',ate=mes+'-07';
+  await modo('Personalizado').click();
+  // Intervalo passado, distinto dos valores iniciais até no primeiro dia do mês.
+  const de=(Number(ano)-1)+'-12-02',ate=(Number(ano)-1)+'-12-07';
+  assert.equal(await periodo().getByLabel('De',{exact:true}).getAttribute('max'),hoje);
   await periodo().getByLabel('De',{exact:true}).fill(de);await periodo().getByLabel('Até',{exact:true}).fill(ate);
   await conferir({modo:'personalizado',de,ate,vendedor:'101'});
   await page.getByRole('button',{name:'Limpar filtros de seleção',exact:true}).click();await conferir({modo:'personalizado',de,ate});

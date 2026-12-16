@@ -8,19 +8,25 @@ import { API } from "../lib/api.js";
 
 const BASE = `${API}/painel-config`;
 
-async function chamar(action, corpo) {
+async function chamar(action, corpo, signal) {
   const resp = await comCracha(BASE, {
-    method: "POST",
+    method: "POST", signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, ...corpo }),
   });
   const body = await resp.json().catch(() => null);
-  if (!resp.ok) throw new Error(body?.erro || mensagemDoStatus(resp.status));
+  if (!resp.ok) throw Object.assign(new Error(body?.erro || mensagemDoStatus(resp.status)), {status:resp.status});
   return body;
 }
 
-export const lerCompromissos = () =>
-  chamar("get", { chave: "compromissos" }).then((r) => r.valor || {});
+export const lerCompromissos = (signal) =>
+  chamar("get", { chave: "compromissos" }, signal).then((r) => {
+    if (!r || !Object.hasOwn(r, "valor") || (r.valor !== null &&
+      (typeof r.valor !== "object" || Array.isArray(r.valor)))) {
+      throw new Error("Resposta incompleta ao consultar os compromissos.");
+    }
+    return r.valor ?? {};
+  });
 
 // Devolve o MAPA que o servidor gravou, no escopo de quem pediu -- e nao o que
 // a tela imaginou. E o servidor que carimba dono/donoNome e que decide o que
@@ -82,4 +88,7 @@ export function abrirBase64(base64, mime, nome) {
 }
 
 // Quem trabalha aqui (usuario + nome), para montar o "encaminhar para".
-export const lerPessoas = () => chamar("pessoasCompromissos", {}).then(r => r.pessoas || []);
+export const lerPessoas = (signal) => chamar("pessoasCompromissos", {}, signal).then(r => {
+  if (!Array.isArray(r?.pessoas)) throw new Error("Lista de responsáveis indisponível.");
+  return r.pessoas;
+});

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { AtalhosNfContext } from '../../hooks/atalhosNfContext.js';
+import { useContext, useEffect, useState } from 'react';
 import { FileSpreadsheet, FolderOpen } from 'lucide-react';
 import { chamarComercial } from '../../services/comercial.js';
 
@@ -9,17 +10,28 @@ const ATALHOS = [
 ];
 
 export default function AtalhosNf() {
+  const memoria = useContext(AtalhosNfContext);
   const [links, setLinks] = useState(null);
   const [erro, setErro] = useState(false);
   const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
+    if (memoria?.current?.expira > Date.now()) {
+      setLinks(memoria.current.links);
+      return;
+    }
     const controle = new AbortController();
     chamarComercial('atalhosNf', {}, controle.signal)
-      .then(destinos => { if (!controle.signal.aborted) setLinks(destinos); })
+      .then(destinos => {
+        if (controle.signal.aborted) return;
+        const completos = ATALHOS.every(({chave}) => destinos[chave]);
+        if (completos && memoria) memoria.current = {links: destinos, expira: Date.now() + 60000};
+        setLinks(destinos);
+        setErro(!completos);
+      })
       .catch(() => { if (!controle.signal.aborted) setErro(true); });
     return () => controle.abort();
-  }, [tentativa]);
+  }, [tentativa, memoria]);
 
   return (
     <nav className="com-atalhos-nf sem-impressao" aria-label="Notas fiscais e pagamentos" aria-busy={!links && !erro}>

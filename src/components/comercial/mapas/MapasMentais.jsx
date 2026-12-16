@@ -14,6 +14,8 @@ function Controle({nome,children,...props}){
 function Livro({dados,usuario,fechar}){
   const {mapas,questoes,links}=dados;
   const [n,setN]=useState(()=>lerPosicao(dados,usuario));
+  const treino=useRef(n);
+  const [lendo,ler]=useState(false);
   const [zoom,setZoom]=useState(100);
   const [aberto,mostrarLista]=useState(false);
   const [busca,filtrar]=useState('');
@@ -52,12 +54,17 @@ function Livro({dados,usuario,fechar}){
     mostrarLista(sim);filtrar('');
     if(!sim)visor.current?.focus({preventScroll:true});
   }
-  function ir(numero,origem='mapas'){
+  function ir(numero,origem=revisao?'revisao':'mapas'){
     if(numero<1||numero>mapas.length)return;
     listar(false);
+    ler(false);
+    visor.current?.scrollTo(0,0);
     mudar(origem);
     setN(numero);
-    if(origem==='mapas')guardarPosicao(dados,usuario,numero);
+    if(origem==='mapas'){
+      treino.current=numero;
+      guardarPosicao(dados,usuario,numero);
+    }
   }
   function testeAqui(){listar(false);mudar('teste');}
   function mover(delta){
@@ -70,7 +77,7 @@ function Livro({dados,usuario,fechar}){
   function tecla(e){
     if(e.altKey||e.metaKey||e.ctrlKey)return;
     if(e.key==='Escape'&&aberto){e.preventDefault();listar(false);return;}
-    if(e.target.tagName==='INPUT'||aberto)return;
+    if(aberto||e.target.type==='search')return;
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
       e.preventDefault();mover(e.key==='ArrowRight'?1:-1);
     }else if(!teste&&['Home','End'].includes(e.key)){
@@ -89,7 +96,7 @@ function Livro({dados,usuario,fechar}){
       <span className="mm-marca"><Network size={20}/>Mapas Mentais</span>
       <div className="mm-modos">
         <button aria-expanded={aberto} aria-label="Consulta rápida" onClick={()=>listar(!aberto)}><Search size={16}/><span>Consulta</span></button>
-        <button aria-pressed={!teste&&!aberto} onClick={()=>ir(n)}><Presentation size={17}/>Treinamento</button>
+        <button aria-pressed={!teste&&!aberto} onClick={()=>ir(treino.current,'mapas')}><Presentation size={17}/>Treinamento</button>
         <button aria-pressed={teste&&!aberto} onClick={testeAqui}><CheckSquare size={16}/>{revisao?'Voltar ao teste':'Teste'}</button>
       </div>
       <div className="mm-controles">
@@ -113,7 +120,7 @@ function Livro({dados,usuario,fechar}){
         onTouchStart={e=>{toque.current=e.touches.length===1?e.touches[0]:null;}} onTouchEnd={gesto} onTouchCancel={()=>{toque.current=null;}}>
         <div className="mm-quadro" key={modo+(teste?prova.indice:n)} style={{'--zoom':zoom/100}}>
           {teste?<Teste questoes={questoes} estado={prova} alterar={responder} revisar={numero=>ir(numero,'revisao')}/>:
-           <Slide mapa={m} procedimento={dados.procedimentos?.[m.etapa]} links={links} ir={num=>ir(num,modo)} teste={testeAqui}/>}
+           <Slide mapa={m} lendo={lendo} ler={ler} procedimento={dados.procedimentos?.[m.etapa]} links={links} ir={num=>ir(num,modo)} teste={testeAqui}/>}
         </div>
       </section>
     </div>

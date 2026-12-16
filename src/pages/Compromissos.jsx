@@ -49,10 +49,12 @@ import {
 import { pdfDaConversa, textoDaConversa, nomeDoArquivo } from "../lib/pdfConversa.js";
 import './compromissos-modal.css';
 import './compromissos.css';
-import { montarAgenda, numeroWhatsApp } from '../lib/calc/agendaCompromissos.js';
+import { montarAgenda } from '../lib/calc/agendaCompromissos.js';
+import { numeroWhatsApp } from '../lib/calc/whatsAppComercial.js';
 import {AgendaMubisys} from '../components/AcoesMubisys.jsx';
 import { getSessao,podeAbrir } from "../lib/sessao.js";
 import {Link} from 'react-router-dom';
+import {leituraComPrazo} from '../services/leituraComPrazo.js';
 import {lerAgendaComercial} from '../services/agenda.js';
 import {combinarCompromissosComerciais} from '../../supabase/functions/_shared/comercial-agenda.mjs';
 import { dataCurta, diaLocalISO, diasEntre, ymdLocal } from "../lib/format.js";
@@ -322,12 +324,16 @@ function MenuAcoes({ c, equipe, ocupado, acoes }) {
     return () => { document.removeEventListener('pointerdown', fechar); document.removeEventListener('keydown', teclado); };
   }, [aberto]);
   const executar = fn => { setAberto(false); fn(); };
+  const numero = numeroWhatsApp(c.telefone);
+  const local = String(c.telefone || '').replace(/[ ().-]/g, '');
+  const ligar = numero ? '+' + numero : /^(?:[2-5]\d{7}|9\d{8})$/.test(local) ? local : '';
   return <div className="cp-menu" ref={menu}>
     <button type="button" ref={botao} className="cp-icon-button" aria-label={`Mais ações: ${c.titulo}`} aria-expanded={aberto} disabled={ocupado} onClick={() => setAberto(v => !v)}><MoreHorizontal size={19}/></button>
     {aberto && <div className="cp-menu-lista">
       <button type="button" onClick={() => executar(() => acoes.abrirForm(c))}><Pencil size={16}/>Editar compromisso</button>
       {equipe.some(p => p.usuario !== c.dono) && <button type="button" onClick={() => executar(() => acoes.prepararEncaminhamento(c))}><Forward size={16}/>Encaminhar</button>}
-      {c.telefone && <><a href={`tel:${String(c.telefone).replace(/[^+\d]/g, '')}`}><Phone size={16}/>Ligar para o cliente</a><a href={`https://wa.me/${numeroWhatsApp(c.telefone)}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/>WhatsApp do cliente</a></>}
+      {ligar && <a href={`tel:${ligar}`}><Phone size={16}/>Ligar para o cliente</a>}
+      {numero && <a href={`https://wa.me/${numero}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/>WhatsApp do cliente</a>}
       <button type="button" className="cp-acao-excluir" onClick={() => executar(() => acoes.remover(c))}><Trash2 size={16}/>Excluir compromisso</button>
     </div>}
   </div>;
@@ -391,10 +397,12 @@ export default function Compromissos() {
 
   const [mapa, setMapaLido] = useState(null);
   const pedidoLeitura = useRef(0);
+  const leituraAtiva = useRef(null);
   const ultimaCarga = useRef(0);
   const [atualizando,setAtualizando] = useState(false);
   const setMapa = useCallback((valor) => {
     pedidoLeitura.current++;
+    leituraAtiva.current?.abort();
     setAtualizando(false);
     setMapaLido(valor);
   }, []);
@@ -433,24 +441,49 @@ export default function Compromissos() {
     ultimaCarga.current = Date.now();
     setAtualizando(true);
     setHojeISO(ymdLocal(new Date()));
-    const [agenda,pessoas,atividades]=await Promise.allSettled([
-      lerCompromissos(),lerPessoas(),
-      temComercial?lerAgendaComercial():Promise.resolve({eventos:[],vinculosLegados:[]}),
+    leituraAtiva.current?.abort();
+    const controle = new AbortController();
+    leituraAtiva.current = controle;
+    // Uma falha no apoio comercial não pode esconder os compromissos já recebidos.
+    const consultar = async (ler, sucesso, falha) => {
+      try {
+        const resultado = await leituraComPrazo(ler, {signal:controle.signal, ms:30000});
+        if (pedido === pedidoLeitura.current) sucesso(resultado);
+      } catch (e) {
+        if (pedido === pedidoLeitura.current) falha(e);
+      }
+    };
+    await Promise.all([
+      consultar(lerCompromissos, valor => {
+        setMapaLido(valor);
+        setErro(null);
+      }, e => {
+        if (e.status === 401 || e.status === 403) setMapaLido(null);
+        setErro(e.message);
+      }),
+      consultar(lerPessoas, valor => {
+        setEquipe(valor);
+        setErroEquipe(null);
+      }, e => {
+        setEquipe([]);
+        setErroEquipe(e.message);
+      }),
+      temComercial && consultar(signal => lerAgendaComercial(undefined,signal), valor => {
+        setComercial({chave:chaveComercial, ...valor});
+        setErroComercial('');
+      }, e => {
+        if (e.status === 401 || e.status === 403) setComercial({chave:'',eventos:[],vinculosLegados:[]});
+        setErroComercial('Atividades comerciais indisponíveis. Confira a atualização antes de usar a agenda completa.');
+      }),
     ]);
-    if(pedido!==pedidoLeitura.current)return;
-    if(agenda.status==='fulfilled'){setMapaLido(agenda.value);setErro(null);}
-    else setErro(agenda.reason.message);
-    if(pessoas.status==='fulfilled'){setEquipe(pessoas.value);setErroEquipe(null);}
-    else {setEquipe([]);setErroEquipe(pessoas.reason.message);}
-    if(atividades.status==='fulfilled')setComercial({chave:chaveComercial,...atividades.value});
-    setErroComercial(atividades.status==='rejected'?'Não foi possível atualizar as atividades comerciais. A última consulta válida desta carteira permanece visível.':'');
-    setAtualizando(false);
+    if (pedido === pedidoLeitura.current) setAtualizando(false);
   }, [temComercial,chaveComercial]);
 
   useEffect(() => {
     const controle=pedidoLeitura;
+    const ativa=leituraAtiva;
     recarregar();
-    return () => { controle.current++; };
+    return () => { controle.current++; ativa.current?.abort(); };
   }, [recarregar]);
 
   // Voltou para a aba: refaz a conta do dia e busca o que chegou enquanto ela
@@ -689,8 +722,8 @@ export default function Compromissos() {
   return (
     <div className="cp-page">
       <AvisoAtualizacao erro={erro} aoTentar={recarregar}/>
-      <AvisoAtualizacao erro={erroComercial} aoTentar={recarregar}/>
-      <AvisoAtualizacao erro={erroEquipe} aoTentar={recarregar}/>
+      <AvisoAtualizacao erro={erroComercial} aoTentar={recarregar} leituraAnterior={comercial.chave===chaveComercial}/>
+      <AvisoAtualizacao erro={erroEquipe} aoTentar={recarregar} leituraAnterior={false}/>
       <SilkHeader titulo="Compromissos" descricao="Clareza sobre o que fazer, com quem e até quando." contexto={`OPERAÇÃO · ${ehDirecao ? 'AGENDA DA EQUIPE' : 'MINHA AGENDA'}`} tom="azul" acao={<div className="cp-cabecalho-acoes"><button type="button" className="cp-atualizar" disabled={atualizando} onClick={recarregar}><RefreshCw size={17} className={atualizando ? 'animate-spin' : ''}/>{atualizando ? 'Atualizando…' : 'Atualizar'}</button><button type="button" className="cp-agenda-comercial" aria-expanded={agendaComercialAberta} aria-controls="cp-agenda-comercial" onClick={() => setAgendaComercialAberta(v => !v)}><CalendarCheck size={17}/>Agenda comercial</button><button type="button" className="btn-primary" onClick={() => abrirForm(null)}><Plus size={18}/>Novo compromisso</button></div>}/>
       <div id="cp-agenda-comercial" className="cp-integracao" hidden={!agendaComercialAberta}><AgendaMubisys aberto={agendaComercialAberta} aoConcluir={recarregar}/></div>
       <section className="cp-prioridades" aria-label="Filtrar compromissos por prioridade">
