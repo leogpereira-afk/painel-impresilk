@@ -41,3 +41,17 @@ test('a agenda não depende de autorização do GitHub no banco e confere a carg
   await assert.rejects(verificarCarga('simulado',true,async()=>Response.json({ok:true})),/incompleta/);
   await assert.rejects(verificarCarga('simulado',false,async()=>new Response(null,{status:401})),/401/);
 });
+
+test('verificação do GitHub não dispara o próprio fluxo pelo vigia',async()=>{
+  let verificacoes=0;
+  for(const depois of [false,true]){
+    await verificarCarga('simulado',depois,async(url,opcoes)=>{
+      verificacoes++;
+      assert.equal(new URL(url).pathname,'/functions/v1/painel-vigia');
+      assert.deepEqual(JSON.parse(opcoes.body),{action:'vigiar'});
+      assert.equal(opcoes.redirect,'error');
+      return Response.json(situacaoFontes(atual(1),agora));
+    });
+  }
+  assert.equal(verificacoes,2);
+});

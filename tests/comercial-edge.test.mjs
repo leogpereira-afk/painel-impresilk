@@ -275,3 +275,23 @@ test('mapas do Comercial exigem sessão ativa e devolvem apenas a edição do tr
  t.revoke();
  assert.equal((await t.call(req)).status,401);
 });
+
+test('projeção da Central evita a segunda cópia do histórico sem mudar cálculos, carteira ou importações',async()=>{
+ const t=setup();
+ for(const gestao of [false,true]){
+  if(gestao)t.session({master:true,sub:'diretor'});
+  const full=await t.call(),central=await t.call({projecao:'central-v1'});
+  assert.equal(central.status,200);
+  assert.equal(central.projecao,'central-v1');
+  assert.equal(Object.hasOwn(central.base,'ordens'),false);
+  assert.ok(full.base.ordens.length>0);
+  assert.ok(JSON.stringify(central).length<JSON.stringify(full).length);
+  assert.deepEqual(central.relatorio,full.relatorio);
+  const base={...full.base};delete base.ordens;
+  assert.deepEqual(central.base,base);
+  if(!gestao)assert.doesNotMatch(JSON.stringify(central),/Segredo da Bia|Loja B/);
+  assert.deepEqual((await t.call({projecao:'desconhecida'})).base.ordens,full.base.ordens);
+ }
+ t.revoke();
+ assert.equal((await t.call({projecao:'central-v1'})).status,401);
+});

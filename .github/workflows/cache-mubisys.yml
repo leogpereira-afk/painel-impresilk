@@ -23,7 +23,8 @@ on:
       - 'scripts/conferir-atualizacao.mjs'
       - 'scripts/lib/conferir-atualizacao.mjs'
   workflow_run:
-    workflows: ['Clientes e CRM do Mubisys', 'Inteligência do Mubisys', 'Edge Functions dos outros sistemas', 'Painel no GitHub Pages']
+    # Importação do PCP já encerrada. Conferir o horário antes de consultar o ERP.
+    workflows: ['Clientes e CRM do Mubisys', 'Inteligência do Mubisys', 'Edge Functions dos outros sistemas', 'Painel no GitHub Pages', 'Importar O.S para o PCP']
     types: [completed]
     branches: [main]
   schedule:

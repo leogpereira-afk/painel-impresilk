@@ -83,6 +83,7 @@ Deno.serve(async(req:Request)=>{
   const periodo=validarPeriodo(filtro,hoje);
   let anteriorAcao:any=null;
   if(b.action==='salvarAcao'){const {data,error}=await sb.from('painel_registros').select('registro').eq('colecao','comercial_acoes').eq('id',String(b.acao?.id||'')).maybeSingle();if(error)throw error;anteriorAcao=data;}
+  const inicioConsulta=Date.now();
   const ctx=await contextoComercial(sb,sessao,filtro,{
    hoje,acao:b.action,pedidoId:b.ordemId,clienteId:b.clienteId||b.acao?.clienteId||anteriorAcao?.registro?.clienteId,
    posVenda:b.action==='consultarPosVenda',operacaoCliente:b.action==='salvarAcao',
@@ -193,12 +194,14 @@ Deno.serve(async(req:Request)=>{
   const inicio=`${Number(periodo.de.slice(0,4))-1}-01-01`;
   // As páginas da janela por aprovação usam o mesmo limite de concorrência
   // do histórico compacto. Somente a janela por aprovação pede itens.
+  const inicioJanela=Date.now();
   const [ordensBrutas,registrosAcoes,marcacoes,registrosMetas]=await Promise.all([
    lerHistoricoComercial(sb,{de:inicio,ate:periodo.ate}),
    carregarAcoes(),
    todas(()=>sb.from('painel_registros').select('id,registro').eq('colecao','ov_orc').order('id')),
    todas(()=>{let q=sb.from('painel_registros').select('id,registro').eq('colecao','comercial_metas').order('id');if(escopo.ids!==null)q=q.in('registro->>vendedorId',escopo.ids);return q;}),
   ]);
+  const inicioCalculos=Date.now();
   // Nomes de origem são legados. O segundo filtro, por identidade, é obrigatório.
   // A tabela conserva o histórico; o cache normalizado traz tipo e cliente das O.S. recentes.
   const recentes=(fontes.ordens?.valor||[]).filter((o:any)=>o.data<=periodo.ate);
@@ -222,7 +225,21 @@ Deno.serve(async(req:Request)=>{
   const meta=metaDoPeriodo(metas,escopo,catalogo,periodo,config);
   const bases={criterioVendas:'aprovacao',ordens,orcamentos:orcamentos.map(conferirValorComercial),clientes,acoes,meta,config:configPublica,cobertura,coberturaHistorica,coberturaOrcamentos};
   const relatorio=apurarComercial(bases,filtro,hoje);
+  const inicioFinanceiro=Date.now();
   const financeiro=await consultarFinanceiroComercial(sb,relatorio.vendas);
-  return json({base:bases,relatorio,financeiro,metas,escopo:{...escopo,nomes:undefined},catalogo:{produtos:catalogo.produtos||[],vendedores:escopo.vendedores},config:escopo.gestor?config:{diasSemResposta:config.diasSemResposta,diasVencimento:config.diasVencimento,diasReativacao:config.diasReativacao,calendario:config.calendario,fichasProdutos:config.fichasProdutos||{}},fontes:Object.fromEntries(Object.entries(fontes).map(([k,v]:any)=>[k,{atualizadoEm:v.atualizado_em}])),ordensEm:atualizado,avisos:[...(fontes.status?.valor?.fontesQueFalharam?.length?['A sincronização teve falhas. Confira os horários das fontes; os últimos dados válidos foram preservados.']:[]),'Metas cadastradas pela direção no Painel, por vendedora e mês. Realizado por O.S. normal, líquida, na data de aprovação. Não são metas importadas do Mubisys.','Devoluções sem vínculo não são abatidas automaticamente.','Histórico sem tipo da O.S. requer nova leitura do ERP; não compõe o realizado verificável.','A cobertura dos orçamentos é informada pelas janelas de sincronização. Datas de envio, versões e conversão em pedido não foram confirmadas pela integração.'],atualizadoEm:[atualizado,fontes.ordens?.atualizado_em].filter(Boolean).sort().at(-1)||null});
+  const inicioResposta=Date.now();
+  // Só a Central pede esta projeção. A importação de Indústrias e clientes
+  // anteriores ainda recebem o histórico completo. A apuração é sempre igual.
+  const central=b.projecao==='central-v1';
+  const saida=central?{projecao:'central-v1',base:{...bases,ordens:undefined}}:{base:bases};
+  const resposta=json({...saida,relatorio,financeiro,metas,escopo:{...escopo,nomes:undefined},catalogo:{produtos:catalogo.produtos||[],vendedores:escopo.vendedores},config:escopo.gestor?config:{diasSemResposta:config.diasSemResposta,diasVencimento:config.diasVencimento,diasReativacao:config.diasReativacao,calendario:config.calendario,fichasProdutos:config.fichasProdutos||{}},fontes:Object.fromEntries(Object.entries(fontes).map(([k,v]:any)=>[k,{atualizadoEm:v.atualizado_em}])),ordensEm:atualizado,avisos:[...(fontes.status?.valor?.fontesQueFalharam?.length?['A sincronização teve falhas. Confira os horários das fontes; os últimos dados válidos foram preservados.']:[]),'Metas cadastradas pela direção no Painel, por vendedora e mês. Realizado por O.S. normal, líquida, na data de aprovação. Não são metas importadas do Mubisys.','Devoluções sem vínculo não são abatidas automaticamente.','Histórico sem tipo da O.S. requer nova leitura do ERP; não compõe o realizado verificável.','A cobertura dos orçamentos é informada pelas janelas de sincronização. Datas de envio, versões e conversão em pedido não foram confirmadas pela integração.'],atualizadoEm:[atualizado,fontes.ordens?.atualizado_em].filter(Boolean).sort().at(-1)||null});
+  const fim=Date.now();
+  // Em consultas lentas, registrar só as durações. Sem filtros, valores ou identidade.
+  if(fim-inicioConsulta>=2500)console.info('comercial.duracao_ms',JSON.stringify({
+    contexto:inicioJanela-inicioConsulta,janela:inicioCalculos-inicioJanela,
+    calculos:inicioFinanceiro-inicioCalculos,financeiro:inicioResposta-inicioFinanceiro,
+    resposta:fim-inicioResposta,total:fim-inicioConsulta,central,
+  }));
+  return resposta;
  }catch(e){return json({erro:e?.status?e.message:'A consulta comercial não foi concluída. Tente atualizar.',codigo:e?.codigo||null},e?.status||503);}
 });
