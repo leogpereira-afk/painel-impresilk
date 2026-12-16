@@ -90,16 +90,19 @@ function LinhaDocumento({ item, editais, empresa, acoes }) {
   const acao = doc ? 'Editar ' + nome : 'Anexar ' + nome;
   const detalhes = 'Detalhes e histórico de ' + nome;
   const prazoTexto = item.rotulo === 'Conferir datas' && situacao.dias < 0 ? '' : prazo(situacao.dias);
-  return <article className="ld-item" data-estado={statusKit}>
+  const condicional = item.servico && !item.temArquivo && !item.alerta && ['Sem arquivo', 'Pendente'].includes(item.rotulo);
+  const mostrarNorma = item.norma && !nome.toUpperCase().replace(/[\s._‐‑–-]+/g, '').includes(item.norma.replace('-', ''));
+  return <article className="ld-item" data-estado={condicional ? 'servico' : statusKit}>
     <div className="ld-grade">
       <button className="ld-nome" aria-expanded={aberto} onClick={abrir}>
         <span className="ld-simbolo"><Icone/></span>
-        <span><b>{nome}</b><small>{doc?.orgaoEmissor || CATEGORIAS_KIT[item.categoria]}
+        <span><b>{mostrarNorma && item.norma + ' · '}{nome}</b><small>
+          {item.prioridade ? <><em>Prioritário</em> · {item.prioridade}</> : item.servico || doc?.orgaoEmissor || CATEGORIAS_KIT[item.categoria]}
           <span className="ld-mobile"> · {nomeResponsavel}</span>
           {acoes.variasEmpresas && doc && <span> · {doc.titularNome || acoes.empresas.find(t => t.id === doc.titularId)?.nome || 'Sem empresa'}</span>}
           {!!editais.length && <em> · Ver impacto</em>}</small></span>
       </button>
-      <div className="ld-estado"><span className="ld-selo" title={!doc ? situacao.rotulo : undefined}>{item.rotulo}</span></div>
+      <div className="ld-estado"><span className="ld-selo" title={item.servico || (!doc ? situacao.rotulo : undefined)}>{condicional ? 'Por serviço' : item.rotulo}</span></div>
       <div className="ld-data"><small>Emissão</small>{data(doc?.emissao)}</div>
       <div className="ld-data ld-vencimento"><small>Vencimento</small>{doc?.semVencimento && !doc.validade ? 'Sem prazo' : data(doc?.validade)}
         {prazoTexto && <em className={item.alerta ? 'ld-alerta' : ''}>{prazoTexto}</em>}</div>
@@ -123,7 +126,8 @@ function LinhaDocumento({ item, editais, empresa, acoes }) {
       <div className="ld-info">
         <span>{CATEGORIAS_KIT[item.categoria]} · {doc?.orgaoEmissor || 'Emissor não informado'} · {nomeResponsavel}</span>
         {doc?.observacao && <p>{doc.observacao}</p>}
-        {!doc && <p>{situacao.rotulo}. Confira se o edital exige esse item.</p>}
+        {item.servico && <p>Verifique a atividade, o contrato e o edital. Se houver exigência, vincule a comprovação ao kit específico.</p>}
+        {!doc && !item.servico && <p>{situacao.rotulo}. Confira se o edital exige esse item.</p>}
         {doc && !item.temArquivo && <p>{link ? 'Há um link de consulta, mas falta vincular o arquivo individual.' : 'Sem arquivo vinculado.'}</p>}
         {item.rotulo === 'Conferir datas' && <p>{situacao.rotulo}</p>}
         {editais.map((e, i) => <p key={i}><b>{e.nome}</b> · {e.motivo}</p>)}
@@ -157,14 +161,21 @@ export default function OperacaoLicitacoes({
     [licitacoes, kits, documentos, hoje, gruposInteresse]);
   const alertas = itens.filter(i => i.alerta).sort((a, b) => a.situacao.dias - b.situacao.dias);
   const termo = textoBuscaDocumento(busca);
-  const grupo = itens.filter(i => (!alvo || i.documento?.id === alvo) && (aba === 'todos' || i.categoria === aba) && i.termo.includes(termo));
+  const recorte = itens.filter(i => (!alvo || i.documento?.id === alvo) && (aba === 'todos' || i.categoria === aba) && i.termo.includes(termo));
+  const grupo = recorte.filter(i => !i.servico);
   const visiveis = grupo.filter(FILTROS_KIT[filtro]);
+  const porServico = recorte.filter(i => i.servico && FILTROS_KIT[filtro](i));
   const filtrado = !!termo || filtro !== 'todos' || aba !== 'todos';
   const mudar = id => setPainel(anterior => anterior === id ? '' : id);
   const limpar = () => { setAlvo(''); setBusca(''); setAba('todos'); setFiltro('todos'); };
   const abrirKits = () => { setPainel(''); aoMudarSecao('kits'); };
   const ocupacao = acoes.ocupado || carregando;
   const impactos = impacto.afetadas.length + impacto.semKit.length + impacto.semAcompanhamento.length;
+
+  const legenda = <div className="ld-grade ld-legenda" aria-hidden="true"><span>Documento</span><span>Situação</span><span>Emissão</span><span>Vencimento</span><span>Responsável</span><span>Ações</span></div>;
+  const linha = item => <LinhaDocumento key={item.id + ':' + (item.documento?.id || '')} item={item}
+    acoes={{ ...acoes, variasEmpresas: titulares.length > 1 && !empresaId, empresas: titulares }}
+    empresa={empresaId} editais={impacto.porDocumento.get(item.documento?.id) || []}/>;
 
   if (secao !== 'documentos') return <div className="ld-painel ld-voltar">
     <button className="ld-botao" onClick={() => aoMudarSecao('documentos')}><ArrowLeft/>Voltar a Documentos</button>
@@ -188,14 +199,14 @@ export default function OperacaoLicitacoes({
       {simular ? <span>Os atalhos privados do Drive ficam desativados nesta demonstração.</span> : ATALHOS_DRIVE_LICITACOES.map(a => <a key={a.id} href={a.url} target="_blank" rel="noopener noreferrer"><ExternalLink/>{a.rotulo}</a>)}
     </div>
     {painel === 'zip' && <div className="ld-extra ld-pacote">
-      <span>O kit geral inclui os anexos válidos da empresa e um índice de pendências. Os filtros de busca não alteram o ZIP. Baixe os arquivos do Drive separadamente.</span>
+      <span>O kit geral inclui os anexos válidos da empresa e um índice de pendências. Requisitos por serviço ficam fora do ZIP geral. Os filtros de busca não alteram o ZIP. Baixe os arquivos do Drive separadamente.</span>
       {titulares.length > 1 && !empresaId ? <b>Selecione uma empresa abaixo.</b> :
         <button className="ld-botao" disabled={ocupacao || desatualizado} onClick={() => { setPainel(''); aoBaixarKit(itens); }}><Download/>Gerar ZIP</button>}
     </div>}
 
     <div className="ld-indicadores" role="group" aria-label="Filtrar por situação">
       {indicadores.map(([id, titulo, Icone]) => <button key={id} data-estado={id} aria-pressed={filtro === id}
-        title={({ regular: 'Em dia ou sem vencimento, com arquivo individual', atencao: 'Vencem de hoje até 30 dias', semArquivo: 'Inclui pendências sem arquivo individual', todos: 'Itens do kit e do acervo' })[id]}
+        title={({ regular: 'Em dia ou sem vencimento, com arquivo individual', atencao: 'Vencem de hoje até 30 dias', semArquivo: 'Inclui pendências sem arquivo individual', todos: 'Documentos gerais, sem os alertas por serviço' })[id]}
         onClick={() => setFiltro(filtro === id ? 'todos' : id)}>
         <Icone/><strong>{grupo.filter(FILTROS_KIT[id]).length}</strong><span>{titulo}</span>
       </button>)}
@@ -218,16 +229,21 @@ export default function OperacaoLicitacoes({
         <strong>Vencidos e próximos vencimentos · {data(hoje)} em Brasília</strong>
         {!alertas.length && <span>Nenhum vencimento registrado nos próximos 30 dias ou em atraso.</span>}
         {alertas.map(i => <button key={i.id} onClick={() => { limpar(); setBusca(i.nome); setPainel(''); }}>
-          <b>{i.alerta}</b><span>{i.nome}</span>{data(i.documento.validade)}
+          <b>{i.alerta}</b><span>{i.nome}{i.servico && ' · Por serviço'}</span>{data(i.documento.validade)}
         </button>)}
       </div>}
       {painel === 'impacto' && <div className="ld-extra"><Impacto impacto={impacto} abrir={abrirKits}/></div>}
-      {filtrado && <div className="ld-recorte"><span role="status">{visiveis.length} de {itens.length} itens</span>
+      {filtrado && <div className="ld-recorte"><span role="status">{visiveis.length} de {itens.filter(i => !i.servico).length} documentos gerais{!!porServico.length && <> · {porServico.length} por serviço</>}</span>
         <button onClick={limpar}><X/>Limpar filtros</button></div>}
-      <div className="ld-grade ld-legenda" aria-hidden="true"><span>Documento</span><span>Situação</span><span>Emissão</span><span>Vencimento</span><span>Responsável</span><span>Ações</span></div>
-      {visiveis.map(item => <LinhaDocumento key={item.id + ':' + (item.documento?.id || '')} item={item} acoes={{ ...acoes, variasEmpresas: titulares.length > 1 && !empresaId, empresas: titulares }}
-        empresa={empresaId} editais={impacto.porDocumento.get(item.documento?.id) || []}/>)}
-      {!visiveis.length && <div className="ld-vazio">Nenhum documento encontrado. <button onClick={limpar}>Limpar filtros</button></div>}
+      {!!porServico.length && <details className="ld-servicos" key={termo + alvo + filtro} open={!!termo || !!alvo || !visiveis.length}>
+        <summary><Bell/><strong>Requisitos conforme o serviço</strong><span>{porServico.length}</span><ChevronDown/></summary>
+        <p>Esses alertas ficam fora do percentual e do ZIP geral. Se a atividade ou o contrato exigir, inclua a comprovação no kit do edital.</p>
+        {legenda}
+        {porServico.map(linha)}
+      </details>}
+      {!!visiveis.length && legenda}
+      {visiveis.map(linha)}
+      {!visiveis.length && !porServico.length && <div className="ld-vazio">Nenhum documento encontrado. <button onClick={limpar}>Limpar filtros</button></div>}
       <footer className="ld-rodape">
         <span>Itens de referência · Confirme as exigências de cada edital. Os filtros de prazo e arquivo podem se sobrepor.</span>
         <button onClick={acoes.aoVincular} disabled={acoes.ocupado}><Link2/>Vincular documento existente</button>

@@ -22,7 +22,7 @@ test('prontidão soma os requisitos em vez de fazer a média das porcentagens',(
   assert.equal(valor.certidoes.rotulo,'75%');
   assert.equal(valor.atestados.rotulo,'100%');
   assert.deepEqual([valor.todos.atendidos,valor.todos.total,valor.todos.percentual],[8,10,80]);
-  assert.deepEqual([geral().todos.atendidos,geral().todos.total],[16,20]);
+  assert.deepEqual([geral().todos.atendidos,geral().todos.total],[15,19]);
   assert.equal(geral().seguranca.pendentes,1);
   assert.equal(geral().empresa.pendentes,1);
 });
@@ -110,4 +110,22 @@ test('modelos só entram na referência geral com confirmação e não duplicam 
   const atendido = geral([doc,documentos[1]],{referencias});
   assert.deepEqual([atendido.todos.total,atendido.todos.percentual],[2,100]);
   assert.equal(porEdital([req],{referencias}).total,1);
+});
+
+test('exigência específica de NR continua valendo no edital, sem penalizar o kit geral', () => {
+  const ids = ['nr-10','nr-11','nr-12','nr-18','nr-20','nr-33'];
+  for (const id of ids) {
+    const nome = id.toUpperCase();
+    const registro = { ...doc, nome, categoria:nome, kitItemId:id, versoes:[versao] };
+    const sujeito = { ...req, categoria:nome, descricao:'Treinamento específico' };
+    const ausente = geral([], {referencias:[id]});
+    assert.equal(ausente.todos.total, 0);
+    assert.ok(!ausente.modelos.some(m => m.id === id));
+    assert.equal(geral([{...registro,temArquivo:false}]).todos.total, 0);
+    assert.equal(geral([registro]).todos.total, 0);
+    const calcular = requisito => geral([registro], {edital, kits:[{...kit, requisitos:[requisito]}]}).seguranca;
+    assert.equal(calcular(sujeito).percentual, 100);
+    assert.equal(calcular({...sujeito,documentoId:''}).percentual, 0);
+    assert.equal(calcular({...sujeito,snapshot:{...req.snapshot,validade:'2026-12-19'}}).percentual, 0);
+  }
 });

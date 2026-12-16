@@ -41,7 +41,7 @@ function Detalhe({ modelos, referencias, alterarReferencias, recorte, id, edital
       <button className="lpr-fechar" aria-label="Fechar detalhes da prontidão" onClick={fechar}><X size={16}/></button>
     </div>
     <p>{edital ? 'Cada requisito usa a versão vinculada ao kit. Confira se o edital exige prazo adicional.'
-      : 'A base inclui os documentos da empresa vinculados a Licitações e os requisitos adicionais que você marcar.'}</p>
+      : 'A base inclui os documentos vinculados a Licitações e os requisitos adicionais marcados. Alertas por serviço só entram no cálculo quando exigidos no kit de um edital.'}</p>
     {!edital && id === 'todos' && !!modelos.length && <details className="lpr-modelos">
       <summary>Definir requisitos adicionais da empresa</summary>
       <p>Marque os documentos exigidos que ainda faltam no acervo. A seleção vale nesta sessão e não altera os editais.</p>

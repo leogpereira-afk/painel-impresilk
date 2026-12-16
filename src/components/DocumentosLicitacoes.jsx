@@ -16,7 +16,7 @@ import PessoaRH, { PessoasRHProvider } from './patrimonio/PessoasRH.jsx';
 import './documentos/documentos.css';
 import './documentos-licitacoes.css';
 
-const GRUPOS = { ok: 'Em dia', urgente: 'Vencendo', vencido: 'Vencidos', conferir: 'A conferir' };
+const GRUPOS = { ok: 'Em dia', urgente: 'Vencendo', vencido: 'Vencidos', conferir: 'A conferir', servico: 'Por serviço' };
 const TONS = { ok: 'chip-ok', urgente: 'chip-warn', vencido: 'chip-bad', conferir: 'chip-warn' };
 const data = valor => !valor ? 'Não informada' : dataValida(valor) ? dataLonga(valor) : 'Data inválida';
 
@@ -189,7 +189,7 @@ function AcervoDocumentos({ sessaoVigente, licitacoes = [], aoAcervo, foco, grup
       <button type="button" className="btn-primary" onClick={() => novoDocumento()} disabled={!dados || ocupado}><Plus size={16}/>Novo documento</button>
     </div></header>
     {!dados ? <p role="status" className="doc-note">{carregando ? 'Carregando documentos…' : 'Não foi possível carregar o acervo. Use Atualizar para tentar novamente.'}</p> : <>
-      <div className="doc-kpis lic-docs-counts">{Object.entries(GRUPOS).map(([id, rotulo]) => <button type="button" key={id} className={`doc-kpi ${id === 'vencido' ? 'is-bad' : ['urgente', 'conferir'].includes(id) ? 'is-warn' : ''}`} aria-pressed={grupo === id} onClick={() => setGrupo(g => g === id ? '' : id)}><span>{rotulo}</span><strong>{vm.contagens[id]}</strong></button>)}</div>
+      <div className="doc-kpis lic-docs-counts">{Object.entries(GRUPOS).map(([id, rotulo]) => <button type="button" key={id} className={`doc-kpi ${id === 'vencido' ? 'is-bad' : ['urgente', 'conferir'].includes(id) ? 'is-warn' : ''}`} aria-pressed={grupo === id} onClick={() => setGrupo(g => g === id ? '' : id)}><span>{rotulo}</span><strong>{vm.contagens[id] ?? 0}</strong></button>)}</div>
       <div className="doc-filters lic-docs-filters">
         <label className="label doc-search"><span><Search size={14}/>Buscar documento</span><input className="input" type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Nome, categoria ou empresa"/></label>
         <label className="label">Empresa<select className="input" value={titularId} onChange={e => setTitularId(e.target.value)}><option value="">Todas as empresas</option>{dados.titulares.map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}</select></label>

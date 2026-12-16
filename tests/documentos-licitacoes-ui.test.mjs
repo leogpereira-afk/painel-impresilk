@@ -257,3 +257,35 @@ test('FormDocumento seleciona responsável por ID e serviço salva pelo handler 
   const legadoSalvo = await servico.salvarControle(registros[0], registroLegado.atualizadoEm);
   assert.equal(legadoSalvo.responsavel, 'Nome legado preservado'); assert.equal(legadoSalvo.responsavelId, '');
 });
+
+test('Documentos separa os alertas por serviço, mantém anexos e abre o requisito buscado', async () => {
+  const { buildSync } = await import('esbuild');
+  const { createRequire } = await import('node:module');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const saida = buildSync({
+    entryPoints: ['src/components/OperacaoLicitacoes.jsx'], bundle: true, platform: 'node',
+    write: false, format: 'cjs', jsx: 'automatic', packages: 'external',
+    define: { 'import.meta.env': JSON.stringify({ MODE: 'test' }) }, loader: { '.css': 'empty' },
+  });
+  const modulo = {};
+  vm.runInNewContext(saida.outputFiles[0].text, { module: modulo, require: createRequire(import.meta.url), URL });
+  const painel = foco => renderToStaticMarkup(createElement(modulo.exports.default, {
+    documentos: [{ ...documento, nome: 'NR-12', validade: '2026-10-20' }], hoje: '2026-11-03', foco,
+  }));
+  const html = painel();
+  const parte = html.match(/<details class="ld-servicos">(.*?)<\/details>/s)?.[1];
+  assert.ok(parte);
+  assert.match(parte, /Requisitos conforme o serviço/);
+  assert.equal(parte.match(/<article/g).length, 6);
+  assert.match(parte, /Anexar NR-11/);
+  assert.match(parte, /Baixar NR-12/);
+  assert.match(parte, /Vencido/);
+  assert.match(parte, /espaços confinados/);
+  assert.equal(html.match(/Prioritário/g).length, 5);
+  assert.doesNotMatch(html.replace(parte, ''), /NR-12/);
+  const busca = painel({ modelo: 'NR11' });
+  assert.match(busca, /<details class="ld-servicos" open=""/);
+  assert.match(busca, /Anexar NR-11/);
+  assert.doesNotMatch(busca, /NR-12/);
+});

@@ -9,7 +9,7 @@ const areas = [
 ];
 const ausente = 'Não informado';
 
-function Cadastro({ u, abrir, empresa, aoEmpresa, documentos, acessoDocs, titulares }) {
+function Cadastro({ u, abrir, empresa, aoEmpresa, documentos, acessoDocs, titulares, painelUnidade: PainelUnidade }) {
   const portal = urlPortalSegura(u.portal);
   const vinculo = empresa?.cadastrosVinculados.find(c => c.id === u.cadastroId);
   const divergentes = vinculo && ['protocolo','validade','exigencias'].filter(k => u[k] && vinculo[k] && u[k] !== vinculo[k]);
@@ -19,13 +19,15 @@ function Cadastro({ u, abrir, empresa, aoEmpresa, documentos, acessoDocs, titula
       {empresa && <button onClick={() => aoEmpresa(empresa.id)}>Abrir em Empresas<ArrowUpRight/></button>}
       {portal && <a href={portal} target="_blank" rel="noopener noreferrer">Portal de compras<ArrowUpRight/></a>}
     </div>
+    {PainelUnidade && <PainelUnidade u={u}/>}
     <dl className="li-fatos">
       {[
         ['CNPJ da unidade', u.cnpj], ['Código de fornecedor', u.codigo], ['Protocolo', u.protocolo], ['Contato de cadastro', u.contatoCadastro],
         ['Compradora vinculada', empresa?.entidade.nome || (u.empresaId ? 'Vínculo indisponível' : 'Sem vínculo')],
         ['Cadastro compartilhado', vinculo?.nome || (u.cadastroId ? 'Acesso indisponível' : 'Sem vínculo')],
         ['Nossa empresa', u.titularId ? titulares.find(t => t.id === u.titularId)?.nome || 'Vínculo indisponível' : ausente],
-        ['ID Mubisys', u.clienteId],
+        ['ID Mubisys', u.clienteId], ['Homologação', dataBR(u.dataHomologacao)],
+        ['Responsável técnico', u.tecnico], ['Restrições', u.restricoes], ['Requisitos individuais', u.requisitos?.join(', ')],
       ].map(([campo,v]) => <div key={campo}><dt>{campo}</dt><dd>{v || ausente}</dd></div>)}
     </dl>
     {!!divergentes?.length && <p className="li-aviso">Divergência com o cadastro compartilhado em {divergentes.join(', ')}. Dados locais preservados.</p>}

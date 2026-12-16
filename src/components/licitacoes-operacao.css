@@ -197,3 +197,17 @@
 .dark .ld-painel :is([data-estado=vencido],[data-estado=pendente]){--cor:#ff9aa6}
 .dark .ld-painel [data-estado=semArquivo]{--cor:#bdcbe3}
 .dark .ld-data .ld-alerta,.dark .ld-prazos button b{color:#ffbd7d}
+
+.ld-servicos{margin:0 14px 12px;border:1px solid var(--doc-line);border-radius:10px}
+.ld-servicos>summary{
+  display:flex;gap:8px;align-items:center;padding:10px 12px;color:var(--ld-brand);background:var(--ld-tint);
+  border-radius:inherit;list-style:none;cursor:pointer
+}
+.ld-servicos>summary::-webkit-details-marker{display:none}
+.ld-servicos>summary:focus-visible{outline:2px solid var(--ld-brand);outline-offset:2px}
+.ld-servicos>summary span{font-size:12px;font-weight:700;background:var(--doc-surface);border-radius:12px;padding:1px 8px}
+.ld-servicos>summary svg:last-child{margin-left:auto}
+.ld-servicos[open]>summary svg:last-child{transform:rotate(180deg)}
+.ld-servicos>p{font-size:12px;color:var(--doc-muted);margin:0;padding:10px 13px;border-bottom:1px solid var(--doc-line)}
+.ld-servicos [data-estado=servico]{--cor:var(--ld-brand)}
+@container ld (max-width:620px){.ld-servicos{margin-inline:4px}.ld-servicos>summary{gap:6px;font-size:12px}}

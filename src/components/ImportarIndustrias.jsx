@@ -100,7 +100,7 @@ function Janela({ empresas, onImportar, sessao, demonstracao, fechar }) {
       <button type="button" className="btn-outline" disabled={salvando} aria-pressed={!carteira} onClick={() => { if (carteira) { reiniciar(); setCarteira(false); } }}><FileSpreadsheet size={16}/> Planilha</button>
     </div>
     {!comercial && <p>Acesso restrito ao Comercial. A importação de planilhas continua disponível.</p>}
-    <p className="imp-ind-demo">{demonstracao ? 'Demonstração local · sem envio ao servidor.' : 'A importação fica nesta aba até você recarregar ou sair.'}</p>
+    <p className="imp-ind-demo">{demonstracao ? 'Demonstração local · sem envio ao servidor.' : 'Confira os vínculos. A confirmação salva a importação na carteira industrial.'}</p>
     {carteira ? <div className="imp-ind-acoes">
       <span>Clientes do Mubisys, CRM, O.S. e catálogo da carteira autorizada.</span>
       <button type="button" className="btn-outline" disabled={ocupado || salvando} onClick={() => consultar()}>{fonte ? 'Atualizar consulta' : 'Consultar carteira'}</button>

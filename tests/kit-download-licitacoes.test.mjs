@@ -238,3 +238,18 @@ test('limite de 40 MiB interrompe sem salvar arquivos parciais', async () => {
     ...opcoes, ler: async () => ({ ...pdf, bytes }),
   }), /40 MiB/);
 });
+
+test('ZIP geral deixa os alertas por serviço fora dos anexos e do índice de pendências', async () => {
+  const docs = ['NR-10','NR-11','NR-12','NR-18','NR-20','NR-33','NR-35','PGR'].map((nome, i) =>
+    item('ref-' + i, { nome, temArquivo: i !== 0 }).documento);
+  const itens = painelDocumentos(docs, hoje).filter(i => i.documento || i.servico);
+  let zip;
+  const resultado = await baixarKitGeral([...itens, { id:'nr-11', nome:'NR-11' }], {
+    ...opcoes, salvar: bytes => { zip = abrirZip(bytes); },
+  });
+  assert.deepEqual(resultado, { incluidos: 2, pendencias: 0, total: 2 });
+  const html = decodificar(zip['00-indice.html']);
+  assert.doesNotMatch(html, /NR-(10|11|12|18|20|33)/);
+  assert.match(html, /NR-35/);
+  assert.match(html, /PGR/);
+});

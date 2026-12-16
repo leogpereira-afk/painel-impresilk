@@ -1,4 +1,5 @@
 export function avisoPersistenciaPrevia(pathname,search=''){
+  if(pathname==='/licitacoes' && new URLSearchParams(search).get('visao')==='industrias')return 'Dados fictícios de Indústrias. As alterações ficam nesta aba ao atualizar.';
   if(pathname==='/meu-email'||pathname==='/comercial'||pathname.startsWith('/comercial/'))return 'O e-mail de teste fica neste navegador.';
   if(pathname==='/virada')return 'Os exemplos de A Virada permanecem somente neste navegador, inclusive ao recarregar. Não são enviados à empresa.';
   if(pathname==='/ferramenta-ia'&&/ferramenta=(acm|letra-caixa|impressao-3d|acrylic|mdf|metalon)/.test(search))return 'Rascunhos de teste das ferramentas ficam neste navegador.';

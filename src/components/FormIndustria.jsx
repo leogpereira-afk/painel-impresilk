@@ -8,6 +8,8 @@ const campos = {
     ['segmento','Segmento'], ['cidade','Cidade','text',true], ['uf','UF'], ['responsavel','Vendedor responsável'],
     ['clienteId','ID do cliente no Mubisys'], ['status','Cadastro de fornecedor',SITUACOES,true], ['validade','Validade da homologação','date'],
     ['portal','Portal de compras','url'], ['codigo','Código de fornecedor'], ['protocolo','Protocolo'], ['contatoCadastro','Contato de cadastro'],
+    ['dataHomologacao','Data da homologação','date'], ['tecnico','Responsável técnico'],
+    ['restricoes','Restrições de acesso','textarea'], ['comprovante','Referência do comprovante'], ['logo','Logo da unidade (URL HTTPS)','url'],
     ['exigencias','Exigências','textarea'], ['proximaAcao','Próxima ação'], ['prazoAcao','Prazo da ação','date'],
   ],
   setor: [['nome','Nome do setor','text',true]],
@@ -36,7 +38,7 @@ export default function FormIndustria({ form, empresas, documentos, titulares, a
   const vincular = id => editar(vincularEmpresa(r, empresas.find(v => v.id === id)?.entidade));
   const escolherCadastro = id => editar(vincularEmpresa(r, empresa.entidade, empresa.cadastrosVinculados.find(v => v.id === id)));
   const editandoRetorno = tipo === 'oportunidade' && !!valor.id;
-  const enviar = ev => {
+  const enviar = async ev => {
     ev.preventDefault();
     const dados = { ...r };
     if (cadastro?.titularId && cadastro.titularId !== dados.titularId) {
@@ -44,7 +46,7 @@ export default function FormIndustria({ form, empresas, documentos, titulares, a
       return;
     }
     if (dados.nome) dados.nome = dados.nome.trim();
-    try { concluir(dados); } catch (e) { avisar(e.message); }
+    try { await concluir(dados); } catch (e) { avisar(e.message); }
   };
   const camposAtuais = tipo === 'produto' && r.estado === 'fornecido' ? [...campos.produto, ...campos.venda] : campos[tipo];
   return <JanelaFormulario titulo={editandoRetorno ? 'Atualizar retorno' : titulos[tipo]} aoFechar={fechar} classe="li-modal">
@@ -52,7 +54,7 @@ export default function FormIndustria({ form, empresas, documentos, titulares, a
       {(aviso || erro) && <p className="li-largo li-erro" role="alert">{aviso || erro}</p>}
       {tipo === 'unidade' && <>
         <label>Vincular à aba Empresas<select value={r.empresaId || ''} onChange={ev => vincular(ev.target.value)}>
-          <option value="">Cadastro local independente</option>
+          <option value="">Cadastro independente</option>
           {r.empresaId && !empresa && <option value={r.empresaId}>Vínculo indisponível</option>}
           {empresas.map(e => <option key={e.id} value={e.id}>{e.entidade.nome} · {e.entidade.municipios?.join(', ')}</option>)}
         </select></label>

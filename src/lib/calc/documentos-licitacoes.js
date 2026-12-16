@@ -70,8 +70,9 @@ export function situacaoArquivoLicitacoes(item, hoje) {
 }
 
 export function resumirDocumentosLicitacoes(itens, hoje, avaliar = situacaoArquivoLicitacoes) {
-  const ordem = { vencido: 0, urgente: 1, conferir: 2, ok: 3, encerrado: 4 };
+  const ordem = { vencido: 0, urgente: 1, conferir: 2, ok: 3, encerrado: 5 };
   const lista = (itens || []).filter(documentoLicitacoes).map(item => ({ ...item, sit: avaliar(item, hoje) }));
+  if (lista.some(i => i.sit.grupo === 'servico')) ordem.servico = 4;
   lista.sort((a, b) => ordem[a.sit.grupo] - ordem[b.sit.grupo] || (a.sit.dias ?? Infinity) - (b.sit.dias ?? Infinity) || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
   return { lista, contagens: Object.fromEntries(Object.keys(ordem).map(grupo => [grupo, lista.filter(i => i.sit.grupo === grupo).length])) };
 }

@@ -110,7 +110,9 @@ export function totalizarProntidao(itens) {
 export function calcularProntidao({ documentos, titularId, pessoas = [], hoje, edital, kits, dataExigida,
   classificacoes = {}, confirmacoes = new Set(), referencias = [] }) {
   const elegiveis = titularId ? (documentos || []).filter(d => d.titularId === titularId) : [];
-  const linhas = painelDocumentos(elegiveis, hoje, pessoas);
+  // O edital sempre considera os seus requisitos, mesmo os que são apenas
+  // alertas por serviço na visão geral. Referências antigas não os reativam.
+  const linhas = painelDocumentos(elegiveis, hoje, pessoas).filter(i => edital || !i.servico);
   const requisitos = edital ? requisitosEdital({ linhas, edital, kits: kits || [], titularId, hoje, dataExigida, confirmacoes })
     : referenciaGeral(linhas);
   // Um modelo ausente entra no denominador somente se a empresa o selecionou.

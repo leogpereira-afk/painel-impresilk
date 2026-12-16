@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { resumirDocumentosLicitacoes } from '../src/lib/calc/documentos-licitacoes.js';
 import {
   alertaPrazo, arquivoDrive, CATEGORIAS_KIT, FILTROS_KIT, painelDocumentos, situacaoAcervo,
 } from '../src/lib/painel-documentos-licitacoes.mjs';
@@ -133,8 +134,9 @@ test('vínculo explícito vence a semelhança de nome e arquivos extras continua
   const itens = painelDocumentos(documentos, hoje).filter(i => i.documento);
   assert.equal(itens.length, documentos.length);
   assert.equal(itens.find(i => i.id === 'cnd-federal').documento.id, 'b');
+  assert.equal(itens.find(i => i.id === 'nr-20').documento.id, 'c');
   assert.deepEqual(Object.fromEntries(itens.filter(i => i.extra).map(i => [i.documento.id, i.categoria])), {
-    a: 'certidoes', c: 'seguranca', d: 'atestados', e: 'empresa',
+    a: 'certidoes', d: 'atestados', e: 'empresa',
   });
 });
 
@@ -164,4 +166,45 @@ test('acervo e painel concordam sobre pasta externa, pendência e arquivo indivi
   assert.equal(situacaoAcervo({ ...base, observacao: 'Para assinatura' }, hoje).grupo, 'conferir');
   assert.equal(situacaoAcervo({ ...base, estado: 'cancelado' }, hoje).grupo, 'encerrado');
   assert.equal(linha({ emissao: hoje, validade: '2026-11-02' }).alerta, null);
+});
+
+test('SST mantém PGR, PCMSO e ASO em linhas únicas e identifica cinco prioridades e seis alertas', () => {
+  const docs = ['Programa de Gerenciamento de Riscos', 'Programa de Controle Médico de Saúde Ocupacional',
+    'Relação de ASOs', 'NR06', 'Trabalho em altura'].map((nome, id) => ({ ...base, id: String(id), nome }));
+  const itens = painelDocumentos(docs, hoje);
+  const principais = itens.filter(i => i.prioridade);
+  assert.deepEqual(principais.map(i => i.id).sort(), ['aso', 'nr-06', 'nr-35', 'pcmso', 'pgr']);
+  assert.ok(principais.every(i => docs.includes(i.documento) && i.categoria === 'seguranca' && !i.servico));
+  assert.ok(principais.find(i => i.id === 'pgr').termo.includes('nr-01'));
+  assert.equal(principais.filter(i => i.termo.includes('nr-07')).length, 2);
+  const alertas = itens.filter(i => i.servico);
+  assert.deepEqual(alertas.map(i => i.id).sort(), ['nr-10', 'nr-11', 'nr-12', 'nr-18', 'nr-20', 'nr-33']);
+  assert.ok(alertas.every(i => !i.documento && i.categoria === 'seguranca'));
+});
+
+test('alertas do acervo preservam os anexos e as datas sem inflar pendências gerais', () => {
+  const docs = ['NR10', 'NR_11', 'NR 12', 'Certificado NR-18', 'Declaração NR-20', 'NR‑33', 'NR-10'].map((nome, id) =>
+    ({ ...base, id: String(id), nome, validade: '2026-11-15' }));
+  docs.push({ ...base, id: 'zz', kitItemId: 'nr-10', nome: 'Registro específico' });
+  const antes = structuredClone(docs);
+  const itens = painelDocumentos(docs, hoje).filter(i => i.documento);
+  assert.equal(itens.length, docs.length);
+  assert.ok(itens.every(i => i.servico && i.temArquivo && i.categoria === 'seguranca'));
+  assert.equal(itens.find(i => i.id === 'nr-10').documento.id, 'zz');
+  assert.equal(itens.filter(i => i.alerta === 'Vencido').length, 7);
+  const { contagens } = resumirDocumentosLicitacoes(docs, hoje, situacaoAcervo);
+  assert.equal(contagens.servico, 8);
+  assert.equal(contagens.vencido, 0);
+  assert.equal(situacaoAcervo({ ...docs[0], estado: 'cancelado' }, hoje).grupo, 'encerrado');
+  assert.deepEqual(docs, antes);
+});
+
+test('referências ambíguas ou indiretas não dispensam documento prioritário', () => {
+  for (const campos of [
+    { nome: 'NR-100' }, { nome: 'NR-10 e NR-35' }, { nome: 'PGR e NR-10' },
+    { nome: 'NR-10', kitItemId: 'pgr' }, { observacao: 'Consultar NR-12' },
+  ]) {
+    assert.equal(linha(campos).servico, undefined);
+    assert.notEqual(situacaoAcervo({ ...base, ...campos }, hoje).grupo, 'servico');
+  }
 });

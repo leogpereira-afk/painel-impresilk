@@ -4,19 +4,19 @@ import { podeAbrir } from '../lib/sessao.js';
 import { construirCarteiraEmpresas } from '../lib/licitacoes-empresas.mjs';
 import { listarEntidadesLicitacoes } from '../services/licitacoes-entidades.js';
 import { listarCadastrosLicitacoes } from '../services/licitacoes-cadastros.js';
-import { diaBrasilia } from '../lib/licitacoes-cadastros.mjs';
+
 import {
   aplicarFicha, dataBR, filtrarUnidades, importarUnidades, lista, nomes, resumirUnidade, SITUACOES,
 } from '../lib/licitacoes-industrias.mjs';
-import { exemplosIndustrias } from '../review/industrias.mjs';
+
 import FormIndustria from './FormIndustria.jsx';
 import FichaIndustria from './FichaIndustria.jsx';
 import ImportarIndustrias from './ImportarIndustrias.jsx';
-import useCarteiraLocal from './useCarteiraLocal.js';
+import CentralIndustrial from './industrial/CentralIndustrial.jsx';
 import './licitacoes-industrias.css';
 
 const demonstracao = import.meta.env.MODE === 'review';
-const exemplos = demonstracao ? exemplosIndustrias(diaBrasilia()) : [];
+
 const novoId = () => crypto.randomUUID();
 const vazio = { busca: '', foco: '', cidade: '', segmento: '', responsavel: '', status: '', setor: '', produto: '' };
 const nova = () => ({ nome: '', unidade: 'Matriz', status: 'andamento', setores: [], contatos: [], produtos: [] });
@@ -40,11 +40,11 @@ function Linha({ linha, aberta, alternar, abrir, hoje, ...props }) {
   </article>;
 }
 
-function CarteiraIndustrial({ sessao, hoje, aoEmpresa, documentos, titulares }) {
-  const { itens, salvar, erro } = useCarteiraLocal('industrias', sessao, exemplos);
+export function CarteiraIndustrial({ sessao, hoje, aoEmpresa, documentos, titulares, itens, salvar, erro, inicial, painelUnidade }) {
+
   const [base, definirBase] = useState(null);
   const [tentativa, repetir] = useState(0);
-  const [aberta, selecionar] = useState('');
+  const [aberta, selecionar] = useState(inicial || '');
   const [filtros, filtrar] = useState(vazio);
   const [mais, expandir] = useState(false);
   const [form, abrir] = useState(null);
@@ -84,25 +84,25 @@ function CarteiraIndustrial({ sessao, hoje, aoEmpresa, documentos, titulares }) 
     ['retorno', 'Com retorno atrasado', CalendarClock, linhas.filter(l => l.atrasados.length).length],
     ['semContato', 'Com setor sem contato', Users, linhas.filter(l => l.semContato.length).length],
   ];
-  const concluir = valor => {
+  const concluir = async valor => {
     const { ficha, novos } = aplicarFicha(itens, form, valor, hoje, novoId, docs);
-    if (!salvar(novos)) return;
+    if (!await salvar(novos)) return;
     const baseNova = novos.map(u => resumirUnidade(u, hoje));
     if (!filtrarUnidades(baseNova, filtros).some(l => l.unidade.id === ficha.id)) limpar();
     selecionar(ficha.id);
     abrir(null);
-    informar(form.tipo === 'oportunidade' ? 'Oportunidade registrada nesta unidade.' : 'Alterações salvas nesta sessão.');
+    informar(form.tipo === 'oportunidade' ? 'Oportunidade registrada nesta unidade.' : 'Alterações salvas.');
   };
   const importar = async linhasNovas => {
     const novos = importarUnidades(itens, linhasNovas, novoId, hoje);
-    if (!salvar(novos)) throw new Error('A carteira mudou. Confira os registros antes de importar.');
+    if (!await salvar(novos)) throw new Error('A carteira mudou. Confira os registros antes de importar.');
     limpar();
-    informar('Importação confirmada nesta sessão · ' + linhasNovas.length + ' unidade(s).');
+    informar('Importação confirmada · ' + linhasNovas.length + ' unidade(s).');
     return true;
   };
   return <section className="li-industrial" aria-label="Carteira industrial">
     <div className="li-topo">
-      <div><h2>Indústrias</h2><small>{demonstracao ? 'Demonstração · Dados locais desta sessão' : 'Cadastros locais. Recarregar ou fechar a aba descarta as alterações.'}</small></div>
+      <div><h2>Indústrias</h2><small>{demonstracao ? 'Demonstração · Dados locais desta sessão' : 'Cadastro por unidade e histórico de alterações.'}</small></div>
       <div className="li-acoes">
         <ImportarIndustrias empresas={itens} onImportar={importar} demonstracao={demonstracao} sessao={sessao}/>
         <button className="li-principal" onClick={() => abrir({ tipo: 'unidade', valor: nova(), unidade: {} })}><Plus/>Nova indústria</button>
@@ -129,7 +129,7 @@ function CarteiraIndustrial({ sessao, hoje, aoEmpresa, documentos, titulares }) 
       {recorte.slice(0,limite).map(l => <Linha key={l.unidade.id} linha={l} aberta={aberta === l.unidade.id}
         alternar={() => selecionar(aberta === l.unidade.id ? '' : l.unidade.id)} hoje={hoje}
         abrir={(tipo, valor = {}) => abrir({ tipo, unidade: l.unidade, valor })}
-        empresa={empresas.find(e => e.id === l.unidade.empresaId)} aoEmpresa={aoEmpresa}
+        painelUnidade={painelUnidade} empresa={empresas.find(e => e.id === l.unidade.empresaId)} aoEmpresa={aoEmpresa}
         acessoDocs={acessoDocs} documentos={docs} titulares={acessoDocs ? lista(titulares) : []}/>)}
       {!recorte.length && <div className="li-vazio"><Factory/><strong>{itens.length ? 'Nenhuma unidade corresponde aos filtros.' : 'Nenhuma indústria cadastrada.'}</strong>
         {itens.length ? <button onClick={limpar}>Limpar filtros</button> : <p>Vincule uma empresa em Nova indústria ou importe sua carteira.</p>}</div>}
@@ -143,5 +143,5 @@ function CarteiraIndustrial({ sessao, hoje, aoEmpresa, documentos, titulares }) 
 export default function IndustriasLicitacoes(props) {
   const { sessao } = props;
   if (!sessao?.usuario || !podeAbrir('licitacoes', sessao)) return <p>Acesso restrito à carteira industrial.</p>;
-  return <CarteiraIndustrial key={JSON.stringify([sessao.usuario, sessao.id, sessao.permissoes, sessao.master, sessao.vendedorId])} {...props}/>;
+  return <CentralIndustrial Carteira={CarteiraIndustrial} key={JSON.stringify([sessao.usuario, sessao.id, sessao.permissoes, sessao.master, sessao.vendedorId])} {...props}/>;
 }

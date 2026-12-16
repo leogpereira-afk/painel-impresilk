@@ -1,3 +1,4 @@
+import { alertaServico } from './painel-documentos-licitacoes.mjs';
 import { dataValida } from './calc/documentos.js';
 import { documentoLicitacoes, hojeBrasilia, linkExibivelDocumento, situacaoArquivoLicitacoes } from './calc/documentos-licitacoes.js';
 import { lerDocumento, salvarDownload } from '../services/documentos.js';
@@ -47,6 +48,7 @@ function manifestoGeral(itens, hoje) {
   const incluidos = new Set();
   let empresa;
   for (const item of itens) {
+    if (alertaServico(item)) continue;
     const doc = item.documento;
     if (item.fixo === 'conta' || item.id === 'dados-bancarios' || doc?.kitItemId === 'dados-bancarios') continue;
     if ([item.id, item.nome, doc?.kitItemId, doc?.categoria, doc?.nome, doc?.arquivoNome].some(reservado)) continue;

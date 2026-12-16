@@ -7,7 +7,6 @@ import CadastrosLicitacoes from "../components/CadastrosLicitacoes.jsx";
 import RegioesLicitacoes from "../components/RegioesLicitacoes.jsx";
 import ProntidaoLicitacoes from "../components/ProntidaoLicitacoes.jsx";
 import useAcervoProntidao from "../components/useAcervoProntidao.js";
-import IndustriasLicitacoes from "../components/IndustriasLicitacoes.jsx";
 import AtasLicitacoes from "../components/AtasLicitacoes.jsx";
 import EmpresasLicitacoes from "../components/EmpresasLicitacoes.jsx";
 import '../components/licitacoes-acervo.css';
@@ -25,7 +24,7 @@ import {criarLeituraLicitacoes, criarExportacaoLicitacoes} from "../lib/licitaco
 // Mesma infra dos Documentos (painel-ativos, tipo "licitacao"): item + arquivo.
 
 import { FormPreparacao, pendenciasEdital } from "../components/PreparacaoLicitacao.jsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   CalendarClock,
@@ -55,6 +54,8 @@ import {agruparInteresses, interesseSelecionado, marcarDocumento, removerInteres
 import {prazoOportunidade} from "../lib/licitacoes-pesquisa.mjs";
 import "../components/licitacoes-workspace.css";
 import "../components/licitacoes-cadastros-compacto.css";
+
+const IndustriasLicitacoes = lazy(() => import("../components/IndustriasLicitacoes.jsx"));
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const ABAS = [['acompanhamento','Acompanhamento'], ['pesquisa','Pesquisar oportunidades'],
@@ -568,9 +569,9 @@ function EspacoLicitacoes() {
         aoIncluirRequisitos={(grupoId,itemId,campos,processo)=>interesses.alterar(estado=>salvarRequisitos(estado,grupoId,itemId,campos,processo))}
         aoRemoverRequisito={id=>interesses.alterar(estado=>removerRequisito(estado,id))}
         acompanhamento={acaoAcompanhamento}/>}
-      {visao==='industrias'&&<IndustriasLicitacoes sessao={sessao} hoje={acervo.hoje}
+      {visao==='industrias'&&<Suspense fallback={<p role="status">Carregando Indústrias…</p>}><IndustriasLicitacoes sessao={sessao} hoje={acervo.hoje}
         documentos={acervo.base?.documentos||null} titulares={acervo.base?.titulares||null}
-        aoEmpresa={id=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','empresas');if(id)n.set('empresa',id);else n.delete('empresa');return n;})}/>}
+        aoEmpresa={id=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','empresas');if(id)n.set('empresa',id);else n.delete('empresa');return n;})}/></Suspense>}
       {visao==='atas'&&<AtasLicitacoes sessao={sessao} hoje={acervo.hoje} licitacoes={itens||[]}
         pesquisa={pesquisaAtual.dados} erroPesquisa={pesquisaAtual.erro} carregandoPesquisa={pesquisaAtual.carregando}
         documentos={acervo.base?.documentos||null} titulares={acervo.base?.titulares||null}
