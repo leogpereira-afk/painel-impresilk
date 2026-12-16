@@ -1,0 +1,249 @@
+/* Contêiner próprio: respeita tanto a barra lateral quanto a largura do celular. */
+.ca2 .caa-painel {
+  container: caa / inline-size;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: var(--ca-tinta);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.ca2 .caa-painel :where(h2, h3, p) { margin: 0 }
+.ca2 .caa-painel h2 { font-size: 18px; line-height: 1.35; font-weight: 650; letter-spacing: -.025em }
+.ca2 .caa-painel :is(button, summary, input):focus-visible { outline: 3px solid var(--ca-azul); outline-offset: 2px }
+.ca2 .caa-painel :is(button, summary) { cursor: pointer }
+.ca2 .caa-painel button:disabled { opacity: .55; cursor: default }
+.ca2 .caa-painel :is(.ca2-card, .caa-cabecalho > *, .caa-colunas > *, .caa-linha > *) { min-width: 0 }
+.ca2 .caa-painel .ca2-card { padding: 18px }
+.ca2 .caa-bloco { display: grid; gap: 12px; min-width: 0 }
+.ca2 .caa-cabecalho, .ca2 .caa-rodape, .ca2 .caa-paginas {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.ca2 .caa-descricao, .ca2 .caa-notas, .ca2 .caa-painel small {
+  color: var(--ca-fraca);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ca2 .caa-painel small { font-size: 12px; font-weight: 450 }
+.ca2 .caa-painel b { color: var(--ca-tinta); font-weight: 600 }
+.ca2 .caa-opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--ca-borda);
+  border-radius: 11px;
+  background: var(--ca-fundo);
+}
+.ca2 .caa-opcoes button {
+  min-height: 38px;
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ca-fraca);
+}
+.ca2 .caa-opcoes button[aria-pressed="true"] {
+  color: var(--ca-azul);
+  background: var(--ca-papel);
+  border-color: var(--ca-borda);
+}
+.ca2 .caa-opcoes button:hover { color: var(--ca-azul) }
+.ca2 .caa-comparativo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+.ca2 .caa-legenda { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.4; font-weight: 600 }
+.ca2 .caa-legenda i { width: 9px; height: 9px; background: currentColor; border-radius: 3px; flex: none }
+.ca2 .caa-painel .caa-vencido { color: var(--ca-vermelho) }
+.ca2 .caa-painel .caa-faturar { color: var(--ca-ambar) }
+.ca2 .caa-painel .caa-recuperado { color: var(--ca-verde) }
+.ca2 .caa-indicador strong { display: block; font-size: clamp(19px, 2.45cqw, 25px); font-weight: 700; letter-spacing: -.035em }
+.ca2 .caa-indicador strong small { letter-spacing: normal }
+.ca2 .caa-indicador p { margin: 6px 0 3px; font-size: 13px; color: var(--ca-fraca) }
+
+/* As posições de saldo e os créditos usam uma única escala em todos os meses. */
+.ca2 .caa-chaves { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 15px; font-size: 12px; color: var(--ca-fraca) }
+.ca2 .caa-chaves > :last-child { margin-left: auto }
+.ca2 .caa-serie { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px }
+.ca2 .caa-mes {
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  min-width: 0;
+  gap: 7px;
+  padding: 6px 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--ca-fraca);
+}
+.ca2 .caa-mes[aria-pressed="true"] {
+  color: var(--ca-azul);
+  background: color-mix(in srgb, var(--ca-azul) 7%, var(--ca-papel));
+  border-color: var(--ca-azul);
+  font-weight: 650;
+}
+.ca2 .caa-mes:hover { border-color: var(--ca-azul) }
+.ca2 .caa-barras {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 3px;
+  width: 100%;
+  height: 162px;
+  background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), var(--ca-borda) calc(25% - 1px), var(--ca-borda) 25%);
+  border-bottom: 1px solid var(--ca-borda);
+}
+.ca2 .caa-barras i { display: block; width: 22%; max-width: 16px; background: currentColor; border-radius: 3px 3px 0 0 }
+.ca2 .caa-barras [data-ausente="true"] { background: transparent; border-bottom: 2px dashed var(--ca-fraca); margin-bottom: 3px }
+.ca2 .caa-resumo, .ca2 .caa-base {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-radius: 11px;
+  padding: 14px;
+  background: var(--ca-fundo);
+}
+.ca2 .caa-resumo :is(small, strong), .ca2 .caa-base :is(small, b) { display: block }
+.ca2 .caa-resumo strong { font-size: 15px; font-weight: 650 }
+.ca2 .caa-resumo > :first-child strong { text-transform: capitalize }
+.ca2 .caa-tabela { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: right; font-size: 13px }
+.ca2 .caa-tabela :is(th, td) { padding: 7px 10px; border-bottom: 1px solid var(--ca-borda) }
+.ca2 .caa-tabela th[scope="row"], .ca2 .caa-tabela thead th:first-child { text-align: left }
+.ca2 .caa-tabela thead th { font-size: 12px; color: var(--ca-fraca) }
+.ca2 .caa-tabela tr > :where(:first-child) { width: 19% }
+.ca2 .caa-tabela tr > :where(:last-child) { width: 16% }
+.ca2 .caa-tabela td > span { display: none; font-size: 12px; color: var(--ca-fraca) }
+.ca2 .caa-tabela small { display: block }
+.ca2 .caa-tabela th small { color: var(--ca-ambar) }
+.ca2 .caa-tabela button { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--ca-azul); min-height: 40px }
+
+/* As informações nos cartões são iguais às da grade em telas maiores. */
+.ca2 .caa-vendedores { display: grid; gap: 10px; min-width: 0 }
+.ca2 .caa-colunas {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(0, 1fr)) minmax(0, .88fr);
+  align-items: baseline;
+  gap: 9px;
+}
+.ca2 .caa-rotulos { padding-inline: 18px }
+.ca2 .caa-colunas > :not(:first-child) { text-align: right }
+.ca2 .caa-colunas :is(strong, h3) { font-weight: 650; font-size: 15px; line-height: 1.4; letter-spacing: -.02em; display: block }
+.ca2 .caa-colunas span { font-size: 13px; font-weight: 600; color: var(--ca-fraca) }
+.ca2 .caa-vendedor .caa-colunas span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.ca2 .caa-total { color: var(--ca-fraca); font-size: 13px; line-height: 1.5 }
+.ca2 .caa-proporcao, .ca2 .caa-proporcao i { display: block; height: 7px; border-radius: 5px; background: var(--ca-borda) }
+.ca2 .caa-proporcao { display: flex; overflow: hidden; margin-top: 8px }
+.ca2 .caa-proporcao i { background: var(--ca-vermelho) }
+.ca2 .caa-proporcao i + i { background: var(--ca-ambar) }
+.ca2 .caa-vendedor .caa-rodape { margin: 11px 0 -8px; border-top: 1px solid var(--ca-borda); padding-top: 8px }
+.ca2 .caa-rodape .ca2-btn { min-height: 38px; padding-block: 5px }
+.ca2 .caa-notas summary, .ca2 .caa-abrir summary { color: var(--ca-azul); font-size: 13px; font-weight: 600; padding-block: 10px }
+.ca2 .caa-notas summary { display: flex; gap: 6px; align-items: center; width: fit-content; max-width: 100% }
+.ca2 .caa-notas p + p { margin-top: 4px }
+.ca2 .caa-abrir[open] { flex-basis: 100%; min-width: 0 }
+.ca2 .caa-rodape:has(> .caa-abrir[open]) { position: relative }
+.ca2 .caa-rodape:has(> .caa-abrir[open]) > :last-child { position: absolute; top: 8px; right: 0 }
+.ca2 .caa-bloco .caa-rodape:has(> .caa-abrir[open]) > :last-child { top: 11px }
+.ca2 .caa-abrir summary { display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100% }
+.ca2 :is(.caa-abrir, .caa-notas) summary::-webkit-details-marker { display: none }
+.ca2 :is(.caa-abrir, .caa-notas)[open] summary svg { transform: rotate(180deg) }
+.ca2 .caa-base { font-size: 14px; margin: 6px 0 12px }
+.ca2 .caa-base p { flex-basis: 100% }
+.ca2 .caa-detalhes { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; margin-block: 5px }
+.ca2 .caa-detalhes label { display: grid; grid-template-columns: minmax(0, 1fr); width: min(265px, 100%); gap: 4px; font-size: 12px; font-weight: 600 }
+.ca2 .caa-detalhes input {
+  padding: 7px 10px;
+  min-width: 0;
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--ca-borda);
+  border-radius: 9px;
+  font-weight: 400;
+  font-size: 14px;
+  background: var(--ca-papel);
+}
+.ca2 .caa-linha { display: grid; grid-template-columns: 1.4fr 1fr .9fr; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--ca-borda); font-size: 13px }
+.ca2 .caa-linha small { display: block }
+.ca2 .caa-linha > :last-child { text-align: right }
+.ca2 .caa-paginas { margin-top: 6px }
+
+@container caa (max-width: 875px) {
+  .ca2 .caa-rotulos { display: none }
+  .ca2 .caa-colunas { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .ca2 .caa-colunas > div:first-child { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 7px }
+  .ca2 .caa-colunas > :not(:first-child) { text-align: left }
+  .ca2 .caa-vendedor .caa-colunas span { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none }
+  .ca2 .caa-proporcao { flex: auto; min-width: 30%; margin-top: 0; max-width: 220px }
+  .ca2 .caa-colunas strong { font-size: 14px }
+  .ca2 .caa-resumo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .ca2 .caa-resumo button { grid-column: 1 / -1; justify-self: end }
+}
+@container caa (max-width: 765px) {
+  .ca2 .caa-painel .ca2-card { padding: 14px }
+  .ca2 .caa-comparativo { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--ca-borda); border-radius: 14px; padding-inline: 12px; background: var(--ca-papel) }
+  .ca2 .caa-comparativo .caa-indicador {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center;
+    gap: 2px 8px; padding: 12px 0; border: none; box-shadow: none; border-radius: 0;
+  }
+  .ca2 .caa-indicador + .caa-indicador { border-top: 1px solid var(--ca-borda) }
+  .ca2 .caa-indicador > :is(strong, small) { text-align: right }
+  .ca2 .caa-indicador strong { font-size: 17px }
+  .ca2 .caa-indicador p { margin: 0; font-size: 12px }
+  .ca2 .caa-barras { height: 120px }
+  .ca2 .caa-legenda { font-size: 12px }
+  .ca2 .caa-tabela, .ca2 .caa-tabela tbody { display: block }
+  .ca2 .caa-tabela thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .ca2 .caa-tabela tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: start; border-bottom: 1px solid var(--ca-borda); padding-block: 9px 13px; text-align: left }
+  .ca2 .caa-tabela tbody tr > :is(th, td) { width: auto; padding: 0; border: 0 }
+  .ca2 .caa-tabela tbody th { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap }
+  .ca2 .caa-tabela td:last-child { grid-column: 1 / -1; display: flex; gap: 5px }
+  .ca2 .caa-tabela td > span { display: block }
+  .ca2 .caa-detalhes input { font-size: 16px }
+}
+@container caa (max-width: 645px) {
+  .ca2 .caa-vendedor .caa-colunas, .ca2 .caa-resumo, .ca2 .caa-base { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .ca2 .caa-proporcao { min-width: 100% }
+  .ca2 .caa-resumo button { justify-self: stretch; justify-content: center }
+  .ca2 .caa-base p { grid-column: 1 / -1 }
+  .ca2 .caa-linha { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) }
+  .ca2 .caa-linha > :first-child { grid-column: 1 / -1 }
+  .ca2 .caa-rodape { gap: 7px }
+}
+@container caa (max-width: 570px) {
+  .ca2 .caa-serie { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 12px }
+  .ca2 .caa-barras { height: 90px }
+  .ca2 .caa-painel h2 { font-size: 16px }
+  .ca2 .caa-descricao { font-size: 12px }
+  .ca2 .caa-opcoes button { min-height: 40px }
+  .ca2 .caa-chaves > :last-child { margin-left: 0 }
+}
+@container caa (max-width: 468px) {
+  .ca2 .caa-bloco .caa-rodape:has(> .caa-abrir[open]) > :last-child { position: static }
+  .ca2 .caa-tabela tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .ca2 .caa-tabela td:last-child { grid-column: auto; display: block }
+  .ca2 .caa-tabela tbody td { font-size: 12px }
+  .ca2 .caa-indicador p b { display: block }
+}
+@container caa (max-width: 370px) {
+  .ca2 .caa-vendedor .caa-rodape:has(> .caa-abrir[open]) > :last-child { position: static }
+  .ca2 .caa-painel .ca2-card { padding-inline: 11px }
+  .ca2 .caa-comparativo .caa-indicador { padding-inline: 0 }
+  .ca2 .caa-indicador strong { font-size: 16px }
+  .ca2 .caa-opcoes { gap: 1px }
+  .ca2 .caa-opcoes button { padding-inline: 7px; font-size: 12px }
+  .ca2 .caa-rodape .ca2-btn, .ca2 .caa-abrir summary, .ca2 .caa-colunas span, .ca2 .caa-colunas strong { font-size: 12px }
+  .ca2 .caa-resumo, .ca2 .caa-base { padding: 10px; gap: 7px }
+  .ca2 .caa-resumo strong { font-size: 13px }
+}
+@container caa (max-width: 265px) {
+  .ca2 .caa-serie { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .ca2 .caa-vendedor .caa-colunas, .ca2 .caa-base, .ca2 .caa-resumo,
+  .ca2 .caa-linha, .ca2 .caa-tabela tbody tr { grid-template-columns: minmax(0, 1fr) }
+  .ca2 .caa-linha > :last-child { text-align: left }
+}

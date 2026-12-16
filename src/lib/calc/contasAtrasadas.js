@@ -69,14 +69,14 @@ function vendedoresDoTitulo(osTexto, mapa) {
 // divida nasceu) e por cliente (quem deve). Recebe a lista JA FILTRADA da tela,
 // para o painel responder sempre sobre o que esta na frente do gestor.
 export function agruparDividas(titulos) {
-  const porChave = (fn) => {
-    const acc = {};
+  const porChave = (fn, rotulo = null) => {
+    const acc = Object.create(null);
     for (const t of titulos) {
       const k = fn(t);
       if (!k) continue;
-      const b = (acc[k] ||= { chave: k, qtd: 0, valor: 0, dias: 0 });
+      const b = (acc[k] ||= { chave: rotulo ? rotulo(t) : k, qtd: 0, valor: 0, dias: 0 });
       b.qtd += 1;
-      b.valor += t.valor;
+      b.valor = somar(b.valor, t.valor);
       b.dias = Math.max(b.dias, t.dias);
     }
     return Object.values(acc);
@@ -88,15 +88,33 @@ export function agruparDividas(titulos) {
   const porMes = porChave((t) => (t.vencimento || "").slice(0, 7)).sort((a, b) =>
     a.chave.localeCompare(b.chave)
   );
-  const porCliente = porChave((t) => t.cliente).sort((a, b) => b.valor - a.valor);
+  const porCliente = porChave((t) => t.clienteChave || t.cliente, (t) => t.cliente).sort((a, b) => b.valor - a.valor);
 
   return { porAno, porMes, porCliente };
 }
 
-export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [], ordens = []) {
+// Uma NF parcelada continua sendo uma única venda. Se a nota estiver
+// ausente, só duas referências comerciais sem interseção comprovam repetição.
+// A falta de referência jamais transforma o ID da parcela numa nova venda.
+export function atrasouDeNovo(registros) {
+  const notas = new Set(), vinculados = [];
+  for (const t of registros) {
+    const nf = String(t.nf || "").trim().toUpperCase().replace(/^0+(?=\d)/, "");
+    const temNota = /[1-9]/.test(nf);
+    if (temNota) notas.add(nf);
+    if (notas.size > 1) return true;
+    if (t.bloqueio || t.ambiguo) continue;
+    const referencias = t.numerosOS || numerosDeOSComercial(t.os);
+    if (referencias.length) vinculados.push({ temNota, referencias });
+  }
+  return vinculados.some(r => !r.temNota && vinculados.some(outro =>
+    !r.referencias.some(n => outro.referencias.includes(n))));
+}
+
+export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [], ordens = [], referencia) {
   const vendPorOS = mapaVendedorPorOS(ordens);
   const hoje = new Date();
-  const hojeISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(
+  const hojeISO = referencia || `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(
     2,
     "0"
   )}-${String(hoje.getDate()).padStart(2, "0")}`;
@@ -112,35 +130,35 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
   const corte = config.parametros?.dataCorteAtrasados || "";
   const ehAntiga = (venc) => !!corte && String(venc || "") < corte;
 
-  // Reincidencia por CNPJ (mesmo cliente pode aparecer com grafias diferentes;
-  // o CNPJ e a chave estavel). Cai para o nome se nao houver CNPJ.
-  const vencidosPorCliente = {};
+  // A conciliação resolve os documentos antes do filtro. Reaproveitar a
+  // identidade e os bloqueios também na análise de uma seleção menor.
+  const vencidosPorCliente = new Map();
   const abertos = recebiveis.map((r) => {
     const dias = diasEntre(r.vencimento, hojeISO);
-    const chaveCliente = r.cnpj || r.cliente;
-    // So conta para reincidencia o que esta DENTRO do corte. Antes, um cliente
-    // com um atraso hoje e um calote de 2022 vinha marcado como reincidente --
-    // com base num titulo que a tela jura ter tirado de todos os numeros.
-    /* REINCIDENTE É QUEM ATRASA DE NOVO, NÃO QUEM PARCELOU.
-       Contando TÍTULOS, uma nota fiscal parcelada em três vezes com as três
-       parcelas vencidas marcava o cliente de vermelho e o mandava para a frente
-       "renegocie os crônicos" — propondo parcelamento a quem já parcelou.
-       Contando NOTAS distintas, três parcelas da mesma NF valem uma. */
+    const clienteChave = r.clienteChave || String(r.cnpj || "").replace(/\D/g, "") || r.cliente;
+    const numerosOS = r.numerosOS || numerosDeOSComercial(r.os);
     if (dias > 0 && !ehAntiga(r.vencimento)) {
-      const nfs = (vencidosPorCliente[chaveCliente] ||= new Set());
-      nfs.add(String(r.nf || r.id));
+      const grupo = vencidosPorCliente.get(clienteChave) || [];
+      grupo.push({ nf: r.nf, numerosOS, bloqueio: r.bloqueio, ambiguo: r.ambiguo });
+      vencidosPorCliente.set(clienteChave, grupo);
     }
-    return { ...r, dias, chaveCliente };
+    return { ...r, dias, clienteChave, numerosOS };
   });
+  const repetiram = new Set([...vencidosPorCliente].filter(([, rs]) => atrasouDeNovo(rs)).map(([id]) => id));
 
   // As duas listas consultam a mesma O.S. e as mesmas marcações.
   function dadosTitulo(r) {
     const ov = overrides[r.id] || {};
     const motivo = motivoMap.get(ov.motivoId);
-    const vendedores = vendedoresDoTitulo(r.os, vendPorOS);
+    const diasCobranca = ov.cobradoEm ? diasEntre(ov.cobradoEm, hojeISO) : null;
+    const vendedores = Array.isArray(r.vendedores) ? r.vendedores : vendedoresDoTitulo(r.os, vendPorOS);
     return {
       id: r.id,
       cliente: r.cliente,
+      clienteChave: r.clienteChave,
+      ambiguo: !!r.ambiguo,
+      bloqueio: r.bloqueio || "",
+      numerosOS: r.numerosOS,
       cnpj: r.cnpj,
       nf: r.nf,
       os: r.os,
@@ -167,9 +185,9 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
          É esta conta que separa "acabei de falar com ele" de "falei há vinte
          dias e o dinheiro não entrou" -- a segunda é a cobrança que mais
          rende, e até aqui ela não existia na tela. */
-      cobradoHa: ov.cobradoEm ? diasEntre(ov.cobradoEm, hojeISO) : null,
+      cobradoHa: Number.isFinite(diasCobranca) && diasCobranca >= 0 ? diasCobranca : null,
       observacao: ov.observacao || "",
-      reincidente: (vencidosPorCliente[r.chaveCliente]?.size || 0) > 1,
+      reincidente: repetiram.has(r.clienteChave),
       antiga: ehAntiga(r.vencimento),
       proximaAcao: r.dias > 0 ? proximaAcao(ov.motivoId, r.dias, config) : null,
     };
@@ -179,7 +197,7 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
   const aVencer = abertos
     .filter((r) => r.dias <= 0 && r.dias >= -7)
     .map((r) => {
-      const jaDeve = (vencidosPorCliente[r.chaveCliente]?.size || 0) > 0;
+      const jaDeve = vencidosPorCliente.has(r.clienteChave);
       return {
         ...r,
         ...dadosTitulo(r),
@@ -214,19 +232,21 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
   // ativa: como a media e ponderada por valor e por dias, cada titulo de 2021-22
   // (ha um de 1.782 dias no ERP) empurrava o indicador para cima sozinho, e o
   // painel exibia um prazo medio que nao correspondia a lista mostrada.
-  const abertosAtivos = abertos.filter((r) => !ehAntiga(r.vencimento));
-  const totValorAberto = abertosAtivos.reduce((s, r) => s + r.valor, 0) || 1;
-  const dso = Math.round(
-    abertosAtivos.reduce((s, r) => s + r.valor * diasEntre(r.emissao, hojeISO), 0) /
-      totValorAberto
-  );
+  // Sem emissão válida, o título continua na dívida. Não há base para
+  // afirmar sua idade desde a emissão nem assumir que começou hoje.
+  const medidos = abertos.filter(r => !ehAntiga(r.vencimento) && r.emissao &&
+    r.emissao <= hojeISO && Number.isFinite(diasEntre(r.emissao, hojeISO)));
+  const peso = medidos.reduce((s, r) => s + centavos(r.valor), 0);
+  const dso = peso ? Math.round(
+    medidos.reduce((s, r) => s + centavos(r.valor) * diasEntre(r.emissao, hojeISO), 0) / peso
+  ) : null;
   const historicoReal = (Array.isArray(dsoHist) ? dsoHist : []).filter(
-    (p) => p && typeof p.dso === "number" && p.dia
+    (p) => p && Number.isFinite(p.dso) && p.dia
   );
   const dsoAnterior =
     historicoReal.length >= 2 ? historicoReal[historicoReal.length - 2].dso : null;
   const dsoTendencia =
-    dsoAnterior == null ? null : dso < dsoAnterior ? "baixa" : dso > dsoAnterior ? "alta" : "estavel";
+    dsoAnterior == null || dso == null ? null : dso < dsoAnterior ? "baixa" : dso > dsoAnterior ? "alta" : "estavel";
   const dsoHistorico =
     historicoReal.length >= 2
       ? historicoReal.map((p) => ({ mes: dataCurta(p.dia), dso: p.dso }))
@@ -235,10 +255,10 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
   const maior = atrasados.reduce((a, b) => (b.dias > a.dias ? b : a), atrasados[0] || { dias: 0 });
 
   // --- Por que estao atrasados (por origem/grupo)
-  const porGrupo = {};
+  const porGrupo = Object.create(null);
   for (const r of atrasados) {
     const g = r.grupo || "sem";
-    porGrupo[g] = (porGrupo[g] || 0) + r.valor;
+    porGrupo[g] = somar(porGrupo[g] || 0, r.valor);
   }
   const porOrigemBase = (config.gruposCausa || [])
     .map((g) => ({
@@ -269,12 +289,12 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
       : "Sem atrasos classificados por origem.";
 
   // --- Padroes por motivo
-  const porMotivoMap = {};
+  const porMotivoMap = Object.create(null);
   for (const r of atrasados) {
     const k = r.motivoId || "sem";
     if (!porMotivoMap[k])
       porMotivoMap[k] = { motivoId: r.motivoId, nome: r.motivoNome, grupo: r.grupo, valor: 0, qtd: 0 };
-    porMotivoMap[k].valor += r.valor;
+    porMotivoMap[k].valor = somar(porMotivoMap[k].valor, r.valor);
     porMotivoMap[k].qtd += 1;
   }
   const porMotivo = Object.values(porMotivoMap).sort((a, b) => b.valor - a.valor);
@@ -310,9 +330,9 @@ export function calcContasAtrasadas(recebiveis, overrides, config, dsoHist = [],
       lista: aVencer,
       porVendedor: agruparPorVendedor(aVencer),
       qtd: aVencer.length,
-      valor: aVencer.reduce((s2, r) => s2 + (r.valor || 0), 0),
+      valor: soma(aVencer),
       deQuemJaDeve: aVencer.filter((r) => r.jaDeve).length,
-      valorDeQuemJaDeve: aVencer.filter((r) => r.jaDeve).reduce((s2, r) => s2 + (r.valor || 0), 0),
+      valorDeQuemJaDeve: soma(aVencer.filter((r) => r.jaDeve)),
     },
     // Inclui as antigas (marcadas com `antiga`); a tela as esconde por padrao.
     titulos: todosAtrasados,
@@ -357,14 +377,17 @@ function agruparPorVendedor(titulos) {
     for (const v of t.vendedores.length ? t.vendedores : ["Nao localizado"]) {
       const b = (porVendedorMapa[v] ||= { nome: v, qtd: 0, valor: 0 });
       b.qtd += 1;
-      b.valor += t.valor;
+      b.valor = somar(b.valor, t.valor);
     }
   }
   return Object.values(porVendedorMapa).sort((a, b) => b.valor - a.valor);
 }
 
+const centavos = valor => Math.round(valor * 100);
+const somar = (a, b) => (centavos(a) + centavos(b)) / 100;
+
 function soma(arr) {
-  return arr.reduce((s, r) => s + r.valor, 0);
+  return arr.reduce((s, r) => s + centavos(r.valor), 0) / 100;
 }
 
 function faixasIdade(atrasados, limites) {

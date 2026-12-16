@@ -16,19 +16,29 @@ import { API } from "../lib/api.js";
 
 const BASE = `${API}/painel-config`;
 
-async function chamar(action, corpo) {
+const objeto = v=>v!==null && typeof v==="object" && !Array.isArray(v);
+
+async function chamar(action, corpo, signal) {
   const resp = await comCracha(BASE, {
-    method: "POST",
+    method: "POST", signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, ...corpo }),
   });
   const body = await resp.json().catch(() => null);
-  if (!resp.ok) throw new Error(body?.erro || mensagemDoStatus(resp.status));
-  return body;
+  if (!resp.ok) {
+    const erro=new Error(mensagemDoStatus(resp.status));
+    erro.status=resp.status;
+    throw erro;
+  }
+  const mapa=body?.valor;
+  if(!objeto(body) || body.ok===false || !Object.hasOwn(body,'valor') || !objeto(mapa)
+    || Object.values(mapa).some(c=>!objeto(c) || (c.chamados!=null && (!objeto(c.chamados)||Object.values(c.chamados).some(ch=>!objeto(ch)))))){
+    throw new Error("Não foi possível confirmar os dados do diário de cobrança.");
+  }
+  return mapa;
 }
 
-export const lerCobrancas = () =>
-  chamar("get", { chave: "cobrancas" }).then((r) => r.valor || {});
+export const lerCobrancas = signal => chamar("get", { chave: "cobrancas" },signal);
 
 /* Grava ou apaga UM chamado. Devolve o pacote inteiro que o servidor passou a
    ter -- quem chama usa ESSE retorno como novo estado.
@@ -39,7 +49,7 @@ export const salvarChamado = (clienteChave, { cliente, chamadoId, chamado }) =>
   chamar("merge", {
     chave: "cobrancas",
     patch: { [clienteChave]: { cliente, chamadoId, chamado: chamado ?? null } },
-  }).then((r) => r.valor || {});
+  });
 
 export const salvarPrioridade = (clienteChave, { cliente, prioridade }) =>
-  chamar("merge", { chave: "cobrancas", patch: { [clienteChave]: { cliente, prioridade } } }).then(r => r.valor || {});
+  chamar("merge", { chave: "cobrancas", patch: { [clienteChave]: { cliente, prioridade } } });

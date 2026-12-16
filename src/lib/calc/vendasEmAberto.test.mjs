@@ -253,3 +253,20 @@ test('números repetidos somam sinais por id sem duplicar a mesma ordem', () => 
   const r = vendasEmAberto([a, a, b], resposta(), { hoje: HOJE });
   assert.equal(linhaDe(r, '1').saldo, 250);
 });
+
+test('vendas operacionais mostram todos os responsáveis uma vez e separam vínculo incerto',()=>{
+  const a=os('1',100,{id:'a',vendedor:'Ana'}), b=os('1',150,{id:'b',vendedor:'Davi'});
+  for(const ordens of [[a,b,b],[b,a]]){
+    const r=vendasEmAberto(ordens,resposta(),{hoje:HOJE});
+    assert.deepEqual(linhaDe(r,'1').vendedores,['Ana','Davi']);
+    assert.equal(totaisDe(r.linhas).saldo,250);
+  }
+  const r=vendasEmAberto([a,{...b,vendedor:''}],resposta(),{hoje:HOJE});
+  assert.deepEqual(linhaDe(r,'1').vendedores,[]);
+});
+test('vendas em aberto aceitam menor saldo e deixam sem data por último nas duas direções',()=>{
+  const dados=[{data:'',saldo:400},{data:'2026-07-10',saldo:90},{data:'2026-09-22',saldo:300}];
+  for(const [ordem,esperado] of [['menor',[90,300,400]],['antigas',[90,300,400]],['recentes',[300,90,400]]]){
+    assert.deepEqual(ordenarVendas(dados,ordem).map(x=>x.saldo),esperado);
+  }
+});

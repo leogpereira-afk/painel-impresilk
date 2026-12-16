@@ -198,3 +198,128 @@ test("anotar 'cobrado' não apaga a promessa vencida registrada antes", () => {
   assert.equal(cartao.situacaoRotulo, "Prometeu pagar", "e o selo é o do desfecho real");
   assert.equal(cartao.diasSemContato, 0, "mas o contato de hoje conta como contato");
 });
+
+test('mesmo dia usa o horário real do servidor antes da ordem das chaves', () => {
+  const antes = { data: HOJE, em: '2026-08-19T14:00:00+00:00', situacao: 'prometeu', promessa: HOJE };
+  const depois = { data: HOJE, em: '2026-08-19T12:00:00-03:00', situacao: 'pagou' };
+  for (const chamados of [{ antes, depois }, { depois, antes }]) {
+    const [cartao] = carteiraDeCobranca([t('Alfa', 100)], { ALFA: { chamados } }, HOJE);
+    assert.equal(cartao.desfecho.situacao, 'pagou');
+  }
+});
+
+test('promessa antiga não vira descumprimento de dívida nova e permanece no histórico', () => {
+  const registro = { chamados: { a: { data: '2026-07-10', situacao: 'prometeu', promessa: '2026-07-15' } } };
+  const novo = { ...tv('Alfa', 45, 2, '2026-08-17'), emissao: '2026-08-10' };
+  const [cartao] = carteiraDeCobranca([novo], { ALFA: registro }, HOJE);
+  assert.equal(cartao.promessaVencida, false);
+  assert.equal(cartao.chamados.length, 1);
+  assert.equal(resumoDaCarteira([cartao]).aguardando, 0);
+});
+
+test('promessas de data impossível ou anterior ao contato pedem conferência', () => {
+  for (const promessa of ['2026-02-30', '2026-08-09']) {
+    const registro = { chamados: { a: { data: '2026-08-10', situacao: 'prometeu', promessa } } };
+    const [cartao] = carteiraDeCobranca([t('Alfa', 100)], { ALFA: registro }, HOJE);
+    assert.equal(cartao.promessaVencida, false);
+    assert.equal(resumoDaCarteira([cartao]).aguardando, 0);
+  }
+});
+
+test('diário indisponível e nomes ambíguos não viram clientes sem contato', () => {
+  const [semDiario] = carteiraDeCobranca([t('Alfa', 100)], null, HOJE);
+  assert.equal(semDiario.semChamado, null);
+  assert.equal(semDiario.prioridade, null);
+  assert.equal(semDiario.promessaVencida, null);
+  assert.equal(semDiario.diarioDisponivel, false);
+  const ambiguos = [1,2].map(id => ({ ...t('Alfa', 100), clienteChave: 'doc:' + id, ambiguo: true }));
+  const cartoes = carteiraDeCobranca(ambiguos, { ALFA: { prioridade: 'alta', chamados: { a: { data: HOJE } } } }, HOJE);
+  assert.equal(cartoes.length, 2);
+  for (const c of cartoes) {
+    assert.equal(c.chave, null);
+    assert.equal(c.chaveDiario, null);
+    assert.equal(c.diarioDisponivel, false);
+    assert.equal(c.chamados.length, 0);
+    assert.equal(c.semChamado, null);
+  }
+});
+
+test('centavos somados por título e chave de gravação distinta da chave visual', () => {
+  const dados = [0.1, 0.2].map(valor => ({ ...t('Álfa', valor), clienteChave: 'doc:1' }));
+  const [c] = carteiraDeCobranca(dados, { ALFA: { prioridade: 'alta' } }, HOJE);
+  assert.equal(c.valor, 0.3);
+  assert.equal(c.clienteChave, 'doc:1');
+  assert.equal(c.chaveDiario, 'ALFA');
+  assert.equal(c.chave, 'ALFA');
+  assert.equal(c.prioridade, 'alta');
+});
+
+test('uma marcação em título não vira desfecho nem apaga promessa', () => {
+  const t1 = { ...t('Alfa', 10), cobrado: true, cobradoHa: 1 };
+  const [apenasMarca] = carteiraDeCobranca([t1], {}, HOJE);
+  assert.equal(apenasMarca.semChamado, false);
+  assert.equal(apenasMarca.diasSemContato, 1);
+  assert.equal(apenasMarca.desfecho, null);
+  const [comPromessa] = carteiraDeCobranca([t1], {
+    ALFA: { chamados: { antigo: { data: '2026-08-10', situacao: 'prometeu', promessa: '2026-08-12' } } },
+  }, HOJE);
+  assert.equal(comPromessa.promessaVencida, true);
+  assert.equal(comPromessa.diasSemContato, 1);
+});
+
+test('sem data de contato comprovada, não mostrar dias negativos nem data inventada', () => {
+  for (const data of ['2026-09-02', '2026-02-31', '']) {
+    const [c] = carteiraDeCobranca([t('Alfa', 100)], {
+      ALFA: { chamados: { x: { data, situacao: 'semResposta' } } },
+    }, HOJE);
+    assert.equal(c.diasSemContato, null);
+  }
+});
+
+test('horários completos seguem o dia de Brasília, inclusive na virada UTC', () => {
+  const [c] = carteiraDeCobranca([t('Alfa', 10)], {
+    ALFA: { chamados: { x: { data: '2026-08-19T01:30:00Z', situacao: 'semResposta' } } },
+  }, HOJE);
+  assert.equal(c.ultimo.data, '2026-08-18');
+  assert.equal(c.diasSemContato, 1);
+});
+
+test('o filtro pelo nome visível funciona sem chave do diário e ausência não vira negociação', () => {
+  const cartoes = carteiraDeCobranca([{ ...t('Alfa', 100), ambiguo: true }], {}, HOJE);
+  const resultado = filtrarCarteira(cartoes, { termo: 'alfa' });
+  assert.equal(resultado.length, 1);
+  const r = resumoDaCarteira(resultado);
+  assert.equal(r.emConversa, 0);
+  assert.equal(r.semChamado, 0);
+  assert.equal(r.total, 100);
+  assert.equal(r.valorSemHistorico, 100);
+});
+
+test('o recorte não reaplica à dívida nova uma promessa da dívida antiga', () => {
+  const registro = { chamados: { a: { data: '2026-07-10', situacao: 'prometeu', promessa: '2026-07-15' } } };
+  const cartoes = carteiraDeCobranca([
+    tv('Alfa', 30, 45, '2026-07-05'), tv('Alfa', 40, 2, '2026-08-17'),
+  ], { ALFA: registro }, HOJE);
+  const [novo] = filtrarCarteira(cartoes, { de: '2026-08-01' });
+  assert.equal(cartoes[0].promessaVencida, true);
+  assert.equal(novo.promessaVencida, false);
+  assert.equal(novo.desfecho, null);
+  assert.equal(novo.chamados.length, 1);
+});
+
+test('promessa residual em outro desfecho não vira data de agendamento', () => {
+  const registro = { chamados: { a: { data: '2026-08-10', situacao: 'pagou', promessa: '2026-08-21' } } };
+  const [c] = carteiraDeCobranca([t('Alfa', 100)], { ALFA: registro }, HOJE);
+  assert.equal(c.desfecho.situacao, 'pagou');
+  assert.equal(c.desfecho.promessa, '');
+  assert.equal(c.chamados[0].promessa, '2026-08-21');
+});
+
+test('o resumo não classifica como conversa ou sem tentativa quando o diário está indisponível', () => {
+  const cartoes = carteiraDeCobranca([t('Alfa', 100.10), t('Beta', 0.20)], null, HOJE);
+  const resumo = resumoDaCarteira(cartoes);
+  assert.equal(resumo.semHistorico, 2);
+  assert.equal(resumo.valorSemHistorico, 100.30);
+  assert.equal(resumo.total, 100.30);
+  assert.equal(resumo.emConversa + resumo.semChamado + resumo.aguardando + resumo.quebradas, 0);
+});

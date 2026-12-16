@@ -4,7 +4,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calcContasAtrasadas } from "./contasAtrasadas.js";
+import { atrasouDeNovo, calcContasAtrasadas } from "./contasAtrasadas.js";
 
 /* O calc usa o relógio de verdade, então as datas dos casos são RELATIVAS a
    hoje -- teste com data fixa passaria hoje e apodreceria em silêncio. */
@@ -132,4 +132,37 @@ test("o recorte a vencer usa a carteira e as marcações existentes sem alterar 
   assert.equal(t.valor, 60);
   assert.equal(t.vendedor, "Ana");
   assert.equal(vm.aVencer.porVendedor.find(v => v.nome === "Ana").valor, 60);
+});
+
+test('o recorte respeita o dia informado e a identidade financeira já resolvida', () => {
+  const titulos = [
+    titulo('1', { vendedor: '', vendedores: [], clienteChave: 'doc:1', ambiguo: true, bloqueio: 'Revisar vínculo',
+      os: '120', vencimento: '2026-12-15', emissao: '', valor: 0.1 }),
+    titulo('2', { clienteChave: 'doc:2', vencimento: '2026-12-16', emissao: '2026-12-11', valor: 0.2 }),
+  ];
+  const vm = calcContasAtrasadas(titulos, {}, CONFIG, [], [{ numero: '120', vendedor: 'Téc. 1' }], '2026-12-16');
+  assert.equal(vm.kpis.totalAtrasado, 0.1);
+  assert.equal(vm.kpis.dso, 5);
+  assert.equal(vm.titulos[0].dias, 1);
+  assert.deepEqual(vm.titulos[0].vendedores, []);
+  assert.equal(vm.titulos[0].ambiguo, true);
+  assert.equal(vm.titulos[0].bloqueio, 'Revisar vínculo');
+  assert.equal(vm.aVencer.lista[0].jaDeve, false);
+});
+
+test('sem NF, a parcela não é uma nova ocorrência; venda distinta pode ser', () => {
+  const porOs = oss => calcContasAtrasadas(oss.map((os,i) =>
+    titulo(String(i), { nf: '', os, vencimento: '2026-01-01' })), {}, CONFIG, [], [], '2026-12-16');
+  assert.equal(porOs(['101', '101']).kpis.reincidentesQtd, 0);
+  assert.equal(porOs(['101-102', '102']).kpis.reincidentesQtd, 0);
+  assert.equal(porOs(['', '']).kpis.reincidentesQtd, 0);
+  assert.equal(porOs(['101', '102']).kpis.reincidentesQtd, 2);
+  assert.equal(porOs(['101', '102']).kpis.totalAtrasado, 200);
+});
+
+test('a mesma nota com zeros iniciais e campos sem números não geram reincidência', () => {
+  assert.equal(atrasouDeNovo([{ nf: "0098" }, { nf: "98 " }, { nf: "Não consta" }, { nf: "00" }]), false);
+  assert.equal(atrasouDeNovo([{ nf: "0098" }, { nf: "99" }]), true);
+  assert.equal(atrasouDeNovo([{ os: "12" }, { os: "21", ambiguo: true }]), false);
+  assert.equal(atrasouDeNovo([{ os: "12" }, { os: "21", bloqueio: "Conferir" }]), false);
 });

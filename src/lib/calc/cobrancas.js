@@ -1,3 +1,5 @@
+import { diaValido } from "./contatoCobranca.js";
+
 /* A CARTEIRA DE COBRANÇA: um cartão por cliente que deve, com o que já foi
  * tentado.
  *
@@ -41,86 +43,137 @@ export const CANAIS = ["Ligação", "WhatsApp", "E-mail", "Presencial"];
 
 const situacaoDe = (id) => SITUACOES.find((s) => s.id === id) || null;
 
-/** Os chamados de um cliente, do mais novo para o mais velho. */
+const diaBrasilia = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" });
+const instante = (evento) => Date.parse(evento.em) || 0;
+const ordenarDia = (ch) => diaValido(ch.data) ? ch.data
+  : instante(ch) ? diaBrasilia.format(instante(ch)) : "";
+
+function diaInformado(valor) {
+  const s = String(valor ?? "").trim();
+  if (/^\d{4}-\d\d-\d\dT/.test(s) && diaValido(s.slice(0, 10)) && Number.isFinite(Date.parse(s))) {
+    return diaBrasilia.format(new Date(s));
+  }
+  return s;
+}
+
+/** O dia da ligação prevalece. No mesmo dia, desempatar pelo instante do
+ * servidor, já que a ordem das chaves de um objeto JSON não é cronológica. */
 export function chamadosDoCliente(registro) {
   return Object.entries(registro?.chamados || {})
     .map(([id, c]) => ({
       id,
-      data: String(c?.data ?? "").slice(0, 10),
+      data: diaInformado(c?.data),
       canal: String(c?.canal ?? ""),
       contato: String(c?.contato ?? ""),
       resumo: String(c?.resumo ?? ""),
       situacao: String(c?.situacao ?? ""),
-      promessa: String(c?.promessa ?? "").slice(0, 10),
+      promessa: diaInformado(c?.promessa),
       quemNome: String(c?.quemNome ?? c?.quem ?? ""),
       em: String(c?.em ?? ""),
     }))
-    .sort((a, b) => (b.data || b.em).localeCompare(a.data || a.em));
+    .sort((a, b) => ordenarDia(b).localeCompare(ordenarDia(a)) ||
+      instante(b) - instante(a) || a.id.localeCompare(b.id));
 }
 
-/* A CARTEIRA: um cartão por cliente com dívida, já com o último chamado.
- *
- * `hoje` entra como parâmetro para o teste não depender do relógio -- e para a
- * tela poder passar o dia LOCAL, que é o que a pessoa vê no calendário.
- */
-export function carteiraDeCobranca(titulos, cobrancas, hoje) {
-  const porCliente = new Map();
+// clienteChave identifica o grupo no relatório. Somente o nome normalizado
+// identifica um diário existente no banco. Não migrar nem mesclar diários aqui.
+export function grupoCliente(t) {
+  const doc = String(t.cnpj ?? "").replace(/\D/g, "");
+  return t.clienteChave || ([11, 14].includes(doc.length) ? "doc:" + doc : "nome:" + chaveCliente(t.cliente));
+}
+
+function agruparClientes(titulos) {
+  const grupos = new Map();
+  const porNome = new Map();
   for (const t of titulos || []) {
     const nome = String(t?.cliente ?? "").trim();
-    if (!nome) continue;
-    const k = chaveCliente(nome);
-    let c = porCliente.get(k);
-    if (!c) {
-      c = { chave: k, cliente: nome, qtd: 0, valor: 0, maiorAtraso: 0, titulos: [] };
-      porCliente.set(k, c);
+    if (!nome && !t?.clienteChave) continue;
+    const chave = chaveCliente(nome);
+    const clienteChave = grupoCliente(t);
+    if (!grupos.has(clienteChave)) {
+      grupos.set(clienteChave, {
+        clienteChave, chave, cliente: nome || "Cliente não identificado", ambiguo: false,
+        qtd: 0, valor: 0, maiorAtraso: 0, titulos: [],
+      });
     }
-    c.qtd += 1;
-    c.valor += num(t.valor);
+    const c = grupos.get(clienteChave);
+    const anterior = porNome.get(chave);
+    if (anterior && anterior !== c) anterior.ambiguo = c.ambiguo = true;
+    porNome.set(chave, c);
+    if (!chave || chave === "CLIENTE" || chave === "CLIENTE NAO IDENTIFICADO" ||
+        chave !== c.chave || t.ambiguo || String(clienteChave).startsWith("titulo:")) c.ambiguo = true;
+    c.qtd++;
+    c.valor += Math.round(num(t.valor) * 100);
     c.maiorAtraso = Math.max(c.maiorAtraso, num(t.dias));
     c.titulos.push(t);
   }
+  return grupos.values();
+}
 
-  const cartoes = [...porCliente.values()].map((c) => {
-    const reg = (cobrancas || {})[c.chave] || null;
-    const chamados = chamadosDoCliente(reg);
-    const ultimo = chamados[0] || null;
-    /* O DESFECHO VEM DO ÚLTIMO CHAMADO QUE TEVE UM. Registro sem desfecho --
-       o eco do botão "Cobrado", por exemplo -- é anotação de que alguém
-       cobrou, não notícia sobre o cliente. Lendo só `chamados[0]`, uma
-       anotação dessas apagava a promessa vencida registrada dias antes. */
-    const comDesfecho = chamados.find((ch) => ch.situacao) || null;
-    const sit = comDesfecho ? situacaoDe(comDesfecho.situacao) : null;
-
-    /* PROMESSA VENCIDA é o estado que a lista existe para achar: alguém disse
-       que pagaria, a data passou e ninguém voltou. Sem isto, a promessa vira
-       desculpa para não ligar -- e some. */
-    const promessaVencida = !!(
-      comDesfecho && comDesfecho.situacao === "prometeu" &&
-      comDesfecho.promessa && comDesfecho.promessa < hoje
-    );
-
-    return {
-      ...c,
-      valor: Math.round(c.valor * 100) / 100,
-      prioridade: ["alta", "baixa"].includes(reg?.prioridade) ? reg.prioridade : "normal",
-      desfecho: comDesfecho,
-      chamados,
-      ultimo,
-      situacaoRotulo: sit?.rotulo || null,
-      situacaoTom: sit?.tom || "neutral",
-      promessaVencida,
-      // Nunca falado com: é onde a cobrança começa.
-      semChamado: chamados.length === 0,
-      // Dias desde o último contato. null quando nunca houve.
-      diasSemContato: ultimo?.data ? diasEntre(ultimo.data, hoje) : null,
-    };
+// O chamado antigo era do cliente, não de um título. Exigimos algum título
+// existente no dia do contato. Sem emissão, o vencimento serve como evidência.
+// Só na interface legada há registros sem nenhuma dessas duas datas.
+function daMesmaEpoca(ch, titulos) {
+  return titulos.some(t => {
+    if (diaValido(t.emissao)) return t.emissao <= ch.data;
+    if (diaValido(t.vencimento)) return t.vencimento <= ch.data;
+    return !t.emissao && !t.vencimento;
   });
+}
 
+const mapa = obj => !!obj && typeof obj === "object" && !Array.isArray(obj);
+function anexarDiario(c, cobrancas, hoje, marcas) {
+  const chave = c.ambiguo ? null : c.chave;
+  const reg = chave && mapa(cobrancas) && Object.hasOwn(cobrancas, chave) ? cobrancas[chave] : {};
+  const disponivel = !!chave && mapa(cobrancas) && mapa(reg) && (reg.chamados == null || mapa(reg.chamados));
+  const chamados = disponivel ? chamadosDoCliente(reg) : [];
+  const ultimo = chamados[0] || null;
+  // A anotação "Cobrado" indica tentativa, mas não substitui um desfecho.
+  const tentativa = chamados.find(ch => ch.situacao) || null;
+  // Não atender a uma ligação não desfaz uma promessa nem resolve uma disputa.
+  const anteriorComResposta = tentativa?.situacao === "semResposta" &&
+    chamados.find(ch => ch.situacao && ch.situacao !== "semResposta");
+  const informado = ["prometeu", "pagou", "contestou"].includes(anteriorComResposta?.situacao)
+    ? anteriorComResposta : tentativa;
+  const valido = ch => diaValido(ch?.data) && ch.data <= hoje;
+  const dataIncerta = !!((ultimo && !valido(ultimo)) || (informado && !valido(informado)));
+  const anterior = !!(valido(informado) && !daMesmaEpoca(informado, c.titulos));
+  const promessaInvalida = informado?.situacao === "prometeu" &&
+    (!diaValido(informado.promessa) || informado.promessa < informado.data);
+  const desfecho = anterior || dataIncerta || promessaInvalida || !informado ? null
+    : informado.situacao === "prometeu" ? informado : { ...informado, promessa: "" };
+  const situacao = situacaoDe(desfecho?.situacao);
+  const promessaVencida = desfecho?.situacao === "prometeu" && desfecho.promessa < hoje;
+
+  // A marcação e o eco no diário são salvos por caminhos diferentes.
+  const marcados = marcas?.get(c.clienteChave) ?? c.titulos.filter(t => t.cobrado);
+  const marcaInvalida = marcados.some(t => t.cobradoHa != null &&
+    (!Number.isInteger(t.cobradoHa) || t.cobradoHa < 0));
+  const intervalos = marcados.map(t => t.cobradoHa).filter(n => Number.isInteger(n) && n >= 0);
+  if (valido(ultimo)) intervalos.push(diasEntre(ultimo.data, hoje));
+  return {
+    ...c, chave, chaveDiario: chave, diarioDisponivel: disponivel, valor: c.valor / 100,
+    prioridade: !disponivel ? null : ["alta", "baixa"].includes(reg.prioridade) ? reg.prioridade : "normal",
+    desfecho, chamados, ultimo,
+    situacaoRotulo: situacao?.rotulo || null,
+    situacaoTom: situacao?.tom || "neutral",
+    promessaVencida: disponivel ? promessaVencida : null,
+    semChamado: disponivel ? !chamados.length && !marcados.length : null,
+    diasSemContato: disponivel && intervalos.length ? Math.min(...intervalos) : null,
+    revisarHistorico: dataIncerta || marcaInvalida || !!promessaInvalida || !!(informado && !situacaoDe(informado.situacao)),
+    desfechoAnterior: anterior,
+  };
+}
+
+// O mapa opcional reúne tentativas de toda a carteira ativa por cliente,
+// inclusive de títulos que ficaram fora de um filtro de vendedor ou período.
+export function carteiraDeCobranca(titulos, cobrancas, hoje, marcas) {
+  const cartoes = Array.from(agruparClientes(titulos), c => anexarDiario(c, cobrancas, hoje, marcas));
   return ordenarCarteira(cartoes, "acao");
 }
 
-/* AS ORDENS POSSÍVEIS. `acao` é o padrão e é opinião: primeiro quem prometeu e
-   não cumpriu (a conversa já existe e foi quebrada), depois quem nunca foi
+/* AS ORDENS POSSÍVEIS. `acao` é o padrão e é opinião: primeiro quem tem
+   promessa vencida a conferir, depois quem nunca foi
    chamado, e só então o resto por valor. Ordenar só por dinheiro põe no topo o
    cliente com quem se falou ontem.
 
@@ -153,8 +206,8 @@ export function ordenarCarteira(cartoes, ordem) {
     case "esquecido": return c.sort((a, b) => semContatoNoFim(b) - semContatoNoFim(a) || b.valor - a.valor);
     default:
       return c.sort((a, b) => {
-        if (a.promessaVencida !== b.promessaVencida) return a.promessaVencida ? -1 : 1;
-        if (a.semChamado !== b.semChamado) return a.semChamado ? -1 : 1;
+        if (!!a.promessaVencida !== !!b.promessaVencida) return a.promessaVencida ? -1 : 1;
+        if (!!a.semChamado !== !!b.semChamado) return a.semChamado ? -1 : 1;
         return b.valor - a.valor;
       });
   }
@@ -170,7 +223,7 @@ export function filtrarCarteira(cartoes, { termo = "", de = "", ate = "" } = {})
   const t = chaveCliente(termo);
   const recorta = de || ate;
   let fora = cartoes;
-  if (t.length >= 2) fora = fora.filter((c) => c.chave.includes(t));
+  if (t.length >= 2) fora = fora.filter((c) => chaveCliente(c.cliente).includes(t));
   if (!recorta) return fora;
 
   return fora
@@ -183,11 +236,15 @@ export function filtrarCarteira(cartoes, { termo = "", de = "", ate = "" } = {})
         return true;
       });
       if (!titulos.length) return null;
+      const anterior = c.desfecho && !daMesmaEpoca(c.desfecho, titulos);
       return {
         ...c,
+        ...(anterior ? {
+          desfecho: null, situacaoRotulo: null, situacaoTom: "neutral", promessaVencida: false, desfechoAnterior: true,
+        } : {}),
         titulos,
         qtd: titulos.length,
-        valor: Math.round(titulos.reduce((s, x) => s + num(x.valor), 0) * 100) / 100,
+        valor: titulos.reduce((s, x) => s + Math.round(num(x.valor) * 100), 0) / 100,
         maiorAtraso: titulos.reduce((m, x) => Math.max(m, num(x.dias)), 0),
       };
     })
@@ -195,8 +252,8 @@ export function filtrarCarteira(cartoes, { termo = "", de = "", ate = "" } = {})
 }
 
 function diasEntre(de, ate) {
-  const a = new Date(`${de}T00:00:00`);
-  const b = new Date(`${ate}T00:00:00`);
+  const a = new Date(`${de}T12:00:00Z`);
+  const b = new Date(`${ate}T12:00:00Z`);
   if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
   return Math.round((b - a) / 86400000);
 }
@@ -205,11 +262,10 @@ function diasEntre(de, ate) {
    pergunta que muda o que se faz agora -- não são três jeitos de somar a mesma
    dívida. */
 export function resumoDaCarteira(cartoes) {
-  const cem = (n) => Math.round(n * 100) / 100;
   const r = {
     clientes: cartoes.length,
     total: 0,
-    // Prometeu e a data passou: é aqui que se liga primeiro.
+    // A promessa vencida exige verificar o recebimento.
     quebradas: 0, valorQuebrado: 0,
     // Nunca foi chamado: a cobrança nem começou.
     semChamado: 0, valorSemChamado: 0,
@@ -218,17 +274,20 @@ export function resumoDaCarteira(cartoes) {
     /* O QUARTO NÚMERO: em conversa (negociando, contestou, não atendeu,
        prometeu sem data). Sem ele os três cards não somavam o total da
        carteira -- o CEO somava de cabeça e não fechava, e a diferença ficava
-       sem nome. Todo cartão cai em exatamente UM dos quatro. */
+       sem nome. Cada diário identificável cai em um dos quatro grupos. */
     emConversa: 0, valorEmConversa: 0,
+    semHistorico: 0, valorSemHistorico: 0,
   };
   for (const c of cartoes) {
-    r.total += c.valor;
-    if (c.promessaVencida) { r.quebradas += 1; r.valorQuebrado += c.valor; }
-    else if (c.semChamado) { r.semChamado += 1; r.valorSemChamado += c.valor; }
-    else if ((c.desfecho || c.ultimo)?.situacao === "prometeu" && (c.desfecho || c.ultimo).promessa) {
-      r.aguardando += 1; r.valorAguardando += c.valor;
-    } else { r.emConversa += 1; r.valorEmConversa += c.valor; }
+    const centavos = Math.round(c.valor * 100);
+    r.total += centavos;
+    if (c.diarioDisponivel === false) { r.semHistorico += 1; r.valorSemHistorico += centavos; }
+    else if (c.promessaVencida) { r.quebradas += 1; r.valorQuebrado += centavos; }
+    else if (c.semChamado) { r.semChamado += 1; r.valorSemChamado += centavos; }
+    else if (c.desfecho?.situacao === "prometeu" && c.desfecho.promessa) {
+      r.aguardando += 1; r.valorAguardando += centavos;
+    } else { r.emConversa += 1; r.valorEmConversa += centavos; }
   }
-  for (const k of ["total", "valorQuebrado", "valorSemChamado", "valorAguardando", "valorEmConversa"]) r[k] = cem(r[k]);
+  for (const k of ["total", "valorQuebrado", "valorSemChamado", "valorAguardando", "valorEmConversa", "valorSemHistorico"]) r[k] /= 100;
   return r;
 }

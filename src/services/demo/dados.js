@@ -29,7 +29,8 @@ function maisDias(dias) {
   d.setDate(d.getDate() + dias);
   return ymd(d);
 }
-const HOJE = new Date();
+export const INSTANTE_CARTEIRA = new Date().toISOString();
+const HOJE = new Date(INSTANTE_CARTEIRA);
 const ANO = HOJE.getFullYear();
 
 // ---------------------------------------------------------------- clientes
@@ -79,7 +80,7 @@ const VENCIDOS = [
   [7, 2, 980, "esquecimento", false],
   [8, 48, 7300, "verba", true],
   [8, 15, 3100, "refacao", false],
-  [9, 71, 12400, "sem-contato", true],
+  [9, 107, 12400, "sem-contato", true],
   [9, 9, 2450, "instalacao", false],
   [10, 22, 1650, "boleto", false],
   [11, 55, 8900, "disputa", true],
@@ -285,14 +286,21 @@ function construirOrdens() {
 }
 
 // ---------------------------------------------------------------- calcula UMA vez
-const RECEBIVEIS = construirRecebiveis();
+const RECEBIVEIS = construirRecebiveis().map(r=>({...r,pago:0,valorTitulo:r.valor}));
 const PAGAR = construirPagar();
 const ORCAMENTOS = construirOrcamentos();
 /* O VALOR FINAL da O.S., como em produção (normOS: bruto menos desconto). A
    demonstração não tinha o campo e as telas que cruzam venda com cobrança
    (Vendas em aberto) ficavam sem nada para mostrar. */
-const ORDENS = construirOrdens().map((o) => ({
+const ORDENS = construirOrdens().map((o, i) => ({
   ...o,
+  sinalPago: 0,
+  valorConfirmado: true,
+  data:o.data>ymd(HOJE)?ymd(HOJE):o.data,
+  dataAprovacao:o.data>ymd(HOJE)?ymd(HOJE):o.data,
+  vendedor:['Ana Exemplo','Bruno Exemplo','Clara Exemplo','Davi Exemplo'][i%4],
+  cliente: RECEBIVEIS[i]?.cliente || o.cliente,
+  cnpj: RECEBIVEIS[i]?.cnpj || '',
   tipo: 'Normal',
   valor: o.valor ?? Math.round((o.itens || []).reduce((s, it) => s + (Number(it.valorTotal) || 0), 0) * 100) / 100,
 }));
@@ -339,6 +347,12 @@ export function getOrcamentos() {
 }
 export function getOrdensServico() {
   return ORDENS;
+}
+
+// A montagem do diário fictício independe da resposta (inclusive vazia ou
+// indisponível) que os cenários de revisão simulam para a rota financeira.
+export function nomesDoDiarioDemo() {
+  return Object.fromEntries(VENCIDOS.map(([cliente], i) => ['rec-v-'+(i+1), CLIENTES[cliente].nome]));
 }
 
 // Sementes das marcacoes manuais (o Mubi nao guarda motivo/cobrado).

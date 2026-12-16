@@ -5,7 +5,7 @@ import {useMarcacoesPorRota} from './useMarcacoesPorRota.js';
 import { CONFIG_PADRAO } from "./defaults.js";
 import * as mubi from "../services/mubi.js";
 import * as marcacoes from "../services/marcacoes.js";
-import { getSessao, aoMudarSessao } from "../lib/sessao.js";
+import { getSessao, getToken, aoMudarSessao } from "../lib/sessao.js";
 
 import { criarSincronizacao } from "../lib/config-sincronizacao.js";
 
@@ -64,23 +64,21 @@ export function AppProvider({ children }) {
      frescor ficava verde por cima. Permissão a pessoa entende; falha ela
      precisa saber para não decidir com meia base. */
   const [fontesQueFalharam, setFontesQueFalharam] = useState([]);
+  const [fontesDesatualizadas, setFontesDesatualizadas] = useState([]);
   /* A GERAÇÃO DA CARGA. Sem ela, a resposta lenta da sessão ANTERIOR
      aterrissava por cima da carga da sessão nova -- no computador da recepção
      isso é o dado de uma pessoa aparecendo para outra. */
   const geracaoRef = useRef(0);
 
-  const recarregar = useCallback(async (forcar = true) => {
-    if (!getSessao()) return; // sem cracha nao adianta tentar
+  const recarregar = useCallback(async (forcar = true, { automatica = false } = {}) => {
+    // Uma leitura em segundo plano não deve renovar a inatividade da sessão.
+    if (automatica ? !mubi.MODO_DEMO && !getToken() : !getSessao()) return;
     const minhaGeracao = ++geracaoRef.current;
     const atual = () => geracaoRef.current === minhaGeracao;
     setCarregando(true);
     setErro(null);
-    // O carimbo de frescor e o MAIS VELHO das fontes desta carga. Sem zerar,
-    // ele guardaria para sempre o mais velho ja visto e o painel ficaria
-    // vermelho para sempre depois de um unico soluco.
-
-
-    const semPermissao = (e) => /nao tem acesso|403/i.test(e?.message || "");
+    const semPermissao = e => e?.status === 401 || e?.status === 403 ||
+      /n[aã]o tem acesso|sess[aã]o expirou|\b403\b/i.test(e?.message || "");
     const buscar = async (fn) => {
       try {
         return { ok: true, valor: await fn() };
@@ -96,17 +94,21 @@ export function AppProvider({ children }) {
         const guardado = cacheFontes.current.get(nome);
         if(!forcar && guardado && Date.now()-guardado.lidoEm < 300000) return guardado;
         const resultado = await buscar(carregar[nome]);
-        resultado.lidoEm = Date.now();
-        resultado.atualizadoEm = mubi.getUltimaAtualizacao(nomesMubi[nome]);
-        if(atual() && resultado.ok) cacheFontes.current.set(nome,resultado);
+        if (!atual()) return resultado;
+        if (resultado.ok) {
+          resultado.lidoEm = Date.now();
+          resultado.atualizadoEm = mubi.getUltimaAtualizacao(nomesMubi[nome], resultado.valor);
+          cacheFontes.current.set(nome, resultado);
+        } else if (resultado.permissao) {
+          cacheFontes.current.delete(nome);
+        } else if (guardado && (nome === "recebiveis" || nome === "ordens")) {
+          // Ainda é uma falha. A data original e o aviso acompanham os dados
+          // preservados. Na próxima entrada, ignorar o prazo de cinco minutos.
+          cacheFontes.current.set(nome, {...guardado, lidoEm:-Infinity});
+          return { ...resultado, valor:guardado.valor, atualizadoEm:guardado.atualizadoEm, desatualizada:true };
+        }
         return resultado;
       }));
-      const falhasReais = todas.filter((r) => !r.ok && !r.permissao);
-      // Nenhuma respondeu e nao foi permissao: aí sim e erro de verdade.
-      if (todas.every((r) => !r.ok) && falhasReais.length) {
-        throw falhasReais[0].erro;
-      }
-
       if (!atual()) return; // outra carga (outra sessão) já começou
 
       const nomes = fontes;
@@ -118,16 +120,28 @@ export function AppProvider({ children }) {
       });
       setFontesNegadas(negadas);
       setFontesQueFalharam(falharam);
+      setFontesDesatualizadas(fontes.filter((_,i)=>todas[i].desatualizada));
 
+      const falha = todas.find(r => !r.ok && !r.permissao);
+      if (falha && todas.every(r => !r.ok && !r.desatualizada)) {
+        // Não deixar no estado a resposta que perdeu a permissão.
+        if (fontes.includes("recebiveis")) {
+          setDados(null);
+          setAtualizadoEm(null);
+          setFrescorDe(() => () => null);
+        }
+        throw falha.erro;
+      }
       const valores = {recebiveis:[],pagar:[],bancos:[],orcamentos:[],ordens:[]};
       todas.forEach((r,i)=>{valores[fontes[i]]=r.valor || [];});
       setFontesLidas(fontes);
-      setDados({...valores,catalogo:mubi.getProdutosCatalogo(valores.ordens),dsoHist:mubi.getDsoHistorico()});
-      const carimbos = todas.map(r=>r.atualizadoEm).filter(Boolean).sort();
-      const minimo = carimbos[0] || null;
+      setDados({...valores,catalogo:mubi.getProdutosCatalogo(valores.ordens),dsoHist:mubi.getDsoHistorico(valores.recebiveis)});
+      const carimbos = todas.filter(r=>!r.permissao).map(r=>r.atualizadoEm);
+      const minimo = carimbos.every(Boolean)
+        ? carimbos.sort((a,b)=>Date.parse(a)-Date.parse(b))[0] ?? null : null;
       setAtualizadoEm(minimo);
       const porFonte = Object.fromEntries(todas.map((r,i)=>[nomesMubi[fontes[i]],r.atualizadoEm]));
-      setFrescorDe(()=>nome=>porFonte[nome] || minimo);
+      setFrescorDe(()=>nome=>porFonte[nome] ?? null);
     } catch (e) {
       if (atual()) setErro(e.message || "Falha ao carregar dados");
     } finally {
@@ -155,6 +169,7 @@ export function AppProvider({ children }) {
       setDados(null);   // volta ao estado de "ainda não carregou"
       setFontesNegadas([]);
       setFontesQueFalharam([]);
+      setFontesDesatualizadas([]);
       setErro(null);
       recarregar();
     });
@@ -265,6 +280,9 @@ export function AppProvider({ children }) {
   const problemaDaRota = !marcacoesProntas ? erroMarcacoes : erroDaFonte;
   const tentarNovamente = !marcacoesProntas ? recarregarMarcacoes : tentar;
   const mostraErp = fontes.length > 0;
+  // Na cobrança, atualizar uma posição já visível não desmonta o formulário
+  // de contato. Uma primeira leitura, troca de rota ou sessão ainda aguarda.
+  const pronto = !!dados && (fontes[0] === "recebiveis" ? fontesLidas === fontes : !carregando);
   const valor = useMemo(
     () => ({
       config,
@@ -280,11 +298,12 @@ export function AppProvider({ children }) {
       dados,
       fontesNegadas,
       fontesQueFalharam,
+      fontesDesatualizadas,
       falhaSync,
       limparFalhaSync: () => setFalhaSync(null),
       atualizadoEm,
       frescorDe,
-      pronto: !!dados && !carregando,
+      pronto,
       carregando,
       erro,
       recarregar,
@@ -296,6 +315,7 @@ export function AppProvider({ children }) {
       marcacoesProntas, erroMarcacoes, recarregarMarcacoes, syncConfig, tentarSalvarConfig,
       fontesNegadas,
       fontesQueFalharam,
+      fontesDesatualizadas,
       falhaSync,
       updateConfig,
       resetarConfig,
@@ -307,6 +327,7 @@ export function AppProvider({ children }) {
       dados,
       atualizadoEm,
       frescorDe,
+      pronto,
       carregando,
       erro,
       recarregar,

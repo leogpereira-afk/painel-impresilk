@@ -1,3 +1,5 @@
+import {Vendedor} from './cobranca/FiltrosCarteira.jsx';
+import {nomeVendedor,opcoesVendedor,vendedorNoFiltro} from '../lib/calc/resumoCarteira.js';
 import ConferenciaBaixas from './ConferenciaBaixas.jsx';
 /* A ABA "VENDAS EM ABERTO" de Contas Atrasadas.
  *
@@ -8,17 +10,15 @@ import ConferenciaBaixas from './ConferenciaBaixas.jsx';
  * quiser".
  *
  * A conta mora em src/lib/calc/vendasEmAberto.js (com teste) e usa a MESMA régua
- * de pago e em aberto de Campanhas. Esta tela só pede os dados, recorta e
- * desenha. Os dados vêm da porta vendasEmAberto sob demanda: só quem abre a aba
- * paga o download.
+ * de pago e em aberto de Campanhas. A página compartilha uma única consulta entre as abas.
  */
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, Search, X } from "lucide-react";
-import { lerVendasEmAberto } from "../services/permutas.js";
+
 import {
   vendasEmAberto, totaisDe, empresasDe, ordenarVendas, ORDENS_VENDAS, paginarEmpresas,
 } from "../lib/calc/vendasEmAberto.js";
-import { moedaCheia, numero, dataLonga, ymdLocal } from "../lib/format.js";
+import { moedaCheia, numero, dataLonga } from "../lib/format.js";
 import { Selo, FaixaNumeros, LinhaLista } from "./lista.jsx";
 import { Card, SectionTitle, Empty, CarregandoModulo, BotaoPDF, CabecalhoImpressao } from "./ui.jsx";
 import { Secao } from "./trocas.jsx";
@@ -77,10 +77,11 @@ function LinhaVenda({ l, corte, dentroDaEmpresa = false }) {
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <Selo tom={sel.tom}>{sel.rotulo(l)}</Selo>
             {l.compartilhado && (
-              <span className="text-xs text-slate-500" title="Um título do ERP cobra esta e outras O.S.; o valor desta foi repartido pelo valor de cada uma.">
-                * valor repartido{l.incerto ? " por igual (aproximado)" : ""}
+              <span className="text-xs text-slate-500" title="Um título do ERP está ligado a mais de uma O.S. Verifique o rateio.">
+                * valor repartido{l.incerto ? " · conferir origem e rateio" : ""}
               </span>
             )}
+            {l.incerto && !l.compartilhado && <span className="text-xs text-warn-700">Conferir saldo na origem</span>}
             {l.excesso > 0 && (
               <span className="text-xs text-warn-700" title="O título aberto no ERP é maior que o valor da venda. O saldo mostra o que o ERP cobra; confira a venda no ERP.">
                 título {moedaCheia(l.excesso)} maior que a venda, conferir no ERP
@@ -104,8 +105,7 @@ function LinhaVenda({ l, corte, dentroDaEmpresa = false }) {
   );
 }
 
-export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtrasadoTitulos, atualizadoEm }) {
-  const [estado, setEstado] = useState({ carregando: true, erro: "", resposta: null });
+export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtrasadoTitulos, atualizadoEm, estado, hoje, simulacao, desatualizada, vendedores, selecionarVendedores }) {
   const [fora, setFora] = useState(() => new Set(lerLS(CHAVE_FORA, [])));
   const [seletorAberto, setSeletorAberto] = useState(false);
   const [buscaEmpresa, setBuscaEmpresa] = useState("");
@@ -119,23 +119,15 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
   const [secoes, setSecoes] = useState(() => lerLS(CHAVE_SECOES, { empresas: false }));
   const [empresasAbertas, setEmpresasAbertas] = useState(() => new Set());
 
-  useEffect(() => {
-    if (ordensNegadas) { setEstado({ carregando: false, erro: "", resposta: null }); return; }
-    let vivo = true;
-    setEstado({ carregando: true, erro: "", resposta: null });
-    lerVendasEmAberto()
-      .then((r) => vivo && setEstado({ carregando: false, erro: "", resposta: r }))
-      .catch((e) => vivo && setEstado({ carregando: false, erro: e.message || "Não foi possível carregar as vendas.", resposta: null }));
-    return () => { vivo = false; };
-  }, [ordensNegadas, atualizadoEm, ordens]);
 
-  const hoje = ymdLocal(new Date());
   const calc = useMemo(
     () => (estado.resposta ? vendasEmAberto(ordens || [], estado.resposta, { hoje, corte }) : null),
     [estado.resposta, ordens, hoje, corte]
   );
-  const empresas = useMemo(() => empresasDe(calc?.linhas || []), [calc]);
-  const selecionadas = useMemo(() => (calc?.linhas || []).filter((l) => !fora.has(l.empresa)), [calc, fora]);
+  const opcoes=useMemo(()=>[...new Set([...opcoesVendedor({vendas:calc?.linhas}),...vendedores])],[calc,vendedores]);
+  const daCarteira=useMemo(()=>(calc?.linhas||[]).filter(l=>vendedorNoFiltro(l.vendedores,vendedores)),[calc,vendedores]);
+  const empresas = useMemo(() => empresasDe(daCarteira), [daCarteira]);
+  const selecionadas = useMemo(() => daCarteira.filter((l) => !fora.has(l.empresa)), [daCarteira, fora]);
   const tot = useMemo(() => totaisDe(selecionadas), [selecionadas]);
 
   const lista = useMemo(() => {
@@ -162,7 +154,7 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
   const empresasNoRecorte = useMemo(() => empresasDe(lista).filter((e) =>
     !buscaNoGrupo.trim() || norm(`${e.nome} ${e.cnpj}`).includes(norm(buscaNoGrupo.trim()))), [lista, buscaNoGrupo]);
   const paginacao = paginarEmpresas(empresasNoRecorte, paginaEmpresa, tamanhoPagina);
-  useEffect(() => { setPaginaEmpresa(1); }, [busca, recorte, fora, buscaNoGrupo, tamanhoPagina]);
+  useEffect(() => { setPaginaEmpresa(1); }, [busca, recorte, fora, buscaNoGrupo, tamanhoPagina, vendedores]);
 
   const alterarFora = (novo) => { setFora(novo); gravarLS(CHAVE_FORA, [...novo]); setMostrar(POR_PAGINA); };
   const alternarEmpresa = (chave) => {
@@ -184,13 +176,12 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
     return (
       <Card className="flex items-start gap-2 text-sm text-warn-700">
         <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-        As vendas em aberto dependem das O.S., que vêm do acesso a Campanhas ou Permutas. Ele não está liberado para
-        esta conta: peça à direção para liberar.
+        Seu perfil não inclui a consulta financeira das vendas em aberto.
       </Card>
     );
   }
-  if (estado.carregando) return <CarregandoModulo />;
-  if (estado.erro || !calc) {
+  if (estado.carregando && !estado.resposta) return <CarregandoModulo />;
+  if (!calc) {
     return (
       <Card className="flex items-start gap-2 text-sm text-bad-700">
         <AlertTriangle size={15} className="mt-0.5 shrink-0" />
@@ -202,8 +193,8 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
 
   const nEmpresas = empresas.length;
   const nDentro = empresas.filter((e) => !fora.has(e.chave)).length;
-  const filtrandoEmpresas = fora.size > 0;
-  const temFiltro = !!busca || recorte !== "todas";
+  const filtrandoEmpresas = nDentro < nEmpresas;
+  const temFiltro = !!busca || recorte !== "todas" || vendedores.length>0;
   /* O ATRASO DAQUI FECHA COM A ABA "Títulos e meses": é o mesmo dinheiro,
      parcela a parcela. Só não fecha quando há parcela vencida que não cobra
      nenhuma venda desta lista (título sem O.S., venda em permuta ou de antes do
@@ -217,11 +208,15 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
     <div className="space-y-4">
       <CabecalhoImpressao
         titulo="Vendas em aberto"
-        atualizadoEm={atualizadoEm}
+        atualizadoEm={simulacao?null:atualizadoEm}
         linhas={[
-          `${numero(tot.n)} vendas não quitadas · saldo ${moedaCheia(tot.saldo)} · em atraso ${moedaCheia(tot.atraso)}`,
+          simulacao?'DEMONSTRAÇÃO · DADOS FICTÍCIOS':'Impresilk · Uso interno',
+          desatualizada?'Última consulta disponível. Atualize antes do contato.':'',
+          `${numero(somaLista.n)} vendas não quitadas · saldo ${moedaCheia(somaLista.saldo)} · em atraso ${moedaCheia(somaLista.atraso)}`,
           filtrandoEmpresas ? `${numero(nDentro)} de ${numero(nEmpresas)} empresas na conta` : "todas as empresas",
-          temFiltro ? `recorte da lista: ${recorte !== "todas" ? { atraso: "em atraso", aVencer: "a vencer", semTitulo: "sem título" }[recorte] : ""}${busca ? ` busca "${busca}"` : ""}` : "",
+          vendedores.length ? 'Vendedores · '+vendedores.map(nomeVendedor).join(', ') : 'Todos os vendedores',
+          ORDENS_VENDAS.find(o=>o.id===ordem)?.rotulo,
+          busca||recorte!=="todas" ? `Recorte · ${recorte !== "todas" ? { atraso: "em atraso", aVencer: "a vencer", semTitulo: "sem título" }[recorte] : ""}${busca ? ` busca aplicada` : ""}` : "",
         ]}
       />
 
@@ -231,14 +226,18 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
         acao={<BotaoPDF titulo="Gera um PDF com as vendas em aberto do recorte que está na tela" />}
       />
 
-      {calc.conferir.length > 0 && <ConferenciaBaixas linhas={calc.conferir} />}
-      <p className="text-xs text-slate-500">Cobertura atual: O.S. desde 01/01/2025. O saldo usa o valor líquido de cada venda; desconto já concedido não entra como dívida. Esta base não confirma descontos negociados apenas na baixa.</p>
+      {!temFiltro&&!filtrandoEmpresas&&calc.conferir.length > 0 && <ConferenciaBaixas linhas={calc.conferir} />}
+      <p className="text-xs text-slate-500">{calc.desdeDados?'O.S. desde '+dataLonga(calc.desdeDados)+'. ':''}Usamos o valor líquido da venda, já com o desconto. Esta base não confirma descontos negociados apenas na baixa.</p>
 
 
       {f.semTipo.n > 0 && <p role="status" className="rounded-xl border border-warn-200 bg-warn-50 p-4 text-sm text-warn-700">
         Apuração parcial: falta ler o tipo de {numero(f.semTipo.n)} pedidos do Mubisys. Eles ficam fora do saldo até ser possível distinguir venda de retrabalho.
       </p>}
 
+      <div className="ca2-barra-vendas sem-impressao">
+        <Vendedor opcoes={opcoes} valor={vendedores} mudar={v=>{selecionarVendedores(v);setMostrar(POR_PAGINA);}}/>
+        <span>{vendedores.length?vendedores.map(nomeVendedor).join(' · '):'Mesmos vendedores da carteira'}</span>
+      </div>
       <div className="sem-impressao">
         <FaixaNumeros
           ativo={recorte}
@@ -281,8 +280,8 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
           </div>
           {temFiltro && (
             <button type="button" className="h-10 text-sm text-brand-700 hover:underline"
-              onClick={() => { setBusca(""); setRecorte("todas"); setMostrar(POR_PAGINA); }}>
-              Limpar busca e recorte
+              onClick={() => { setBusca(""); setRecorte("todas"); selecionarVendedores([]); setMostrar(POR_PAGINA); }}>
+              Limpar busca, vendedor e recorte
             </button>
           )}
         </div>
@@ -402,14 +401,14 @@ export default function VendasEmAberto({ ordens, ordensNegadas, corte, totalAtra
         {paginacao.paginas > 1 && <PaginacaoEmpresas dados={paginacao} aoMudar={setPaginaEmpresa} />}
         <div className="apenas-impressao">
           <p>{numero(empresasNoRecorte.length)} empresas{buscaNoGrupo ? ` · busca: ${buscaNoGrupo}` : ""}</p>
-          {empresasNoRecorte.map((e) => <p key={e.chave} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{e.nome} · {e.n} vendas</span><span>{moedaCheia(e.saldo)}</span></p>)}
+          {empresasNoRecorte.map((e) => <p key={e.chave} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{e.nome} · {e.n} {e.n===1?"venda":"vendas"}</span><span>{moedaCheia(e.saldo)}</span></p>)}
         </div>
       </Secao>
 
       {/* O QUE FICOU DE FORA, CONTADO: nenhuma venda some calada. */}
       <div className="space-y-1 text-xs text-slate-500">
         <p>
-          Fora da lista: {numero(f.quitadas.n)} quitadas
+          Na base completa, antes dos filtros, ficaram fora {numero(f.quitadas.n)} vendas quitadas
           {f.retrabalho.n ? ` · ${numero(f.retrabalho.n)} pedidos de retrabalho (${moedaCheia(f.retrabalho.valor)})` : ""}
           {f.permuta.n ? ` · ${numero(f.permuta.n)} acertadas em permuta (${moedaCheia(f.permuta.valor)})` : ""}
 

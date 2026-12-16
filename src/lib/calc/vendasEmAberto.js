@@ -86,12 +86,13 @@ export function vendasEmAberto(ordens, resposta, { hoje, corte = "" } = {}) {
     if (!tipo) { somar(fora.semTipo, o.valor); continue; }
     const ja = porNum.get(numero);
     if (!ja) {
-      porNum.set(numero, { ...o, numero, valor: Number(o?.valor) || 0, desconto: Number(o?.desconto) || 0, ids: [String(o?.id ?? "")] });
+      porNum.set(numero, { ...o, numero, vendedores:[String(o.vendedor||'').trim()], valor: Number(o?.valor) || 0, desconto: Number(o?.desconto) || 0, ids: [String(o?.id ?? "")] });
     } else {
       ja.valor = CENT(ja.valor + (Number(o?.valor) || 0));
       ja.desconto = CENT(ja.desconto + (Number(o?.desconto) || 0));
       ja.sinalPago = CENT(Math.max(0, Number(ja.sinalPago) || 0) + Math.max(0, Number(o?.sinalPago) || 0));
       ja.ids.push(String(o?.id ?? ""));
+      ja.vendedores.push(String(o.vendedor||"").trim());
       if (String(o?.data || "") && String(o.data) < String(ja.data || "9999")) ja.data = o.data;
     }
   }
@@ -157,6 +158,7 @@ export function vendasEmAberto(ordens, resposta, { hoje, corte = "" } = {}) {
     const semTitulo = f.resto || 0;
     const estado = atraso > 0 ? "atraso" : aVencer > 0 ? "aVencer" : f.pago > 0 ? "parcialSemTitulo" : "semTitulo";
 
+    const vendedores=l.vendedores.every(Boolean)?[...new Set(l.vendedores)].sort((a,b)=>a.localeCompare(b,'pt-BR')):[];
     linhas.push({
       id: l.ids[0],
       ids: l.ids,
@@ -165,7 +167,7 @@ export function vendasEmAberto(ordens, resposta, { hoje, corte = "" } = {}) {
       cliente: String(l.cliente || "Cliente"),
       cnpj: String(l.cnpj || ""),
       empresa: chaveEmpresa(l),
-      vendedor: String(l.vendedor || ""),
+      vendedores, vendedor: vendedores.join(', '),
       data: String(l.data || "").slice(0, 10),
       valor: l.valor,
       descontoVenda: l.desconto,
@@ -229,15 +231,18 @@ export function empresasDe(linhas) {
 
 export const ORDENS_VENDAS = [
   { id: "saldo", rotulo: "Maior saldo" },
+  { id: "menor", rotulo: "Menor saldo" },
   { id: "atraso", rotulo: "Mais atrasada" },
   { id: "antigas", rotulo: "Venda mais antiga" },
   { id: "recentes", rotulo: "Venda mais recente" },
 ];
 
 export function ordenarVendas(linhas, ordem) {
-  const porData = (dir) => (a, b) => dir * String(a.data).localeCompare(String(b.data)) || b.saldo - a.saldo;
+  const porData = (dir) => (a, b) => Number(!a.data)-Number(!b.data) ||
+    dir * String(a.data).localeCompare(String(b.data)) || b.saldo - a.saldo;
   const f = {
     saldo: (a, b) => b.saldo - a.saldo || String(a.numero).localeCompare(String(b.numero)),
+    menor: (a, b) => a.saldo - b.saldo || String(a.numero).localeCompare(String(b.numero)),
     atraso: (a, b) => b.diasAtraso - a.diasAtraso || b.atraso - a.atraso || b.saldo - a.saldo,
     antigas: porData(1),
     recentes: porData(-1),

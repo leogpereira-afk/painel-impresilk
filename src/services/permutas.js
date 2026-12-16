@@ -17,6 +17,7 @@
 
 import { comCracha, mensagemDoStatus } from "../lib/sessao.js";
 import { API } from "../lib/api.js";
+import { leituraComPrazo } from "./leituraComPrazo.js";
 
 const BASE = `${API}/painel-config`;
 const DADOS = `${API}/painel-dados`;
@@ -77,13 +78,13 @@ export const lerAnexo = (id, arquivo) =>
  * histórico desde 2020 são ~19.500 O.S. e ~10 MB, e desce filtrado: só os
  * clientes que casam com o que foi digitado, ou as O.S. de quem foi escolhido.
  */
-async function pedirDados(modulo, params) {
+async function pedirDados(modulo, params, signal) {
   const url = new URL(DADOS);
   url.searchParams.set("modulo", modulo);
   for (const [k, v] of Object.entries(params)) if (v) url.searchParams.set(k, v);
-  const resp = await comCracha(url.toString());
+  const resp = await comCracha(url.toString(), {signal});
   const body = await resp.json().catch(() => null);
-  if (!resp.ok) throw new Error(body?.erro || mensagemDoStatus(resp.status));
+  if (!resp.ok) throw Object.assign(new Error(body?.erro || mensagemDoStatus(resp.status)), {status:resp.status});
   return body;
 }
 
@@ -135,10 +136,20 @@ export const lerOsFinanceiro = (numeros, ids) =>
 /* VENDAS EM ABERTO (aba de Contas Atrasadas): todas as vendas não quitadas,
    com o pago somado por O.S. A conta mora em src/lib/calc/vendasEmAberto.js;
    aqui é transporte. */
-export const lerVendasEmAberto = async () => {
-  if (import.meta.env.MODE === "review") return (await import("./demo/vendasEmAberto.js")).respostaDemo();
-  return pedirDados("vendasEmAberto", {});
-};
+export const lerVendasEmAberto = ({ signal } = {}) => leituraComPrazo(async controle => {
+  const r = import.meta.env.MODE === "review"
+    ? (await import("./demo/vendasEmAberto.js")).respostaDemo()
+    : await pedirDados("vendasEmAberto", {}, controle);
+  // A rota antiga é compatível sem o enriquecimento de cobrança. Já a
+  // ausência dos mapas básicos não é evidência de pagamento zero.
+  const mapa = v => v && typeof v === "object" && !Array.isArray(v);
+  if (!Array.isArray(r?.abertos) || !Array.isArray(r.consultadas)
+      || !mapa(r.pagosPorOS) || !mapa(r.permutaDaOS) || r.temPagos !== true
+      || Object.values(r.pagosPorOS).some(v => !Array.isArray(v) || !Number.isFinite(v[0]))) {
+    throw new Error("A conciliação das vendas veio incompleta.");
+  }
+  return r;
+}, {signal});
 
 /* A SAÚDE DA CARGA. O vigia do banco grava `carga_alarme` de hora em hora
    quando alguma fonte para de ser atualizada; até esta rodada ninguém lia
