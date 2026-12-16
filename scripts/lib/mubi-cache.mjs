@@ -14,6 +14,7 @@ import {dataAprovacaoComercial} from '../../supabase/functions/_shared/vendas-ap
 // ============================================================================
 
 import { mubiGetTudo, hojeMais, num } from "./mubi.js";
+import { selecionarBaixasReceber } from './cobranca-cache.mjs';
 
 // ---- normalizacoes (campos reais do Mubisys, confirmados em 2026-07-14) ----
 
@@ -107,7 +108,16 @@ function restaDoTitulo(t) {
  * de origem desconhecida, e é assim que um erro destes dura meses.
  */
 export function normRecebivel(r, i) {
-  const { titulo, pago, valor: resta } = restaDoTitulo(r);
+  return montarRecebivel(r, i, selecionarBaixasReceber(r));
+}
+
+function montarRecebivel(r, i, baixas) {
+  // Apenas entradas. A conta a pagar mantém a seleção de parcelas própria.
+  // Uma baixa cancelada não volta a entrar pelo valor obsoleto do cabeçalho.
+  const { titulo, pago, valor: resta } = !baixas
+    ? { titulo: num(r.valor_titulo), pago: null, valor: null }
+    : restaDoTitulo({ ...r, pagamentos: baixas.pagamentos,
+      valor_pagamento: baixas.canceladas ? 0 : r.valor_pagamento });
   return {
     id: String(r.id ?? `rec-${i}`),
     cliente: String(r.origem || "Cliente"),
@@ -119,8 +129,39 @@ export function normRecebivel(r, i) {
     pago,
     emissao: String(r.data_despesa || r.data_cadastro || ""),
     vencimento: String(r.data_vencimento || ""),
-    situacao: "aberto",
+    situacao: baixas ? "aberto" : "revisar",
   };
+}
+
+const mesmoTitulo = (a, b) => ['cliente', 'cnpj', 'os', 'nf', 'vencimento', 'emissao', 'valorTitulo']
+  .every(k => a[k] === b[k]);
+
+// O mesmo título pode vir em duas páginas ou em vencidos e pendentes.
+// Manter a primeira ou a última cópia só é seguro se ambas concordarem.
+export function loteRecebiveis(brutos) {
+  const porId = new Map();
+  return brutos.map((bruto, i) => {
+    const baixas = selecionarBaixasReceber(bruto);
+    const titulo = montarRecebivel(bruto, i, baixas);
+    // O mapa de quitados usa essa data para conferir estornos na janela
+    // semanal. A lista tem preferência sobre o último valor do cabeçalho.
+    const em = baixas?.pagamentos.map(p => String(p?.data_pagamento || p?.data_credito || ''))
+      .filter(Boolean).sort().pop()
+      || (baixas?.canceladas ? '' : String(bruto.data_pagamento || bruto.data_credito || '').slice(0, 10));
+    const linha = { bruto, titulo, baixas, em };
+    const anterior = porId.get(titulo.id);
+    const outra = anterior?.titulo;
+    if (outra && (!mesmoTitulo(outra, titulo) || outra.valor !== titulo.valor || outra.pago !== titulo.pago
+      || anterior.em.slice(0, 10) !== em.slice(0, 10))) {
+      for (const t of [outra, titulo]) {
+        t.valor = null;
+        t.pago = null;
+        t.situacao = 'revisar';
+      }
+    }
+    if (!outra) porId.set(titulo.id, linha);
+    return linha;
+  });
 }
 
 export function normPagar(s, i) {
@@ -418,7 +459,28 @@ export function calcDso(recebiveis) {
 // ---------------------------------------------------------------- etapas
 // (nenhuma etapa grava nada; todas RETORNAM os dados montados)
 
-export async function etapaRapidos() {
+// A correção de uma parcela incerta não deve congelar a lista inteira.
+// O último saldo só pode voltar com a marca de revisão e para o mesmo
+// título. Se nem isso for seguro, conservar a fonte anterior por inteiro.
+async function conservarSaldos(lista, lerAnteriores) {
+  const anteriores = await lerAnteriores?.();
+  if (!Array.isArray(anteriores)) return null;
+  const anterioresPorId = new Map();
+  for (const t of anteriores) anterioresPorId.set(t.id, anterioresPorId.has(t.id) ? null : t);
+  for (const atual of lista) {
+    if (atual.situacao !== 'revisar') continue;
+    const t = anterioresPorId.get(atual.id);
+    if (!t || !atual.id || /^rec-\d+$/.test(atual.id)
+      || !mesmoTitulo(t, atual)
+      || !Number.isFinite(t.valor) || !(t.valor > 0) || !Number.isFinite(t.pago) || t.pago < 0
+      || Math.round((t.valor + t.pago) * 100) !== Math.round(t.valorTitulo * 100)) return null;
+    atual.valor = t.valor;
+    atual.pago = t.pago;
+  }
+  return lista;
+}
+
+export async function etapaRapidos(cobranca, lerAnteriores) {
   // Recebiveis: PENDENTE olha a janela curta (o que esta por vencer), mas
   // VENCIDO precisa varrer TUDO. Com datainicial de -365 dias o painel escondia
   // 33 titulos / R$ 52 mil de calote antigo (medido em 2026-07-21) e o KPI
@@ -470,9 +532,18 @@ export async function etapaRapidos() {
   const pagarOk = pagPend !== null && pagVenc !== null && fixa !== null && cartao !== null && folha !== null;
   const bancosOk = bancosBrutos !== null;
 
-  const recebiveis = !recebOk
-    ? null
-    : dedup([...vencidos, ...pendentes].map(normRecebivel)).filter((r) => r.valor > 0);
+  if (recebOk) cobranca?.abertos([...vencidos, ...pendentes]);
+  let titulos = recebOk ? loteRecebiveis([...vencidos, ...pendentes]).map(linha => linha.titulo) : null;
+  const revisar = titulos?.filter(t => t.situacao === 'revisar');
+  if (revisar?.length) {
+    falhas.push('receber-baixas-divergentes');
+    for (const t of revisar) cobranca?.revisar(t.os);
+    titulos = await tentar('receber-ultima-copia', conservarSaldos(titulos, lerAnteriores));
+    console.warn(titulos
+      ? `Receber: ${revisar.length} título(s) com saldo anterior para revisão.`
+      : 'Receber: divergência sem referência segura, preservada a fonte anterior.');
+  }
+  const recebiveis = titulos ? dedup(titulos).filter(r => r.valor > 0) : null;
 
   const pagar = !pagarOk ? null : dedup(
     [
@@ -589,7 +660,7 @@ function acumularPorCategoria(destino, titulos, ano) {
   }
 }
 
-async function realizadoDoAno(ano) {
+async function realizadoDoAno(ano, cobranca) {
   const janela = {
     status: "PAGO",
     filtrodata: "PAGAMENTO",
@@ -604,6 +675,7 @@ async function realizadoDoAno(ano) {
   ]);
   const entradas = {};
   const saidas = {};
+  cobranca?.realizado(ano, receber);
   acumularPagamentos(entradas, receber, ano);
   acumularPagamentos(saidas, pagar, ano);
   // So das SAIDAS: categoria de conta a receber e cliente, nao despesa.
@@ -624,7 +696,7 @@ async function realizadoDoAno(ano) {
  * Devolve null se NENHUM ano vier -- o gravador preserva o anterior em vez de
  * substituir o grafico por um objeto vazio.
  */
-export async function etapaRealizado(anoBase = new Date().getUTCFullYear(), anterior = null) {
+export async function etapaRealizado(anoBase = new Date().getUTCFullYear(), anterior = null, cobranca) {
   const anos = [];
   for (let a = anoBase; a > anoBase - 1 - ANOS_REALIZADO_ATRAS; a--) anos.push(a);
 
@@ -633,7 +705,7 @@ export async function etapaRealizado(anoBase = new Date().getUTCFullYear(), ante
   const falhas = [];
   for (const ano of anos) {
     try {
-      const r = await realizadoDoAno(ano);
+      const r = await realizadoDoAno(ano, cobranca);
       porAno[ano] = {
         entradas: r.entradas,
         saidas: r.saidas,
@@ -776,7 +848,7 @@ export function fatiasPorAno(desde, ate) {
   return fatias;
 }
 
-export async function etapaCompleta(ordensAnteriores = [], orcamentosAnteriores = []) {
+export async function etapaCompleta(ordensAnteriores = [], orcamentosAnteriores = [], cobranca) {
   /* DUAS REGUAS PARA A MESMA TELA, agora uma so.
      A tela trata como cobranca ATIVA tudo que vence a partir de CORTE_ATRASADOS
      (2025-01-01). O cache buscava O.S. so a partir de 1o de janeiro do ano
@@ -843,6 +915,7 @@ export async function etapaCompleta(ordensAnteriores = [], orcamentosAnteriores 
       const aprovadas = await mubiGetTudo("ordem-servico", { ...base, filtrodata:"APROVACAO", datainicial: desdeOS });
       validarRespostaAprovacao(aprovadas);
       const brutas = [...new Map([...cadastradas,...aprovadas].map(o=>[String(o.id),o])).values()];
+      cobranca?.ordens(brutas);
       const normalizadas = brutas.map((os, i) => {
         const ordem = normOS(os, i, categoriaPorNome);
         // Sem catálogo, desconhecido não significa fora do catálogo.

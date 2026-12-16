@@ -25,13 +25,14 @@
 
 import {
   etapaRapidos, etapaCompleta, etapaRealizado, calcDso, normOrcamento, normOS, chaveProduto,
-  SEM_CATEGORIA, FORA_CATALOGO, normRecebivel, CORTE_ATRASADOS,
+  SEM_CATEGORIA, FORA_CATALOGO, loteRecebiveis, CORTE_ATRASADOS,
   etapaHistoricoOS, fatiasPorAno, anosDoHistorico, conferirAbatimentos, janelaConsultada, validarRespostaAprovacao,
 } from "./lib/mubi-cache.mjs";
 import { mubiGetTudo, mubiConfigurado, hojeMais } from "./lib/mubi.js";
 /* A faxina do mapa de pagos APAGA registro de dinheiro recebido: a decisao
    mora em lib/calc, com teste de entrada sintetica, nunca solta aqui. */
 import { ordensParaTabela, completaConfirmada } from "./lib/atualizacao-ordens.mjs";
+import { coletorCobranca, publicarCobranca } from "./lib/cobranca-cache.mjs";
 import { confirmarCoberturaRegular } from "./lib/cobertura-comercial.mjs";
 import { faxinarPagos } from "../src/lib/calc/financeiroOS.js";
 
@@ -190,7 +191,7 @@ async function gravarOrdensTabela(ordens) {
 }
 
 // Janela de 7 dias mesclada no cache atual, por id.
-async function janelaDe7Dias() {
+async function janelaDe7Dias(cobranca) {
   /* `datafinal` vai um dia ALEM de hoje. O Mubisys compara a data final na
      meia-noite: `datafinal=2026-08-24` significa "cadastro < 24/08 00:00", e a
      O.S. cadastrada hoje as 11h fica FORA da janela que termina "hoje". Foi
@@ -311,6 +312,7 @@ async function janelaDe7Dias() {
       const brutos = await mubiGetTudo("ordem-servico", { ...janela, filtrodata: filtro }, 100);
       if(filtro==="APROVACAO")validarRespostaAprovacao(brutos);
       janelaErp.os[filtro] = brutos.length;
+      cobranca.ordens(brutos);
       for (const [i, bruto] of brutos.entries()) {
         const o = normOS(bruto, i, categoriaPorNome);
         // A data mais nova que o ERP mandou NA JANELA -- antes de qualquer
@@ -351,7 +353,7 @@ async function janelaDe7Dias() {
   };
 }
 
-async function atualizarRecebidos() {
+async function atualizarRecebidos(cobranca) {
   /* OS TÍTULOS PAGOS, por título — o mapa `recebidos_os`.
      A tela de Campanhas responde "o que já entrou e o que ainda devem" desta
      campanha, e título QUITADO some das listas de aberto: sem este mapa, "nada
@@ -364,6 +366,7 @@ async function atualizarRecebidos() {
      falha aqui não derruba orçamentos nem O.S. que já vieram. */
   let recebidos = null;
   let recebidosFalhou = false;
+  let baixasDivergentes = false;
   let faxinaAbortada = false;
   try {
     const atual = await lerComExistencia("recebidos_os");
@@ -390,24 +393,23 @@ async function atualizarRecebidos() {
     if (!base && !brutos.length) throw new Error("primeira carga veio vazia -- nao gravo mapa vazio");
     const titulos = { ...(base?.titulos ?? {}) };
     const vieram = new Set();
-    for (const [i, r] of brutos.entries()) {
-      const n = normRecebivel(r, i);
-      if (!n.os || !(n.pago > 0)) continue; // sem O.S. ou sem valor pago: não responde a pergunta
-      /* A DATA DO PAGAMENTO, pelas TRES formas que o ERP usa -- as mesmas que
-         `acumularPagamentos` ja lia e que os casos reais em
-         scripts/conferir-realizado.mjs documentam: a parcela com
-         `data_pagamento`, a parcela com `data_credito`, e o titulo antigo que
-         nao traz lista nenhuma e poe a data no topo.
-
-         Ler so a primeira gravava `em: ""` -- e titulo sem `em` e IMUNE a
-         faxina (ela nao julga quem nao pode datar). O estorno desse titulo
-         nunca sairia do mapa: a tela diria "pago" para sempre sobre dinheiro
-         que voltou a ser devido, que e exatamente o que a faxina existe para
-         impedir. Achado da auditoria de 04/09. */
-      const em = (Array.isArray(r.pagamentos) ? r.pagamentos : [])
-        .map((p) => String(p?.data_pagamento || p?.data_credito || ""))
-        .filter(Boolean).sort().pop()
-        || String(r?.data_pagamento || r?.data_credito || "").slice(0, 10);
+    for (const { bruto: r, titulo: n, baixas, em } of loteRecebiveis(brutos)) {
+      if (!n.os) continue;
+      // O status PAGO com todas as baixas canceladas é contraditório.
+      // Não renovar o valor anterior como se houvesse uma nova confirmação.
+      if (n.situacao === 'revisar' || (baixas.canceladas && !(n.pago > 0))) {
+        baixasDivergentes = true;
+        cobranca.revisar(n.os);
+        const antes = base?.titulos?.[n.id];
+        if (!antes && n.situacao !== 'revisar') continue;
+        if (r.id == null || !antes || antes.os !== n.os || !Number.isFinite(antes.pago) || antes.pago <= 0)
+          throw new Error('Baixa divergente sem referência segura. Mantido o mapa de pagos anterior.');
+        titulos[n.id] = { ...antes, incerto: true };
+        vieram.add(n.id);
+        continue;
+      }
+      if (!(n.pago > 0)) continue;
+      // A última data válida vem do lote, já sem parcelas canceladas.
       titulos[n.id] = { os: n.os, pago: n.pago, em };
       vieram.add(n.id);
     }
@@ -429,6 +431,8 @@ async function atualizarRecebidos() {
         faxinaAbortada = true;
       }
     }
+    if (!faxinaAbortada) cobranca.pagos(brutos, jPagos.datainicial,
+      removidos ? Object.keys(titulos).filter(id => !Object.hasOwn(finais, id)) : []);
     recebidos = { desde: base?.desde ?? CORTE_ATRASADOS, titulos: finais };
     const janelaTxt = !base ? `primeira carga (desde ${CORTE_ATRASADOS})`
       : faxina ? "faxina de 90 dias" : "janela de 7 dias";
@@ -443,20 +447,21 @@ async function atualizarRecebidos() {
 
   const falhas = [
     ...(recebidosFalhou ? ["recebidos-do-erp-fora"] : []),
+    ...(baixasDivergentes ? ["recebidos-baixas-divergentes"] : []),
     ...(faxinaAbortada ? ["faxina-dos-pagos-abortada"] : []),
   ];
   return {recebidos,falhas};
 }
 
-/* CARGA DO REALIZADO — corrida propria, so o fluxo mes a mes.
-   Nao toca em mais nada: se falhar, o painel inteiro segue com o cache de
-   sempre e so o grafico do Fluxo fica com o valor anterior. */
+/* O realizado diário também alimenta o histórico de recuperação. O fluxo
+   mensal continua recebendo apenas os agregados anteriores. */
 async function cargaDoRealizado() {
   const inicio = Date.now();
   console.log("carga do realizado mes a mes");
 
   const atual = await ler("fluxo_mensal");
-  const r = await etapaRealizado(new Date().getUTCFullYear(), atual);
+  const cobranca = coletorCobranca();
+  const r = await etapaRealizado(new Date().getUTCFullYear(), atual, cobranca);
 
   if (!r.valor) {
     console.error("nenhum ano do realizado veio. Cache anterior preservado.");
@@ -465,6 +470,9 @@ async function cargaDoRealizado() {
 
   console.log("gravando:");
   await gravar("fluxo_mensal", r.valor);
+  if (!r.falhas.length && !await publicarCobranca(cobranca, chamar, {
+    modo: "realizado", anos: Object.keys(r.valor.contagens).map(Number),
+  })) console.warn("Cobrança: histórico de recuperação não atualizado.");
   const anos = r.valor.disponiveis.join(", ");
   const total = Object.values(r.valor.contagens || {})
     .reduce((s, c) => s + (c.receber || 0) + (c.pagar || 0), 0);
@@ -644,24 +652,25 @@ async function main() {
   // Os dois blocos sao INDEPENDENTES: um "fetch failed" nos orcamentos nao pode
   // descartar os recebiveis que ja vieram, e vice-versa. Antes era tudo ou nada,
   // e foi assim que o Mubisys degradado congelou o painel por 8 horas.
+  const cobranca = coletorCobranca();
   let rapidos = { recebiveis: null, pagar: null, bancos: null, falhas: ["bloco-rapido"] };
   let pesados = { orcamentos: null, ordens: null, falhas: ["bloco-pesado"] };
   try {
-    rapidos = await etapaRapidos();
+    rapidos = await etapaRapidos(cobranca, () => ler("recebiveis"));
   } catch (e) {
     console.warn("bloco rapido falhou inteiro:", e?.message || e);
   }
   try {
     if (modoReal === "completo") {
       const [ordensAnteriores, orcamentosAnteriores] = await Promise.all([ler("ordens"), ler("orcamentos")]);
-      pesados = await etapaCompleta(ordensAnteriores, orcamentosAnteriores);
-    } else pesados = await janelaDe7Dias();
+      pesados = await etapaCompleta(ordensAnteriores, orcamentosAnteriores, cobranca);
+    } else pesados = await janelaDe7Dias(cobranca);
   } catch (e) {
     console.warn("bloco pesado falhou inteiro:", e?.message || e);
   }
 
   // A janela de pagamentos independe de vendas e de uma base de O.S. pronta.
-  const pagos=await atualizarRecebidos();
+  const pagos=await atualizarRecebidos(cobranca);
   pesados={...pesados, recebidos:pagos.recebidos, falhas:[...(pesados.falhas||[]),...pagos.falhas]};
   const veioAlgo = [rapidos.recebiveis, rapidos.pagar, rapidos.bancos,
                     pesados.orcamentos, pesados.ordens, pesados.recebidos].some((x) => x != null);
@@ -731,7 +740,8 @@ async function main() {
      para lista vazia -- e esse 0 ia para a curva e para o status, virando o
      "anterior" da rodada seguinte. Ou seja: a trava nova do servidor salvava os
      recebiveis, mas o DSO era zerado do mesmo jeito por esta linha. */
-  const temBase = Array.isArray(rapidos.recebiveis) && rapidos.recebiveis.length > 0;
+  const temBase = Array.isArray(rapidos.recebiveis) && rapidos.recebiveis.length > 0
+    && !rapidos.falhas.includes('receber-baixas-divergentes');
   const dso = temBase ? calcDso(rapidos.recebiveis) : (anterior?.dso ?? 0);
   if (!temBase) {
     console.warn("   dso: sem base de recebiveis -- mantive o historico como estava");
@@ -755,6 +765,17 @@ async function main() {
   });
   for (const [fonte, a] of Object.entries(abatimentos)) {
     if (a.total) console.log(`   ${fonte}: ${a.abatidos}/${a.total} abatidos, R$ ${a.valor}`);
+  }
+
+  // A recuperação precisa dos dois lados. O índice de entregas pode renovar
+  // independentemente, se as ordens do cache e da tabela foram confirmadas.
+  if (!await publicarCobranca(cobranca, chamar, {
+    modo: modoReal,
+    ordens: ordensGravadas && ordensTabelaConfirmada ? pesados.ordens : null,
+    recebimentos: recebiveisOK && recebidosOK && pagos.falhas.every(f => f === 'recebidos-baixas-divergentes'),
+  })) {
+    recusados.push("cobranca");
+    console.warn("Cobrança: a atualização do recorte não foi confirmada.");
   }
 
   const falhas = [...(rapidos.falhas ?? []), ...(pesados.falhas ?? []), ...recusados];
