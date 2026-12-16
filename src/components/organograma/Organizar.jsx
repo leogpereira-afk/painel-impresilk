@@ -1,3 +1,4 @@
+import QuadroEmLinhas from './Linhas.jsx';
 import RemoverPessoa from './RemoverPessoa.jsx';
 import { rotuloEquipe } from './equipes-setor.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import {
   UsersRound,
   Camera,
   LayoutGrid,
+  Rows3,
   RotateCcw,
   Move,
   Plus,
@@ -61,6 +63,24 @@ function caminho(p, q) {
     l = p.x + (sentido > 0 ? cartao.w : 0),
     r = q.x + (sentido > 0 ? 0 : cartao.w);
   return 'M' + l + ' ' + (p.y + cartao.h / 2) + ' H' + (l + r) / 2 + ' V' + (q.y + cartao.h / 2) + ' H' + r;
+}
+function EstadoGravacao({ envio, servico }) {
+  return (
+    <span
+      className="ov-auto-mapa"
+      data-estado={envio?.erro ? 'erro' : envio ? 'enviando' : 'pronto'}
+      role="status"
+    >
+      {envio ? <CloudUpload /> : <CircleCheck />}
+      {envio?.erro
+        ? 'Não salvo'
+        : envio
+          ? 'Salvando…'
+          : servico?.nuvem
+            ? 'Salvamento automático'
+            : 'Edição local'}
+    </span>
+  );
 }
 export function Mapa({
   setores,
@@ -420,20 +440,7 @@ export function Mapa({
               <RotateCcw />
               Alinhar
             </button>
-            <span
-              className="ov-auto-mapa"
-              data-estado={envio?.erro ? 'erro' : envio ? 'enviando' : 'pronto'}
-              role="status"
-            >
-              {envio ? <CloudUpload /> : <CircleCheck />}
-              {envio?.erro
-                ? 'Não salvo'
-                : envio
-                  ? 'Salvando…'
-                  : servico?.nuvem
-                    ? 'Salvamento automático'
-                    : 'Edição local'}
-            </span>
+            <EstadoGravacao envio={envio} servico={servico} />
           </div>
         ) : (
           <div className="ov-actions">
@@ -897,7 +904,8 @@ function Distribuicao({ estado, setores, aoAutomatico, editar, salvando, somente
 export function Organizar({ secao, mudar, ...props }) {
   const somenteRH = props.servico?.somenteRH;
   const secoes = {
-    Posições: LayoutGrid,
+    'Em linhas': Rows3,
+    'Mapa livre': LayoutGrid,
     Equipes: UsersRound,
     ...(!somenteRH && { 'Fotos do RH': Camera }),
     Competências: GraduationCap,
@@ -919,7 +927,11 @@ export function Organizar({ secao, mudar, ...props }) {
           ))}
         </div>
       </div>
-      {atual === 'Posições' ? (
+      {atual === 'Em linhas' ? (
+        <QuadroEmLinhas {...props}>
+          <EstadoGravacao envio={props.envio} servico={props.servico} />
+        </QuadroEmLinhas>
+      ) : atual === 'Mapa livre' ? (
         <Mapa {...props} />
       ) : atual === 'Equipes' ? (
         <Distribuicao {...props} somenteRH={somenteRH} />

@@ -307,3 +307,17 @@ test('um ajuste feito durante outro salvamento mantém as duas confirmações na
   assert.equal(acoes[1], seguinte.historico[0].acao);
   assert.equal(acoes[3], anterior.historico[0].acao);
 });
+
+test('informa se mover um cartão afetaria cobertura de uma pessoa oculta sem expor a ficha', async () => {
+  const { abrir } = ambiente();
+  const aba = abrir();
+  const base = await aba.consultar();
+  base.estado.cobertura.push({ titularId: 'a', substitutoId: 'b' });
+  const salva = await aba.salvar(base.estado, base.versao);
+  assert.equal(aba.temCoberturaOculta('a'), false);
+  const recorte = await aba.exibirPessoa('b', false, salva.versao);
+  assert.deepEqual(recorte.estado.cobertura, []);
+  assert.equal(aba.temCoberturaOculta('a'), true);
+  await aba.exibirPessoa('b', true, recorte.versao);
+  assert.equal(aba.temCoberturaOculta('a'), false);
+});

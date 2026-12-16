@@ -165,6 +165,13 @@ export function organogramaRemoto(solicitar, usuario, memoria) {
     nuvem: true,
     local: true,
     consultar,
+    temCoberturaOculta(id) {
+      return atual?.completo.cobertura.some(
+        ({ titularId, substitutoId }) =>
+          (titularId === id && atual.fora.has(substitutoId)) ||
+          (substitutoId === id && atual.fora.has(titularId))
+      );
+    },
     salvar(novo, anterior, edicaoEquipes) {
       return gravar(anterior, () => {
         validar(novo);

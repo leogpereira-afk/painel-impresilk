@@ -1,3 +1,7 @@
+## Organograma Vivo · setores em linhas · codex · 15/12/2026
+
+Organizar por linhas, com transferência direta de cartões de pessoas e troca de ordem dos setores. Preservar o mapa livre, o salvamento por versão e o acesso ao RH apenas em leitura.
+
 ## Organograma Vivo · gravação automática e hierarquia · codex · 15/12/2026
 
 Salvar automaticamente as transferências de pessoas, posições e ligações, com proteção contra edições concorrentes. Mostrar os vínculos da hierarquia até os últimos setores. Publicação da tela autorizada. Usar a função de versões existente sem alterar o banco, o RH ou o ERP.
