@@ -42,6 +42,8 @@ const CHAVES = new Set([
      das listas de aberto, e sem este mapa "pago" e "nunca faturada" saem
      iguais. */
   "recebidos_os",
+  // Evidências por O.S. e recuperações. A leitura do painel exige duas permissões.
+  "cobranca",
   /* O DIARIO DA CARGA DO HISTORICO. Ela roda no GitHub Actions e, quando
      falha, o motivo fica no log do job -- que so quem tem admin no
      repositorio consegue abrir. Duas corridas se perderam assim: "exit code

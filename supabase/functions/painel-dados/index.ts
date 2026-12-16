@@ -1,3 +1,4 @@
+import { projetarCobranca } from "../_shared/cobranca-projecao.mjs";
 import {escopoLegado, contextoComercial} from '../_shared/comercial-contexto.ts';
 import {pertence,gestorComercial} from '../_shared/comercial.mjs';
 import { financeiroDasOS as financeiroDasOSCompartilhado } from "../_shared/financeiro-os.ts";
@@ -42,7 +43,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 const json = (corpo: unknown, status = 200) =>
-  new Response(JSON.stringify(corpo), { status, headers: { ...CORS, "content-type": "application/json" } });
+  new Response(JSON.stringify(corpo), { status, headers: { ...CORS, "content-type": "application/json", "cache-control": "private, no-store" } });
 
 // Porteiro: cracha valido E permissao para o modulo pedido.
 /* `modulo` aceita UMA lista porque a mesma fonte serve a mais de um modulo. As
@@ -195,13 +196,12 @@ Deno.serve(async (req: Request) => {
       case "contas-atrasadas": {
         const g = await exigirSessao(req, "contas-atrasadas");
         if (g.resposta) return g.resposta;
-        const [rec, status, dsoHist] = await Promise.all([
-          lerCacheComData("recebiveis"), lerCache("status"), lerCache("dso_hist"),
+        const [rec, dsoHist] = await Promise.all([
+          lerCacheComData("recebiveis"), lerCache("dso_hist"),
         ]);
-        if (!rec.valor) return json(PRECISA_AQUECER, 503);
-        // Carimbo DESTA chave, com o global como reserva (linha nunca tocada
-        // desde antes da coluna existir).
-        return json({ itens: rec.valor, atualizadoEm: rec.em ?? status?.em ?? null, dsoHist: dsoHist ?? [] });
+        if (!Array.isArray(rec.valor)) return json(PRECISA_AQUECER, 503);
+        // Em carga parcial status.em pode ser de outra fonte.
+        return json({ itens: rec.valor, atualizadoEm: rec.em, dsoHist: dsoHist ?? [] });
       }
 
       case "fluxo-caixa": {
@@ -233,9 +233,9 @@ Deno.serve(async (req: Request) => {
         // carregava as ordens. "permutas" e o modulo vivo que precisa delas.
         const g = await exigirSessao(req, ["produtos", "permutas", "campanhas"]);
         if (g.resposta) return g.resposta;
-        const [os, status] = await Promise.all([lerCacheComData("ordens"), lerCache("status")]);
-        if (!os.valor) return json(PRECISA_AQUECER, 503);
-        return json({ itens: os.valor, atualizadoEm: os.em ?? status?.em ?? null });
+        const os = await lerCacheComData("ordens");
+        if (!Array.isArray(os.valor)) return json(PRECISA_AQUECER, 503);
+        return json({ itens: os.valor, atualizadoEm: os.em });
       }
 
       /* A BUSCA DE O.S. DA TELA DE PERMUTAS.
@@ -680,7 +680,12 @@ Deno.serve(async (req: Request) => {
           if (/^[\w.-]{1,60}$/.test(id)) ids.push(id);
         }
         if (!pedidos.size) return json(PRECISA_AQUECER, 503);
-        const f = await financeiroDasOS(pedidos, ids);
+        // O enriquecimento é opcional e privado. A consulta acontece somente
+        // depois das duas permissões e uma falha não apaga os valores da aba.
+        const [f, cobranca] = await Promise.all([
+          financeiroDasOSCompartilhado(pedidos, ids, {sb, lerCacheComData, sinalizarRevisao:true}),
+          lerCacheComData("cobranca").then(({ valor }) => projetarCobranca(valor, os.valor)).catch(() => null),
+        ]);
         const idsAbertos = new Set(f.abertos.map((t: any) => String(t.id)));
         // [pago, compartilhado, incerto] por número de O.S.
         const pagosPorOS: Record<string, [number, number, number]> = {};
@@ -699,6 +704,7 @@ Deno.serve(async (req: Request) => {
           consultadas: [...pedidos],
           temPagos: f.temPagos, desdeDados: f.desdeDados, incertos: f.incertos,
           atualizadoEm: f.atualizadoEm, pagosEm: f.pagosEm, ordensEm: os.em ?? null,
+          cobranca,
         });
       }
 

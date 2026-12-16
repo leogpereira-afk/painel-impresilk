@@ -1,3 +1,7 @@
+## Central Comercial · cobrança e faturamento · codex · 16/12/2026
+
+Auditoria e melhoria de Contas atrasadas em ramo local. Dinheiro parado, títulos em atraso, entregas com saldo a faturar, prioridades, vendedores, filtros e PDF. Preservar histórico e acesso, sem gravar nos dados de produção. Publicação condicionada a autorização específica após a prévia.
+
 ## Consultorias · desenvolvimento e entregas · codex · 16/12/2026
 
 Auditoria e implementação em ramo de trabalho para prévia da Direção. Indicadores, avaliação individual e do serviço, ferramentas, etapas, fotos do RH em leitura, Drive, relatórios e portal com isolamento de dados. Dados simulados nos testes. Publicação condicionada a autorização após a prévia.

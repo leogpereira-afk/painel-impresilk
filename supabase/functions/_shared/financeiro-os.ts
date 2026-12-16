@@ -1,10 +1,13 @@
 import { numerosDeOSComercial } from "./vinculo-financeiro-os.mjs";
 
-export async function financeiroDasOS(pedidos: Set<string>, ids: string[], { sb, lerCacheComData }: { sb: any, lerCacheComData: (chave: string) => Promise<any> }) {
+export async function financeiroDasOS(pedidos: Set<string>, ids: string[], {
+  sb, lerCacheComData, sinalizarRevisao = false,
+}: { sb: any, lerCacheComData: (chave: string) => Promise<any>, sinalizarRevisao?: boolean }) {
   const [rec, pag] = await Promise.all([
     lerCacheComData("recebiveis"), lerCacheComData("recebidos_os"),
   ]);
-  if (!Array.isArray(rec.valor) || !pag.valor?.titulos) {
+  const titulos = pag.valor?.titulos;
+  if (!Array.isArray(rec.valor) || !titulos || typeof titulos !== "object" || Array.isArray(titulos)) {
     throw new Error("Fontes de recebimentos indisponíveis para conciliar vendas");
   }
 
@@ -26,13 +29,10 @@ export async function financeiroDasOS(pedidos: Set<string>, ids: string[], { sb,
   const numerosDo = numerosDeOSComercial;
   const cem = (n: number) => Math.round(n * 100) / 100;
 
-  const titulos = pag.valor?.titulos && typeof pag.valor.titulos === "object"
-    ? pag.valor.titulos : null;
-
   // Passo 1: quais títulos tocam alguma O.S. pedida, e todas as O.S. que
   // eles citam (inclusive as de FORA da campanha -- elas puxam a parte
   // delas, senão a fatia da campanha ficaria inflada).
-  type Bruto = { id: string; oss: string[]; valor: number; pago: number; vencimento: string; em: string; pago_lado: boolean };
+  type Bruto = { id: string; oss: string[]; valor: number; pago: number; vencimento: string; em: string; pago_lado: boolean; revisar: boolean };
   const brutos: Bruto[] = [];
   const envolvidas = new Set<string>();
   for (const r of (Array.isArray(rec.valor) ? rec.valor : [])) {
@@ -43,6 +43,7 @@ export async function financeiroDasOS(pedidos: Set<string>, ids: string[], { sb,
       id: String((r as any).id), oss,
       valor: Number((r as any).valor) || 0, pago: Number((r as any).pago) || 0,
       vencimento: String((r as any).vencimento || ""), em: "", pago_lado: false,
+      revisar: sinalizarRevisao && r?.situacao === "revisar",
     });
   }
   if (titulos) {
@@ -53,6 +54,7 @@ export async function financeiroDasOS(pedidos: Set<string>, ids: string[], { sb,
       brutos.push({
         id, oss, valor: 0, pago: Number(t?.pago) || 0,
         vencimento: "", em: String(t?.em || ""), pago_lado: true,
+        revisar: sinalizarRevisao && t?.incerto === true,
       });
     }
   }
@@ -74,9 +76,12 @@ export async function financeiroDasOS(pedidos: Set<string>, ids: string[], { sb,
   for (const b of brutos) {
     const pesos = b.oss.map((n) => valorDaOS.get(n) ?? 0);
     const soma = pesos.reduce((s, x) => s + x, 0);
-    const incerto = b.oss.length > 1 && (soma <= 0 || pesos.some((p) => p <= 0));
-    if (incerto) incertos += 1;
-    const fatia = (i: number) => (b.oss.length === 1 ? 1 : incerto ? 1 / b.oss.length : pesos[i] / soma);
+    // Uma revisão de origem bloqueia a confirmação na cobrança. Somente a
+    // ausência de pesos autoriza ratear por igual e entra no contador legado.
+    const semPesos = b.oss.length > 1 && (soma <= 0 || pesos.some((p) => p <= 0));
+    const incerto = semPesos || b.revisar;
+    if (semPesos) incertos += 1;
+    const fatia = (i: number) => (b.oss.length === 1 ? 1 : semPesos ? 1 / b.oss.length : pesos[i] / soma);
     b.oss.forEach((n, i) => {
       if (!pedidos.has(n)) return;
       const f = fatia(i);
