@@ -1,3 +1,7 @@
+## Patrimônio · consultas e inventário · codex · 16/12/2026
+
+Publicação autorizada após a prévia local. Cartões de Máquinas, retorno de Manutenções e Manuais, busca em Estrutura, seleção de bens e leitura móvel do Inventário. Somente interface e testes. Preservados os cadastros, os vínculos, as permissões e o servidor.
+
 ## Central Comercial · cobrança e faturamento · codex · 16/12/2026
 
 Auditoria e melhoria de Contas atrasadas em ramo local. Dinheiro parado, títulos em atraso, entregas com saldo a faturar, prioridades, vendedores, filtros e PDF. Preservar histórico e acesso, sem gravar nos dados de produção. Publicação condicionada a autorização específica após a prévia.

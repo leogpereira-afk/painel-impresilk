@@ -81,7 +81,7 @@ function FotoMaquina({item,conteudo,grande=false,compacta=false,midias={}}) {
   {grande&&ampliada&&foto&&<FotoAmpliada foto={foto} nome={nome} indice={indice} total={galeria.length} aoAnterior={()=>navegar(-1)} aoProxima={()=>navegar(1)} aoFalhar={()=>falhou(src)} aoFechar={()=>setAmpliada(false)}/>}</>;
 }
 
-export default function ManuaisMaquinas({aoVoltar,aoVerBem}) {
+export default function ManuaisMaquinas({aoVoltar,aoVerBem,diretoDaMaquina=false}) {
   const [params,setParams]=useSearchParams(), [catalogo,setCatalogo]=useState(null),[manuais,setManuais]=useState(null), [erro,setErro]=useState(''),[carregando,setCarregando]=useState(false);
   const [busca,setBusca]=useState(''),[filtro,setFiltro]=useState('todos'),[tipo,setTipo]=useState('todos'),[pagina,setPagina]=useState(1),consulta=useRef(0);
   const carregar=useCallback(async()=>{const atual=++consulta.current;setCarregando(true);setErro('');try{const [lista,itens]=await Promise.all([listarManuaisMaquinas(),listarCatalogoManuais()]);if(atual===consulta.current){setManuais(lista);setCatalogo(itens);}}catch(e){if(atual===consulta.current)setErro(e.message);}finally{if(atual===consulta.current)setCarregando(false);}},[]);
@@ -97,10 +97,10 @@ export default function ManuaisMaquinas({aoVoltar,aoVerBem}) {
   const atualizado=m=>setManuais(lista=>[...(lista||[]).filter(i=>i.id!==m.id&&!i.referencias?.some(r=>m.referencias?.some(n=>n.tipo===r.tipo&&n.id===r.id))),m]);
   const paginas=Math.max(1,Math.ceil(lista.length/POR_PAGINA)),atual=Math.min(pagina,paginas),recorte=lista.slice((atual-1)*POR_PAGINA,atual*POR_PAGINA);
   const contagem=maquinas.reduce((a,i)=>{if(!mapa.conflitos.has(i.id))a[estado(mapa.porMaquina.get(i.id))]++;return a;},{aprovado:0,rascunho:0,'sem-manual':0});
-  if(catalogo===null)return <section className="mm-central" aria-label="Manual Máquinas"><button className="btn-ghost" onClick={aoVoltar}><ArrowLeft size={17}/>Máquinas</button><div className="mm-titulo"><span><BookOpen size={25}/></span><div><h2>Manual Máquinas</h2><p>Conferindo os equipamentos e os manuais disponíveis.</p></div></div>{erro?<p className="pat-notice is-error" role="alert">{erro}<button className="btn-outline" onClick={carregar} disabled={carregando}>Tentar novamente</button></p>:<p role="status">Carregando o catálogo de máquinas…</p>}</section>;
-  if(selecionado&&selecionado!=='1')return item?<ManualDetalhe key={item.id} item={item} inicial={mapa.porMaquina.get(item.id)} aoVoltar={()=>abrir('1')} aoAtualizar={atualizado} aoVerBem={aoVerBem}/>:<section className="mm-central"><button className="btn-ghost" onClick={()=>abrir('1')}><ArrowLeft size={17}/>Voltar aos manuais</button><div className="pat-empty"><BookOpen size={30}/><h2>Máquina não encontrada nesta lista</h2><p>Confira se o equipamento continua cadastrado na área de Máquinas.</p></div></section>;
+  if(catalogo===null)return <section className="mm-central" aria-label="Manual Máquinas"><button className="btn-ghost" onClick={aoVoltar}><ArrowLeft size={17}/>Voltar à lista de máquinas</button><div className="mm-titulo"><span><BookOpen size={25}/></span><div><h2>Manual Máquinas</h2><p>Conferindo os equipamentos e os manuais disponíveis.</p></div></div>{erro?<p className="pat-notice is-error" role="alert">{erro}<button className="btn-outline" onClick={carregar} disabled={carregando}>Tentar novamente</button></p>:<p role="status">Carregando o catálogo de máquinas…</p>}</section>;
+  if(selecionado&&selecionado!=='1')return item?<ManualDetalhe key={item.id} item={item} inicial={mapa.porMaquina.get(item.id)} aoVoltar={()=>abrir('1')} aoVoltarMaquinas={diretoDaMaquina?aoVoltar:undefined} aoAtualizar={atualizado} aoVerBem={aoVerBem}/>:<section className="mm-central"><VoltarDoManual aoVoltar={()=>abrir('1')} aoVoltarMaquinas={diretoDaMaquina?aoVoltar:undefined}/><div className="pat-empty"><BookOpen size={30}/><h2>Máquina não encontrada nesta lista</h2><p>Confira se o equipamento continua cadastrado na área de Máquinas.</p></div></section>;
   return <section className="mm-central" aria-label="Manual Máquinas">
-    <header className="mm-cabecalho"><div className="mm-titulo"><span><BookOpen size={25}/></span><div><h2>Manual Máquinas</h2><p>Encontre a máquina. Consulte como operar, cuidar e pedir ajuda.</p></div></div><div className="pat-actions">{podeAbrir('configuracoes')&&<ImportarManuais aoConcluir={carregar}/>}<button className="btn-ghost" onClick={aoVoltar}><ArrowLeft size={17}/>Máquinas</button><button className="btn-outline" onClick={carregar} disabled={carregando}><RefreshCw size={16}/>{carregando?'Atualizando…':'Atualizar'}</button></div></header>
+    <header className="mm-cabecalho"><div className="mm-titulo"><span><BookOpen size={25}/></span><div><h2>Manual Máquinas</h2><p>Encontre a máquina. Consulte como operar, cuidar e pedir ajuda.</p></div></div><div className="pat-actions">{podeAbrir('configuracoes')&&<ImportarManuais aoConcluir={carregar}/>}<button className="btn-ghost" onClick={aoVoltar}><ArrowLeft size={17}/>Voltar à lista de máquinas</button><button className="btn-outline" onClick={carregar} disabled={carregando}><RefreshCw size={16}/>{carregando?'Atualizando…':'Atualizar'}</button></div></header>
     <div className="mm-resumo" aria-label="Filtrar pela situação do manual">{[
       ['todos','Todas as máquinas',maquinas.length,Cog],
       ['aprovado','Manuais aprovados',contagem.aprovado,ShieldCheck],
@@ -114,7 +114,14 @@ export default function ManuaisMaquinas({aoVoltar,aoVerBem}) {
   </section>;
 }
 
-function ManualDetalhe({item,inicial,aoVoltar,aoAtualizar,aoVerBem}) {
+function VoltarDoManual({aoVoltar,aoVoltarMaquinas}) {
+  return <div className="pat-actions">
+    {aoVoltarMaquinas && <button className="btn-ghost" onClick={aoVoltarMaquinas}><ArrowLeft size={17}/>Voltar à lista de máquinas</button>}
+    <button className="btn-ghost" onClick={aoVoltar}>{aoVoltarMaquinas ? <BookOpen size={17}/> : <ArrowLeft size={17}/>}Todos os manuais</button>
+  </div>;
+}
+
+function ManualDetalhe({item,inicial,aoVoltar,aoAtualizar,aoVerBem,aoVoltarMaquinas}) {
   const [manual,setManual]=useState(inicial||null),[carregando,setCarregando]=useState(true),[erro,setErro]=useState(''),[erroAcao,setErroAcao]=useState(''),[mensagem,setMensagem]=useState('');
   const [editar,setEditar]=useState(false),[aprovando,setAprovando]=useState(false),[aba,setAba]=useState('guia'),[revisao,setRevisao]=useState('atual'),[etiqueta,setEtiqueta]=useState(false),[qr,setQr]=useState('');
   const {pessoas}=usePessoasRH(),ref=useRef(null),consulta=useRef(0);
@@ -131,9 +138,9 @@ function ManualDetalhe({item,inicial,aoVoltar,aoAtualizar,aoVerBem}) {
   const aprovar=async()=>{setAprovando(true);setErroAcao('');setMensagem('');try{const m=await aprovarManualMaquina(referenciaMaquina(item),manual.atualizadoEm);setManual(m);aoAtualizar(m);setMensagem('Revisão aprovada. A identificação, as fontes e as instruções devem continuar sendo revisadas quando a máquina mudar.');}catch(e){if(e.status===409)setErro('O manual mudou em outra sessão. Atualize a ficha e confira a nova revisão antes de aprovar.');else setErroAcao(e.message);}finally{setAprovando(false);}};
   // A lista pode ter uma revisão antiga. Só apresenta orientação operacional
   // depois de confirmar a ficha; falha de atualização não mantém selo aprovado.
-  if(carregando||erro)return <section className="mm-central" aria-label={`Manual de ${item.nome||'máquina'}`}><button className="btn-ghost" onClick={aoVoltar}><ArrowLeft size={17}/>Todos os manuais</button>{erro?<p className="pat-notice is-error" role="alert">{erro}<button className="btn-outline" onClick={carregar}>Atualizar ficha</button></p>:<p role="status">Conferindo a revisão atual de {item.nome||'máquina'}…</p>}</section>;
+  if(carregando||erro)return <section className="mm-central" aria-label={`Manual de ${item.nome||'máquina'}`}><VoltarDoManual aoVoltar={aoVoltar} aoVoltarMaquinas={aoVoltarMaquinas}/>{erro?<p className="pat-notice is-error" role="alert">{erro}<button className="btn-outline" onClick={carregar}>Atualizar ficha</button></p>:<p role="status">Conferindo a revisão atual de {item.nome||'máquina'}…</p>}</section>;
   return <section className={`mm-central mm-detalhe pat-print${etiqueta?' mm-imprimir-etiqueta':''}`} ref={ref} aria-label={`Manual de ${item.nome||'máquina'}`}>
-    <div className="mm-barra sem-impressao"><button className="btn-ghost" onClick={aoVoltar}><ArrowLeft size={17}/>Todos os manuais</button><div className="pat-actions"><button className="btn-ghost" onClick={carregar} disabled={carregando||aprovando}><RefreshCw size={16}/>Atualizar</button>{podeEditar&&<button className="btn-primary" disabled={carregando||!!erro||aprovando||antigo} onClick={()=>setEditar(true)}>{manual?<Pencil size={16}/>:<Plus size={16}/>}{manual?'Editar manual':'Preparar manual'}</button>}</div></div>
+    <div className="mm-barra sem-impressao"><VoltarDoManual aoVoltar={aoVoltar} aoVoltarMaquinas={aoVoltarMaquinas}/><div className="pat-actions"><button className="btn-ghost" onClick={carregar} disabled={carregando||aprovando}><RefreshCw size={16}/>Atualizar</button>{podeEditar&&<button className="btn-primary" disabled={carregando||!!erro||aprovando||antigo} onClick={()=>setEditar(true)}>{manual?<Pencil size={16}/>:<Plus size={16}/>}{manual?'Editar manual':'Preparar manual'}</button>}</div></div>
     {editar&&<ManualMaquinaFormulario item={item} manual={manual} aoFechar={()=>setEditar(false)} aoSalvar={salvar}/>}
     {mensagem&&<p className="pat-notice sem-impressao" role="status">{mensagem}</p>}
     {erroAcao&&<p className="pat-notice is-error sem-impressao" role="alert">{erroAcao}</p>}

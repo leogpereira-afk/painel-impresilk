@@ -1,8 +1,8 @@
 import {PessoasRHProvider,usePessoasRH,comNomeRH} from '../components/patrimonio/PessoasRH.jsx';
 import { useAbaNavegavel } from "../hooks/useAbaNavegavel.js";
-import {Link,Navigate,useSearchParams} from 'react-router-dom';
+import {Link,Navigate,useLocation,useSearchParams} from 'react-router-dom';
 import {podeAbrir} from '../lib/sessao.js';
-import {recortarManutencoes,ROTA_MANUTENCOES,caminhoCadastroPatrimonio} from '../lib/calc/navegacao-patrimonio.js';
+import {recortarManutencoes,ROTA_MANUTENCOES,caminhoCadastroPatrimonio,retornoDosServicos} from '../lib/calc/navegacao-patrimonio.js';
 import '../components/patrimonio/manutencoes.css';
 // Manutenções: o que a empresa gasta para as coisas continuarem funcionando --
 // os carros, as máquinas e o prédio (câmeras, ar condicionado, elétrica,
@@ -399,7 +399,7 @@ function LinhaItem({ item, aberto, aoAbrir, aoLancar, destinoFicha, aoEditar, ao
             <Plus size={14} strokeWidth={2.6} />
             Lançar
           </button>
-          {destinoFicha&&<Link to={destinoFicha} className="btn-ghost !py-1 !px-2 text-xs">Ver cadastro</Link>}
+          {destinoFicha&&<Link to={destinoFicha} className="btn-ghost !py-1 !px-2 text-xs">Editar cadastro</Link>}
         </span>
       </div>
       {aberto && <Historico item={item} aoEditar={aoEditar} aoApagar={aoApagar} />}
@@ -414,6 +414,12 @@ function ManutencoesConteudo() {
   const {pessoas}=usePessoasRH();
   const [parametros,setParametros]=useSearchParams();
   const itemSelecionado=parametros.get('item')||'';
+  const origem=useLocation().state?.origemMaquinas;
+  // Ao alternar entre ficha e histórico, os parâmetros mudam mas o item permanece.
+  const [origemGuardada,guardarOrigem]=useState(origem);
+  useEffect(()=>{
+    guardarOrigem(anterior=>origem || (anterior?.focoId===itemSelecionado ? anterior : null));
+  },[origem,itemSelecionado]);
   const [itens, setItens] = useState(null);
   const [mapa, setMapa] = useState(null);
   const [erro, setErro] = useState(null);
@@ -658,6 +664,7 @@ function ManutencoesConteudo() {
 
   const k = vm.kpis;
   const selecionado = (itens || []).find(i=>i.id===itemSelecionado);
+  const retorno=retornoDosServicos(selecionado,origemGuardada);
   const destinoBens=caminhoCadastroPatrimonio({familia:selecionado?.tipo||familia,categoria:selecionado?.categoria,item:selecionado?.id});
 
   return (
@@ -672,7 +679,7 @@ function ManutencoesConteudo() {
               <Plus size={16} strokeWidth={2.4} />
               Nova manutenção
             </button>
-            {podeAbrir('patrimonio')&&<Link className="btn-outline" to={destinoBens}>{selecionado?'Ver cadastro':'Bens e cadastros'}</Link>}
+            {podeAbrir('patrimonio')&&<Link className="btn-outline" to={destinoBens}>{selecionado?'Editar cadastro':'Bens e cadastros'}</Link>}
           </div>
         }
       />
@@ -680,7 +687,7 @@ function ManutencoesConteudo() {
       {itemSelecionado && <div className="pat-manutencoes-contexto" role="status">
         <span>{selecionado ? 'Indicadores e histórico exclusivos deste equipamento.' : 'Equipamento não encontrado. O histórico existente continua preservado.'}</span>
         <div className="flex flex-wrap gap-2">
-          {podeAbrir('patrimonio') && <Link className="btn-outline" to={destinoBens}>Voltar aos bens</Link>}
+          {podeAbrir('patrimonio') && <Link className="btn-outline" {...retorno}>{selecionado?.tipo==='maquina'?'Voltar à lista de máquinas':'Voltar aos bens'}</Link>}
           <Link className="btn-ghost" to={ROTA_MANUTENCOES}>Ver todas as manutenções</Link>
         </div>
       </div>}

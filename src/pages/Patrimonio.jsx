@@ -1,4 +1,7 @@
 import SilkHeader from '../components/SilkHeader.jsx';
+import {useLocation} from 'react-router-dom';
+import NavegacaoPatrimonio from '../components/patrimonio/Navegacao.jsx';
+import {consultaDeMaquinas} from '../lib/calc/navegacao-patrimonio.js';
 import AreaDoBem, {BensDaArea} from '../components/patrimonio/AreaDoBem.jsx';
 import Telefonia from '../components/patrimonio/Telefonia.jsx';
 import SegurancaPatrimonio from '../components/patrimonio/Seguranca.jsx';
@@ -28,6 +31,7 @@ import EstruturaPatrimonio from '../components/patrimonio/Estrutura.jsx';
 import {useParamNavegavel} from '../hooks/useParamNavegavel.js';
 import {CONTROLES} from '../lib/calc/controles-patrimonio.js';
 import './patrimonio.css';
+import './patrimonio-consulta.css';
 
 const VAZIO = {id:'', codigo:'', setorSigla:'', areaPatrimonio:'', nomeGenerico:'', descricaoTecnica:'', nf:'', dataAquisicao:'', valor:'', situacao:'uso', observacao:'', responsavel:'', motivoSemNota:''};
 const SETOR_VAZIO = {id:'', numero:'', sigla:'', nome:'', area:''};
@@ -81,8 +85,44 @@ function Impressao({tipo,bens,setores,contexto,aoVoltar}) {
   </div>;
 }
 
-export default function Patrimonio(){return <PessoasRHProvider><PatrimonioConteudo/></PessoasRHProvider>;}
-function PatrimonioConteudo() {
+function VisoesPatrimonio({abas,aba,aoEscolher}) {
+  const [aberta,setAberta]=useState(false);
+  const botao=useRef(null);
+  const atual=aba==='pendencias'?'inventario':aba;
+  const fixas=['estrutura','maquinas','inventario'];
+  const principais=abas.length<=3 ? abas : fixas.map(id=>abas.find(a=>a[0]===id)).filter(Boolean);
+  const outras=abas.filter(a=>!principais.includes(a));
+  const selecionada=outras.find(([id])=>id===atual);
+  function fechar() {
+    setAberta(false);
+    botao.current?.focus({preventScroll:true});
+  }
+  function opcao([id,nome,Icone]) {
+    return <button key={id} type="button" aria-current={atual===id?'page':undefined}
+      onClick={()=>{if(aberta)fechar();aoEscolher(id);}}><Icone size={16} aria-hidden="true"/>{nome}</button>;
+  }
+  return <nav className="pat-visoes" aria-label="Visões do patrimônio"
+    onKeyDown={e=>{if(aberta&&e.key==='Escape')fechar();}}>
+    <div className="pat-visoes-linha">
+      {principais.map(opcao)}
+      {!!outras.length&&<button type="button" ref={botao} aria-expanded={aberta} aria-controls="pat-demais-areas"
+        aria-label="Todas as áreas" className={selecionada?'pat-outra-ativa':''} onClick={()=>setAberta(v=>!v)}>
+        <LayoutGrid size={16} aria-hidden="true"/>Áreas
+      </button>}
+    </div>
+    {selecionada&&!aberta&&<p className="pat-area-atual">Patrimônio <ChevronRight size={14} aria-hidden="true"/>{selecionada[1]}</p>}
+    {!!outras.length&&<div id="pat-demais-areas" hidden={!aberta}>{outras.map(opcao)}</div>}
+  </nav>;
+}
+
+export default function Patrimonio({sessao}={}) {
+  const {state}=useLocation();
+  return <PessoasRHProvider><PatrimonioConteudo
+    navegacao={<NavegacaoPatrimonio sessao={sessao} compacta/>}
+    retornoMaquinas={consultaDeMaquinas(state?.retornoMaquinas)}/>
+  </PessoasRHProvider>;
+}
+function PatrimonioConteudo({navegacao,retornoMaquinas}={}) {
   const {pessoas}=usePessoasRH();
   const veInventario=podeAbrir('inventario-valores');
   const permitidas=abasPatrimonio(podeAbrir);
@@ -90,9 +130,11 @@ function PatrimonioConteudo() {
   const [bens,setBens]=useState(null), [setoresMapa,setSetoresMapa]=useState(null), [erro,setErro]=useState(null);
   const [atualizando,setAtualizando]=useState(false), [msg,setMsg]=useState(null), [salvando,setSalvando]=useState(false);
   const [filtros,setFiltros]=useState(FILTROS_INICIAIS), [modo,setModo]=useState('cards');
+  const [filtrosAbertos,setFiltrosAbertos]=useState(false);
+  const [avisoSelecao,setAvisoSelecao]=useState('');
   const legadas=[...(permitidas.includes('telefonia')?['ramais','celulares']:[]),...(permitidas.includes('estrutura')?['computadores']:[])];
-  // Trocar de aba tira o ?item= do "Abrir ficha": a aba nova abre com a lista inteira.
-  const [abaEscolhida,setAba]=useParamNavegavel('aba',permitidas[0]||'',veInventario?[...permitidas,...legadas,'pendencias']:[...permitidas,...legadas],{limpar:['item']});
+  // Uma troca de área nunca deve reabrir a edição ou o manual da área anterior.
+  const [abaEscolhida,setAba]=useParamNavegavel('aba',permitidas[0]||'',veInventario?[...permitidas,...legadas,'pendencias']:[...permitidas,...legadas],{limpar:['item','manual','cadastro','ficha']});
   const aba=abaPatrimonioAtual(abaEscolhida);
   const [pendenciaAberta,setPendenciaAberta]=useState(null);
   const [pagina,setPagina]=useState(1), [selecionados,setSelecionados]=useState([]), [janela,setJanela]=useState(null), [impressao,setImpressao]=useState(null);
@@ -143,9 +185,25 @@ function PatrimonioConteudo() {
   const selecionadosVisiveis=visiveis.filter(b=>selecionados.includes(b.id));
   const mudouFiltro=Object.keys(FILTROS_INICIAIS).some(k=>k!=='ordem'&&filtros[k]!==FILTROS_INICIAIS[k]);
   const detalhe=veInventario&&janela?.tipo==='detalhe'?vm.bens.find(b=>b.id===janela.bem.id):null;
-  const filtrar=(patch)=>{setFiltros(f=>({...f,...patch}));setPagina(1);setSelecionados([]);};
-  const recortar=(patch)=>{setFiltros({...FILTROS_INICIAIS,...patch});setPagina(1);setSelecionados([]);setAba('inventario');};
-  const selecionar=id=>setSelecionados(ids=>ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);
+  const loteImpressao=bensParaImpressao(visiveis,selecionados);
+  const limparAoFiltrar=motivo=>{
+    if(selecionados.length){
+      setAvisoSelecao('Seleção de '+selecionados.length+(selecionados.length===1?' bem':' bens')+' limpa ao mudar '+motivo+'. Confira a quantidade antes da prévia.');
+      setSelecionados([]);
+    }
+    setPagina(1);
+  };
+  const filtrar=patch=>{setFiltros(f=>({...f,...patch}));limparAoFiltrar(patch.ordem?'a ordem':'o filtro');};
+  const recortar=patch=>{setFiltros({...FILTROS_INICIAIS,...patch});limparAoFiltrar('o filtro');setAba('inventario');};
+  function selecionar(id) {
+    setAvisoSelecao('');
+    setSelecionados(ids=>ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);
+  }
+  function selecionarPagina(marcar) {
+    setAvisoSelecao('');
+    const idsPagina=new Set(nestaPagina.map(b=>b.id));
+    setSelecionados(ids=>marcar?[...new Set([...ids,...idsPagina])]:ids.filter(id=>!idsPagina.has(id)));
+  }
   const abrirBem=(b=null)=>{setMsg(null);idNovo.current=b?.id||crypto.randomUUID();setJanela({tipo:'bem',bem:b?{...VAZIO,...b,valor:paraCampo(b.valor)}:{...VAZIO,areaPatrimonio:aba==='outros'?'outros':'',setorSigla:vm.setores.some(s=>s.sigla===filtros.setor)?filtros.setor:'',dataAquisicao:''}});};
   const abrirSetor=(s=null)=>{setMsg(null);setJanela({tipo:'setor',setor:s?{...SETOR_VAZIO,...s}:SETOR_VAZIO});};
   const fechar=()=>{if(!salvando&&!fotoOcupada){setJanela(null);setMsg(null);}};
@@ -215,7 +273,7 @@ function PatrimonioConteudo() {
     catch(e){setMsg({erro:true,texto:e.message});}finally{setSalvando(false);}
   }
   const imprimir=tipo=>{
-    const lista=bensParaImpressao(visiveis,selecionados);
+    const lista=loteImpressao;
     const contexto=[selecionadosVisiveis.length?'Bens selecionados':'Recorte do inventário',filtros.busca&&`Busca: ${filtros.busca}`,filtros.setor&&(vm.setores.find(s=>s.sigla===filtros.setor)?.nome||'Sem setor'),filtros.tipo,filtros.situacao==='ativos'?'Bens ativos':filtros.situacao==='todos'?'Inclui baixados':SITUACOES[filtros.situacao]?.rotulo,filtros.pendencia&&`Pendência: ${filtros.pendencia}`,filtros.vinculo==='sem-ficha'&&'Bens sem ficha ligada'].filter(Boolean).join(' · ');
     setImpressao({tipo,bens:lista,contexto});
   };
@@ -240,7 +298,8 @@ function PatrimonioConteudo() {
 
   return <div className="patrimonio-page">
     <AvisoAtualizacao erro={erro} aoTentar={carregar}/>
-    <SilkHeader titulo="Patrimônio" descricao="Saiba o que temos, onde está e o que precisa de atenção." contexto="EQUIPAMENTOS E BENS DA EMPRESA" tom="petroleo" acao={<div className="pat-actions"><button className="btn-ghost" disabled={atualizando||salvando} onClick={()=>{carregar();carregarFotos();carregarFichas();}} aria-label="Atualizar patrimônio"><RefreshCw size={18} className={atualizando?'animate-spin':''}/></button>{['inventario','pendencias','outros'].includes(aba)&&<button className="btn-primary" disabled={!vm.setores.length} onClick={()=>abrirBem()}><Plus size={18}/>Novo bem</button>}</div>}/>
+    <SilkHeader titulo="Patrimônio" className="pat-cabecalho" contexto="IMPRESILK · PDG" tom="petroleo" acao={<>{navegacao}<div className="pat-actions"><button className="btn-ghost" disabled={atualizando||salvando} onClick={()=>{carregar();carregarFotos();carregarFichas();}} aria-label="Atualizar patrimônio"><RefreshCw size={18} className={atualizando?'animate-spin':''}/></button>{['inventario','pendencias','outros'].includes(aba)&&<button className="btn-primary" disabled={!vm.setores.length} onClick={()=>abrirBem()}><Plus size={18}/>Novo bem</button>}</div></>}/>
+    <VisoesPatrimonio abas={abasVisiveis} aba={aba} aoEscolher={id=>{setAba(id);setMsg(null);}}/>
     {['inventario','pendencias'].includes(aba)&&<div className="pat-metrics">
       <Indicador titulo="Bens ativos" valor={numero(vm.kpis.quantos)} descricao={`${vm.kpis.baixados} no histórico de baixas`} icone={Boxes} aoClicar={()=>recortar({})}/>
       <Indicador titulo="Investido em bens" valor={moedaCheia(vm.kpis.valor)} descricao={`${moedaCheia(vm.kpis.noAno)} adquiridos em ${hoje.slice(0,4)}`} icone={Wallet} aoClicar={()=>recortar({ordem:'valor'})}/>
@@ -251,20 +310,26 @@ function PatrimonioConteudo() {
     {erroFotos&&<div className="pat-notice is-error" role="alert">Não foi possível conferir as fotos. A consulta dos bens continua disponível. <button onClick={carregarFotos} className="btn-ghost">Tentar novamente</button></div>}
     {erroFichas&&['inventario','pendencias'].includes(aba)&&<div className="pat-notice is-error" role="alert">Não foi possível conferir as fichas ligadas. A consulta dos bens continua disponível. <button onClick={carregarFichas} className="btn-ghost">Tentar novamente</button></div>}
     {podeAbrir('patrimonio')&&!vm.setores.length&&<div className="pat-empty"><Building2 size={30}/><h2>Organize os primeiros setores</h2><p>O setor identifica a localização e gera a etiqueta de cada bem.</p><div className="pat-actions"><button className="btn-primary" disabled={salvando} onClick={semear}>Usar os setores da Impresilk</button><button className="btn-outline" onClick={()=>abrirSetor()}>Criar setor</button></div></div>}
-    <nav className="pat-tabs" aria-label="Visões do patrimônio">{abasVisiveis.map(([id,nome,Icone])=><button key={id} aria-current={(aba===id||(id==='inventario'&&aba==='pendencias'))?'page':undefined} onClick={()=>{setAba(id);setMsg(null);}}><Icone size={16} aria-hidden="true"/>{nome}{id==='pendencias'&&<span>{pendentes.length}</span>}</button>)}</nav>
 
     {veInventario&&['inventario','pendencias'].includes(aba)&&<nav className="pat-tabs" aria-label="Visões do inventário"><button aria-current={aba==='inventario'?'page':undefined} onClick={()=>setAba('inventario')}>Bens</button><button aria-current={aba==='pendencias'?'page':undefined} onClick={()=>setAba('pendencias')}>Pendências · {pendentes.length}</button></nav>}
-    {veInventario&&['estrutura','outros'].includes(aba)&&<BensDaArea key={aba} area={aba} bens={vm.bens} setores={vm.setores} vinculos={vinculos} erro={erroFichas} aoTentar={carregarFichas} aoVerBem={verDetalhe}/>}
+    {veInventario&&aba==='outros'&&<BensDaArea key={aba} area={aba} bens={vm.bens} setores={vm.setores} vinculos={vinculos} erro={erroFichas} aoTentar={carregarFichas} aoVerBem={verDetalhe}/>}
     {aba==='telefonia'&&<Telefonia key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} secaoInicial={abaEscolhida==='celulares'?'celulares':'ramais'} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos}/>}
     {aba==='seguranca'&&<SegurancaPatrimonio key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos}/>}
     {aba==='incendio'&&<Incendio key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos}/>}
     {CONTROLES[aba]&&<ControlesPatrimonio key={aba} tipo={aba}/>}
-    {aba==='estrutura'&&<EstruturaPatrimonio fichasIniciais={veInventario?fichasIniciais:null} key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos} secaoInicial={secaoEstruturaInicial(abaEscolhida)}/>}
-    {['carros','maquinas'].includes(aba)&&<EquipamentosPatrimonio key={`${aba}-${revisaoAbas}`} tipo={aba==='carros'?'veiculo':'maquina'} vinculos={veInventario?vinculos:null} erroVinculos={erroFichas} aoTentarVinculos={carregarFichas} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos}/>}
+    {aba==='estrutura'&&<EstruturaPatrimonio
+      bensSemFicha={veInventario&&<BensDaArea area={aba} bens={vm.bens} setores={vm.setores} vinculos={vinculos} erro={erroFichas} aoTentar={carregarFichas} aoVerBem={verDetalhe}/>}
+      fichasIniciais={veInventario?fichasIniciais:null} key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos} secaoInicial={secaoEstruturaInicial(abaEscolhida)}/>}
+    {['carros','maquinas'].includes(aba)&&<EquipamentosPatrimonio
+      retornoConsulta={aba==='maquinas'?retornoMaquinas:null} fotos={veInventario?fotos:null} revisaoFotos={revisaoFotos}
+      key={`${aba}-${revisaoAbas}`} tipo={aba==='carros'?'veiculo':'maquina'} vinculos={veInventario?vinculos:null} erroVinculos={erroFichas} aoTentarVinculos={carregarFichas} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos}/>}
     {aba==='inventario'&&<>
-      <div className="pat-toolbar">
-        <div className="pat-search"><Search size={19}/><input className="input" aria-label="Buscar bens" placeholder="Etiqueta, equipamento, série, nota ou responsável…" value={filtros.busca} onChange={e=>filtrar({busca:e.target.value})}/>{filtros.busca&&<button onClick={()=>filtrar({busca:''})} aria-label="Limpar busca"><X size={17}/></button>}</div>
-        <div className="pat-filters">
+      <div className="pat-toolbar pat-inv-busca">
+        <div className="pat-search"><Search size={19}/><input className="input" aria-label="Buscar bens no inventário por etiqueta, nome, descrição, nota, setor ou responsável" placeholder="Etiqueta, nome ou setor…" value={filtros.busca} onChange={e=>filtrar({busca:e.target.value})}/>{filtros.busca&&<button onClick={()=>filtrar({busca:''})} aria-label="Limpar busca"><X size={17}/></button>}</div>
+        <button className="btn-outline pat-filtros-trigger" type="button" aria-expanded={filtrosAbertos} aria-controls="pat-inv-filtros" onClick={()=>setFiltrosAbertos(v=>!v)}>
+          {filtrosAbertos?'Fechar filtros':(mudouFiltro||filtros.ordem!=='codigo'?'Filtros ativos':'Filtros')}
+        </button>
+        <div className="pat-filters" id="pat-inv-filtros" data-aberto={filtrosAbertos}>
           <label>Setor<select className="input" value={filtros.setor} onChange={e=>filtrar({setor:e.target.value})}><option value="">Todos os setores</option>{vm.setores.map(s=><option key={s.id} value={s.sigla}>{s.nome}</option>)}<option value="__sem_setor">Sem setor válido</option></select></label>
           <label>Tipo<select className="input" value={filtros.tipo} onChange={e=>filtrar({tipo:e.target.value})}><option value="">Todos os tipos</option>{[...new Set(vm.bens.map(b=>b.nomeGenerico).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(n=><option key={n}>{n}</option>)}</select></label>
           <label>Situação<select className="input" value={filtros.situacao} onChange={e=>filtrar({situacao:e.target.value})}><option value="ativos">Ativos (sem baixados)</option>{Object.entries(SITUACOES).map(([id,s])=><option key={id} value={id}>{s.rotulo}</option>)}<option value="todos">Todas, incluindo baixados</option></select></label>
@@ -272,18 +337,33 @@ function PatrimonioConteudo() {
         </div>
         {mudouFiltro&&<div className="pat-active-filters"><span>{filtros.vinculo==='sem-ficha'?'Bens sem ficha ligada':filtros.pendencia?`Cadastros a completar${filtros.pendencia==='foto'?' · sem foto':filtros.pendencia==='valor'?' · sem valor':''}`:'Filtros aplicados'}</span><button onClick={()=>recortar({})}>Limpar filtros <X size={14}/></button></div>}
       </div>
-      <div className="pat-list-heading"><div><h2>Seu inventário <span>{visiveis.length}</span></h2><p>{moedaCheia(visiveis.reduce((s,b)=>s+b.valor,0))} em valores informados neste recorte</p></div><div className="pat-actions"><div className="pat-view-switch" aria-label="Apresentação do inventário"><button aria-label="Ver em cartões" aria-pressed={modo==='cards'} onClick={()=>setModo('cards')}><LayoutGrid size={18}/></button><button aria-label="Ver em lista" aria-pressed={modo==='lista'} onClick={()=>setModo('lista')}><List size={18}/></button></div><button className="btn-outline" disabled={!visiveis.length} onClick={()=>imprimir('inventario')}><Printer size={16}/>Relatório / PDF</button></div></div>
-      {!!visiveis.length&&<div className="pat-selection"><label><input type="checkbox" checked={nestaPagina.every(b=>selecionados.includes(b.id))} onChange={e=>setSelecionados(ids=>e.target.checked?[...new Set([...ids,...nestaPagina.map(b=>b.id)])]:ids.filter(id=>!nestaPagina.some(b=>b.id===id)))}/>Selecionar esta página</label><span>{selecionadosVisiveis.length?`${selecionadosVisiveis.length} selecionados`:'Selecione bens para imprimir só as etiquetas desejadas'}</span><button className="btn-ghost" onClick={()=>imprimir('etiquetas')}><Tag size={16}/>{selecionadosVisiveis.length?`Etiquetas (${selecionadosVisiveis.length})`:'Etiquetas do recorte'}</button>{!!selecionadosVisiveis.length&&<button className="btn-ghost" onClick={()=>setSelecionados([])}>Limpar seleção</button>}</div>}
-      {!visiveis.length?<div className="pat-empty"><Boxes size={36}/><h2>{vm.bens.length?'Nenhum bem neste recorte':'Vamos montar seu inventário'}</h2><p>{vm.bens.length?'Experimente outro setor, situação ou termo de busca.':'Cadastre um equipamento, identifique o setor e adicione suas fotos.'}</p><button className="btn-outline" disabled={!vm.bens.length&&!vm.setores.length} onClick={()=>vm.bens.length?recortar({}):abrirBem()}>{vm.bens.length?'Limpar filtros':'Cadastrar primeiro bem'}</button></div>:modo==='cards'?<div className="pat-grid">{nestaPagina.map(b=><article key={b.id} className={`pat-asset ${selecionados.includes(b.id)?'is-selected':''}`}>
+      {avisoSelecao&&<div className="pat-notice pat-aviso-lote" role="status">
+        <AlertTriangle size={17} aria-hidden="true"/>{avisoSelecao}
+        <button className="btn-ghost" onClick={()=>setAvisoSelecao('')} aria-label="Fechar aviso da seleção"><X size={16}/></button>
+      </div>}
+      <div className="pat-list-heading"><div><h2>Inventário <span aria-live="polite">{visiveis.length}</span></h2><p>{moedaCheia(visiveis.reduce((s,b)=>s+b.valor,0))} em valores informados neste recorte</p></div><div className="pat-actions"><div className="pat-view-switch" aria-label="Apresentação do inventário"><button aria-label="Ver em cartões" aria-pressed={modo==='cards'} onClick={()=>setModo('cards')}><LayoutGrid size={18}/></button><button aria-label="Ver em lista" aria-pressed={modo==='lista'} onClick={()=>setModo('lista')}><List size={18}/></button></div><button className="btn-outline" disabled={!visiveis.length} onClick={()=>imprimir('inventario')}><Printer size={16}/>Relatório / PDF ({loteImpressao.length})</button></div></div>
+      {!!visiveis.length&&<div className="pat-selection pat-lote">
+        <label><input type="checkbox" checked={nestaPagina.every(b=>selecionados.includes(b.id))}
+          ref={el=>{if(el)el.indeterminate=!el.checked&&nestaPagina.some(b=>selecionados.includes(b.id));}}
+          onChange={e=>selecionarPagina(e.target.checked)}/>Selecionar esta página</label>
+        <span aria-live="polite">{selecionadosVisiveis.length
+          ? (selecionadosVisiveis.length===1?'1 bem selecionado':selecionadosVisiveis.length+' bens selecionados')
+          : (visiveis.length===1?'1 bem no filtro':visiveis.length+' bens no filtro'+(paginas>1?' · todas as páginas':''))}</span>
+        <button className="btn-outline" onClick={()=>imprimir('etiquetas')}><Tag size={16}/>Etiquetas ({loteImpressao.length})</button>
+        {!!selecionados.length&&<button className="btn-ghost" onClick={()=>{setSelecionados([]);setAvisoSelecao('');}}>Limpar seleção</button>}
+      </div>}
+      {!visiveis.length?<div className="pat-empty"><Boxes size={36}/><h2>{vm.bens.length?'Nenhum bem neste recorte':'Vamos montar seu inventário'}</h2><p>{vm.bens.length?'Busque por etiqueta, nome, descrição, nota, setor ou responsável.':'Cadastre um equipamento, identifique o setor e adicione suas fotos.'}</p>
+        {filtros.busca.trim()&&permitidas.includes('maquinas')&&<p>Para consultar o número de série da ficha técnica, abra <button className="btn-outline" onClick={()=>setAba('maquinas')}>Máquinas</button></p>}
+        <button className="btn-outline" disabled={!vm.bens.length&&!vm.setores.length} onClick={()=>vm.bens.length?recortar({}):abrirBem()}>{vm.bens.length?'Limpar filtros':'Cadastrar primeiro bem'}</button></div>:modo==='cards'?<div className="pat-grid">{nestaPagina.map(b=><article key={b.id} className={`pat-asset ${selecionados.includes(b.id)?'is-selected':''}`}>
         <label className="pat-select-asset"><input type="checkbox" aria-label={`Selecionar ${b.codigo||b.nomeGenerico}`} checked={selecionados.includes(b.id)} onChange={()=>selecionar(b.id)}/></label>
         <button className="pat-open-cover" onClick={()=>verDetalhe(b)} aria-label={`Abrir fotos e ficha de ${b.codigo||b.nomeGenerico}`}><CapaBem bem={b} quantidade={fotos===null?undefined:(fotos[b.id]||0)} revisao={revisaoFotos}/></button>
         <div className="pat-asset-body"><div className="pat-asset-meta"><span>{b.codigo||'Sem etiqueta'}</span><Situacao bem={b}/></div><button className="pat-asset-name" onClick={()=>verDetalhe(b)}>{b.nomeGenerico||'Bem sem nome'}<ArrowUpRight size={17}/></button><p className="pat-asset-description">{b.descricaoTecnica||'Adicione marca, modelo e número de série.'}</p><p className="pat-location"><Building2 size={15}/>{nomeSetor(b,vm.setores)}</p><LinhaVinculo vinculo={vinculos?.[b.id]}/><AtualizacaoPatrimonio registro={b}/><footer><div><small>Valor de aquisição</small><strong>{b.valor>0?moedaCheia(b.valor):'A informar'}</strong></div><button className="btn-ghost" onClick={()=>verDetalhe(b)}>Ver ficha</button></footer></div>
-      </article>)}</div>:<div className="pat-table-wrap"><table className="pat-table"><thead><tr><th>Seleção</th><th>Bem / etiqueta</th><th>Setor</th><th>Situação</th><th>Valor de aquisição</th><th>Ficha</th></tr></thead><tbody>{nestaPagina.map(b=><tr key={b.id}><td><input type="checkbox" aria-label={`Selecionar ${b.codigo||b.nomeGenerico}`} checked={selecionados.includes(b.id)} onChange={()=>selecionar(b.id)}/></td><td><div className="pat-table-bem"><button className="pat-thumb-btn" onClick={()=>verDetalhe(b)} aria-label={`Abrir fotos e ficha de ${b.codigo||b.nomeGenerico}`}><CapaBem bem={b} quantidade={fotos===null?undefined:(fotos[b.id]||0)} revisao={revisaoFotos} pequena/></button><div><button className="pat-table-name" onClick={()=>verDetalhe(b)}>{b.nomeGenerico}</button><small>{b.codigo||'Sem etiqueta'} · {b.descricaoTecnica||'Sem descrição'}</small><LinhaVinculo vinculo={vinculos?.[b.id]}/><AtualizacaoPatrimonio registro={b}/></div></div></td><td>{nomeSetor(b,vm.setores)}</td><td><Situacao bem={b}/></td><td>{b.valor>0?moedaCheia(b.valor):'A informar'}</td><td><button className="btn-ghost" aria-label={`Ver ficha de ${b.codigo||b.nomeGenerico}`} onClick={()=>verDetalhe(b)}><ArrowUpRight size={18}/></button></td></tr>)}</tbody></table></div>}
+      </article>)}</div>:<div className="pat-table-wrap pat-inv-lista"><table className="pat-table"><thead><tr><th>Seleção</th><th>Bem / etiqueta</th><th>Setor</th><th>Situação</th><th>Valor de aquisição</th><th>Ficha</th></tr></thead><tbody>{nestaPagina.map(b=><tr key={b.id}><td><input type="checkbox" aria-label={`Selecionar ${b.codigo||b.nomeGenerico}`} checked={selecionados.includes(b.id)} onChange={()=>selecionar(b.id)}/></td><td><div className="pat-table-bem"><button className="pat-thumb-btn" onClick={()=>verDetalhe(b)} aria-label={`Abrir fotos e ficha de ${b.codigo||b.nomeGenerico}`}><CapaBem bem={b} quantidade={fotos===null?undefined:(fotos[b.id]||0)} revisao={revisaoFotos} pequena/></button><div><button className="pat-table-name" onClick={()=>verDetalhe(b)}>{b.nomeGenerico}</button><small>{b.codigo||'Sem etiqueta'} · {b.descricaoTecnica||'Sem descrição'}</small><LinhaVinculo vinculo={vinculos?.[b.id]}/><AtualizacaoPatrimonio registro={b}/></div></div></td><td data-titulo="Setor">{nomeSetor(b,vm.setores)}</td><td><Situacao bem={b}/></td><td data-titulo="Valor de aquisição">{b.valor>0?moedaCheia(b.valor):'A informar'}</td><td><button className="btn-ghost" aria-label={`Ver ficha de ${b.codigo||b.nomeGenerico}`} onClick={()=>verDetalhe(b)}><span className="pat-abrir-texto">Ver bem</span><ArrowUpRight size={18}/></button></td></tr>)}</tbody></table></div>}
       {!!visiveis.length&&<div className="pat-pagination"><span>{(atual-1)*POR_PAGINA+1}–{Math.min(atual*POR_PAGINA,visiveis.length)} de {visiveis.length} bens</span><div><button className="btn-outline" disabled={atual===1} aria-label="Página anterior" onClick={()=>setPagina(atual-1)}><ChevronLeft size={18}/></button><span>{atual} / {paginas}</span><button className="btn-outline" disabled={atual===paginas} aria-label="Próxima página" onClick={()=>setPagina(atual+1)}><ChevronRight size={18}/></button></div></div>}
     </>}
     {aba==='setores'&&<><div className="pat-list-heading"><div><h2>Setores e seus bens</h2><p>Cadastre os setores e vincule os bens que ficam em cada local.</p></div><div className="pat-actions"><button className="btn-outline" disabled={!vm.setores.length} onClick={()=>setImpressao({tipo:'setores'})}><Printer size={17}/>Relatório / PDF</button><button className="btn-primary" onClick={()=>abrirSetor()}><Plus size={17}/>Novo setor</button></div></div><div className="pat-sector-grid">{vm.porSetor.map(s=><article className="pat-sector" key={s.id}><div className="pat-sector-top"><span className="pat-sector-code">{s.sigla}</span><div className="pat-actions"><button className="btn-ghost" onClick={()=>abrirSetor(s)} aria-label={`Editar setor ${s.nome}`}><Pencil size={16}/></button><button className="btn-ghost" disabled={salvando} onClick={()=>apagarSetor(s)} aria-label={`Remover setor ${s.nome}`}><Trash2 size={16}/></button></div></div><h3>{s.numero?`${s.numero} · `:''}{s.nome}</h3><AtualizacaoPatrimonio registro={s}/><p>{s.area||'Área não informada'}</p><div className="pat-sector-value">{veInventario&&<strong>{moedaCheia(s.valor)}</strong>}<span>{s.quantos} {s.quantos===1?"bem ativo":"bens ativos"}</span></div>{veInventario&&<><div className="pat-actions"><button className="btn-outline" onClick={()=>{setMsg(null);setJanela({tipo:'vinculos',setor:s});}}>Vincular bens</button><button className="btn-ghost" onClick={()=>setImpressao({tipo:'inventario',bens:vm.bens.filter(b=>b.setorSigla===s.sigla),contexto:`Setor ${s.nome} · Inclui baixados`})}><Printer size={16}/>PDF do setor</button></div><button className="pat-sector-open" onClick={()=>recortar({setor:s.sigla})}>Ver bens do setor <ArrowUpRight size={17}/></button></>}</article>)}</div>{veInventario&&vm.semSetor.length>0&&<div className="pat-notice"><span>{vm.semSetor.length} {vm.semSetor.length===1?'bem precisa':'bens precisam'} de um setor válido.</span><button className="btn-ghost" onClick={()=>recortar({setor:'__sem_setor'})}>Ver e corrigir</button></div>}</>}
-    {aba==='pendencias'&&<><div className="pat-list-heading"><div><h2>Complete o inventário</h2><p>Primeiro etiqueta, setor e responsável; depois documentação, valor e foto. Pendência de cadastro não significa defeito.</p></div><button className="btn-outline" onClick={()=>recortar({pendencia:'todas',ordem:'valor'})}>Ver no inventário</button></div><div className="pat-pending-shortcuts"><button className="btn-outline" disabled={fotos===null} onClick={()=>recortar({pendencia:'foto'})}><Camera size={17}/>Sem foto</button><button className="btn-outline" onClick={()=>recortar({pendencia:'valor'})}><Wallet size={17}/>Sem valor de aquisição</button>{veInventario&&<button className="btn-outline" disabled={!vinculos} onClick={()=>recortar({vinculo:'sem-ficha'})}><Link2 size={17}/>{semFicha===null?'Sem ficha ligada':`Sem ficha ligada · ${semFicha}`}</button>}</div>{!pendentes.length?<div className="pat-empty"><h3>{fotos===null?'Cadastro conferido; fotos ainda não verificadas':'Cadastros completos'}</h3><p>{fotos===null?'Tente atualizar a conferência das fotos.':'Os bens ativos têm etiqueta, setor, responsável, documentação, valor e foto.'}</p></div>:<div className="pat-pending-list">{ordenarPendencias(pendentes,vm.setores,fotos,vinculos).map(b=><article key={b.id} className={pendenciaAberta===b.id?"is-editing-pending":""}><div><span className="pat-eyebrow">{b.codigo||'Sem etiqueta'} · {nomeSetor(b,vm.setores)}</span><h3>{b.nomeGenerico}</h3><LinhaVinculo vinculo={vinculos?.[b.id]}/><div className="pat-missing">{pendenciasBem(b,vm.setores,fotos,vinculos).map(p=><span key={p.id}>{p.nome}{["etiqueta","setor","responsavel"].includes(p.id)?" · essencial":p.id==="foto"?" · identificação visual":""}</span>)}</div></div><div><strong>{b.valor>0?moedaCheia(b.valor):'Valor a informar'}</strong><button className="btn-outline" onClick={()=>{setPendenciaAberta(b.id);verDetalhe(b);}}>Completar cadastro</button></div></article>)}</div>}</>}
-    {janela&&<JanelaFormulario titulo={janela.tipo==='bem'?(janela.bem.id?'Editar bem':'Novo bem'):janela.tipo==='setor'?(janela.setor.id?'Editar setor':'Novo setor'):janela.tipo==='vinculos'?`Bens do setor · ${janela.setor.nome}`:(detalhe?.nomeGenerico||'Ficha do bem')} ocupado={salvando||fotoOcupada} aoFechar={fechar}>
+    {aba==='pendencias'&&<><div className="pat-list-heading"><div><h2>Complete o inventário</h2><p>Confira primeiro a etiqueta, o setor e o responsável. Depois, revise documentos, valor e foto. A ficha técnica é opcional. As pendências abaixo são de cadastro e não indicam defeito.</p></div><button className="btn-outline" onClick={()=>recortar({pendencia:'todas',ordem:'valor'})}>Ver no inventário</button></div><div className="pat-pending-shortcuts"><button className="btn-outline" disabled={fotos===null} onClick={()=>recortar({pendencia:'foto'})}><Camera size={17}/>Sem foto</button><button className="btn-outline" onClick={()=>recortar({pendencia:'valor'})}><Wallet size={17}/>Sem valor de aquisição</button>{veInventario&&<button className="btn-outline" disabled={!vinculos} onClick={()=>recortar({vinculo:'sem-ficha'})}><Link2 size={17}/>{semFicha===null?'Sem ficha ligada':`Sem ficha ligada · ${semFicha}`}</button>}</div>{!pendentes.length?<div className="pat-empty"><h3>{fotos===null?'Cadastro conferido; fotos ainda não verificadas':'Cadastros completos'}</h3><p>{fotos===null?'Tente atualizar a conferência das fotos.':'Os bens ativos têm etiqueta, setor, responsável, documentação, valor e foto.'}</p></div>:<div className="pat-pending-list">{ordenarPendencias(pendentes,vm.setores,fotos,vinculos).map(b=><article key={b.id} className={pendenciaAberta===b.id?"is-editing-pending":""}><div><span className="pat-eyebrow">{b.codigo||'Sem etiqueta'} · {nomeSetor(b,vm.setores)}</span><h3>{b.nomeGenerico}</h3><LinhaVinculo vinculo={vinculos?.[b.id]}/><div className="pat-missing">{pendenciasBem(b,vm.setores,fotos,vinculos).map(p=><span key={p.id}>{p.nome}{["etiqueta","setor","responsavel"].includes(p.id)?" · essencial":p.id==="foto"?" · identificação visual":""}</span>)}</div></div><div><strong>{b.valor>0?moedaCheia(b.valor):'Valor a informar'}</strong><button className="btn-outline" onClick={()=>{setPendenciaAberta(b.id);verDetalhe(b);}}>Completar cadastro</button></div></article>)}</div>}</>}
+    {janela&&<JanelaFormulario consulta={janela.tipo==='detalhe'} titulo={janela.tipo==='bem'?(janela.bem.id?'Editar bem':'Novo bem'):janela.tipo==='setor'?(janela.setor.id?'Editar setor':'Novo setor'):janela.tipo==='vinculos'?`Bens do setor · ${janela.setor.nome}`:(detalhe?.nomeGenerico||'Ficha do bem')} ocupado={salvando||fotoOcupada} aoFechar={fechar}>
       {msg&&<p ref={avisoJanela} className={`pat-notice ${msg.erro?'is-error':''}`} role={msg.erro?'alert':'status'}>{msg.texto}</p>}
       {janela.tipo==='vinculos'&&<VinculosSetor setor={janela.setor} bens={vm.bens} setores={vm.setores} salvando={salvando} aoVincular={vincularBem}/>}
       {janela.tipo==='bem'&&<FormBem destacarPendencias={!!janela.bem.id} key={janela.bem.id||'novo'} inicial={janela.bem} setores={vm.setores} salvando={salvando} aoSalvar={gravarBem} aoFechar={fechar}/>}

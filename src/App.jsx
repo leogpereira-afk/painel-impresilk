@@ -256,7 +256,7 @@ export default function App() {
           path="/patrimonio"
           element={
             <Restrito modulo={["patrimonio","inventario-valores","seguranca"]} sessao={sessao}>
-              <><NavegacaoPatrimonio sessao={sessao}/><Patrimonio /></>
+              <Patrimonio sessao={sessao}/>
             </Restrito>
           }
         />

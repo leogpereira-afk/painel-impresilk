@@ -1,7 +1,24 @@
 import { test } from 'node:test';
+import { retornoDosServicos, consultaDeMaquinas } from './navegacao-patrimonio.js';
 import assert from 'node:assert/strict';
 import { caminhoCadastroPatrimonio, caminhoFichaVinculada, caminhoManutencao, redirecionarManutencoes, destinoPatrimonio, recortarManutencoes, abasPatrimonio, abaPatrimonioAtual, secaoEstruturaInicial } from './navegacao-patrimonio.js';
 import { calcManutencoes, agruparGastos, CATEGORIAS_POR_FAMILIA } from './manutencoes.js';
+
+test('retorno de serviços conserva a consulta da própria máquina sem abrir edição ou expor a busca na URL',()=>{
+  const maquina={id:'m1',tipo:'maquina'};
+  const origem={focoId:'m1',busca:'laser de teste',vinculo:'vinculado',pagina:2,scrollY:480};
+  const volta=retornoDosServicos(maquina,origem);
+  assert.equal(volta.to,'/patrimonio?aba=maquinas');
+  assert.deepEqual(volta.state.retornoMaquinas,origem);
+  assert.equal(retornoDosServicos(maquina,{...origem,focoId:'m2'}).state,null);
+  assert.equal(retornoDosServicos(maquina,null).state,null);
+  assert.equal(retornoDosServicos({tipo:'veiculo',id:'m1'},origem).to,'/patrimonio?aba=carros');
+  assert.equal(retornoDosServicos(null,origem).to,'/patrimonio');
+  assert.equal(consultaDeMaquinas({}),null);
+  assert.equal(consultaDeMaquinas({...origem,vinculo:'invalido'}),null);
+  assert.equal(consultaDeMaquinas({...origem,pagina:0}),null);
+  assert.equal(consultaDeMaquinas({...origem,scrollY:Infinity}),null);
+});
 
 test('acesso unificado mantém usuários com apenas manutenção e não concede inventário', () => {
   assert.equal(destinoPatrimonio(false, true), '/patrimonio/manutencoes');

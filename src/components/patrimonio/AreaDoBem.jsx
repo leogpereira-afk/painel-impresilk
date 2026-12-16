@@ -27,12 +27,25 @@ export function BensDaArea({area,bens,setores,vinculos,erro,aoTentar,aoVerBem}) 
   const lista=bensDaArea(bens,area,vinculos,busca,setores);
   const total=bensDaArea(bens,area,vinculos).length;
   const paginas=Math.max(1,Math.ceil(lista.length/10)),atual=Math.min(pagina,paginas);
-  return <section className="pat-area-bens" aria-label={`Bens do inventário em ${AREAS_BEM[area]}`}>
-    <div className="pat-list-heading"><div><h2>{area==='outros'?'Ferramentas & Outros':'Bens do inventário'}{vinculos?` · ${total}`:''}</h2><p>Na ficha do bem, escolha “Área do patrimônio”. Não é necessário cadastrar uma ficha técnica.</p></div></div>
-    {erro?<div className="pat-notice is-error" role="alert">Não foi possível conferir os vínculos dos bens. <button className="btn-ghost" onClick={aoTentar}>Tentar novamente</button></div>:!vinculos?<p role="status">Conferindo os bens desta área…</p>:<>
+  const titulo=`Bens do inventário em ${AREAS_BEM[area]}`;
+  const aviso=erro?<div className="pat-notice is-error" role="alert">Não foi possível conferir os vínculos dos bens. <button className="btn-ghost" onClick={aoTentar}>Tentar novamente</button></div>:!vinculos?<p role="status">Conferindo os bens desta área…</p>:null;
+  const conteudo=aviso||<>
       {!!total&&<input className="input" aria-label="Buscar bens desta área" placeholder="Buscar bem, etiqueta ou setor…" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(1);}}/>}
       {!lista.length?<p className="pat-footnote">{busca?'Nenhum bem corresponde à busca.':'Nenhum bem sem ficha técnica classificado nesta área.'}</p>:<ul className="pat-area-lista">{lista.slice((atual-1)*10,atual*10).map(b=><li key={b.id}><div><strong>{b.nomeGenerico}</strong><span>{b.codigo || 'Sem etiqueta'} · {setores.find(s=>s.sigla===b.setorSigla)?.nome || b.setorSigla || 'Setor a definir'}</span><small>{SITUACOES[b.situacao]?.rotulo || 'Em uso'}</small></div><button className="btn-outline" onClick={()=>aoVerBem(b)}>Ver bem</button></li>)}</ul>}
       {paginas>1&&<div className="pat-pagination"><span>{atual} / {paginas}</span><button className="btn-ghost" disabled={atual===1} onClick={()=>setPagina(atual-1)}>Anterior</button><button className="btn-ghost" disabled={atual===paginas} onClick={()=>setPagina(atual+1)}>Próxima</button></div>}
-    </>}
+  </>;
+  if(area==='estrutura') {
+    if(aviso)return <div className="infra-bens-aviso sem-impressao">{aviso}</div>;
+    return <details className="infra-bens sem-impressao">
+      <summary>Bens ativos de Estrutura sem ficha técnica vinculada · <strong>{total}</strong></summary>
+      <section className="pat-area-bens" aria-label={titulo}>
+        <p className="pat-footnote">Estes bens vêm do Inventário e ficam fora da contagem de itens de Estrutura.</p>
+        {conteudo}
+      </section>
+    </details>;
+  }
+  return <section className="pat-area-bens" aria-label={titulo}>
+    <div className="pat-list-heading"><div><h2>{area==='outros'?'Ferramentas & Outros':'Bens do inventário'}{vinculos?` · ${total}`:''}</h2><p>Na ficha do bem, escolha “Área do patrimônio”. Não é necessário cadastrar uma ficha técnica.</p></div></div>
+    {conteudo}
   </section>;
 }

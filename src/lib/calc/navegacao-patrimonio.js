@@ -1,5 +1,24 @@
 export const ROTA_MANUTENCOES = '/patrimonio/manutencoes';
 
+// O recorte da lista viaja somente no estado do roteador. Links copiados não
+// levam termos de busca, valores ou instruções de edição para outro usuário.
+export function consultaDeMaquinas(origem) {
+  if (!origem || typeof origem.focoId !== 'string' || !origem.focoId ||
+      typeof origem.busca !== 'string' || !['todos','vinculado','sem-vinculo'].includes(origem.vinculo) ||
+      !Number.isSafeInteger(origem.pagina) || origem.pagina < 1 ||
+      !Number.isFinite(origem.scrollY) || origem.scrollY < 0) return null;
+  const {focoId,busca,vinculo,pagina,scrollY}=origem;
+  return {focoId,busca,vinculo,pagina,scrollY};
+}
+
+export function retornoDosServicos(item, origem) {
+  const consulta=item?.tipo==='maquina' && item.id===origem?.focoId ? consultaDeMaquinas(origem) : null;
+  return {
+    to:item ? caminhoCadastroPatrimonio({familia:item.tipo,categoria:item.categoria}) : '/patrimonio',
+    state:consulta ? {retornoMaquinas:consulta} : null,
+  };
+}
+
 const CATEGORIAS_INCENDIO=['Extintor','AVCB','Iluminação de emergência','Sinalização de segurança'];
 // `ver` abre a ficha só para consulta (item=), que toda aba lê; sem ele, o
 // pedido de edição (ficha=) continua o de sempre, usado por Manutenções.

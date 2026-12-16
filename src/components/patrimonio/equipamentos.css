@@ -8,3 +8,115 @@
 .pat-equipamentos a:focus-visible{outline:3px solid #819de0;outline-offset:3px}.dark .pat-equip-shared strong{color:#d7e2f7}.dark .pat-equip-conflict{color:#f0bc71}
 @media(max-width:760px){.pat-equip-tools{grid-template-columns:1fr}.pat-equipamentos .pat-list-heading{flex-wrap:wrap}.pat-equipamentos .pat-actions{flex-wrap:wrap}.pat-equipamentos .btn-primary{font-size:12px}.pat-equipamentos .pat-table-wrap{border:0;overflow:visible}.pat-equipamentos .pat-equip-table,.pat-equipamentos .pat-equip-table tbody{display:block;min-width:0;width:100%}.pat-equipamentos .pat-equip-table thead{display:none}.pat-equipamentos .pat-equip-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;margin-bottom:10px;border:1px solid var(--pat-line,#e2e7ef);border-radius:13px;background:var(--pat-surface,#fff)}.pat-equipamentos .pat-equip-table td{display:block;border:0;padding:0;min-width:0}.pat-equipamentos .pat-equip-table td:first-child{grid-column:1/-1}.pat-equipamentos .pat-equip-table td::before{content:attr(data-label);display:block;font-size:10px;color:var(--pat-muted,#69758a);margin-bottom:4px}.pat-equipamentos .pat-equip-table .pat-updated{max-width:none}.pat-equipamentos .pat-equip-table td:first-child::before{display:none}.pat-equipamentos .pat-equip-table td:last-child{align-self:end}.pat-equipamentos .pat-equip-manage,.pat-equipamentos .pat-equip-inventory{min-height:36px}}
 @media print{.pat-equip-report .pat-equip-table{min-width:0!important;width:100%;table-layout:fixed}.pat-equip-report .pat-equip-table th,.pat-equip-report .pat-equip-table td{font-size:9pt;padding:8px;white-space:normal;overflow-wrap:anywhere}.pat-equip-report .pat-equip-table small{font-size:8pt;color:#444!important}.pat-equip-report .pat-equip-table thead{display:table-header-group}.pat-equip-report .pat-equip-table tr{break-inside:avoid}.pat-equip-report .pat-equip-table th:first-child{width:26%}}
+
+/* Grade de máquinas. A largura da área livre varia com a navegação do painel. */
+.pat-maquinas {
+  container: pat-maquinas / inline-size;
+  grid-template-columns: minmax(0,1fr);
+  gap: 10px;
+  --maq-muted: #54647b;
+  --maq-azul: #2a43c9;
+}
+.dark .pat-maquinas { --maq-muted: #b0c1d6; --maq-azul: #b2c4ff }
+.pat-maquinas .pat-list-heading { flex-wrap: wrap; gap: 10px }
+.pat-maquinas .pat-list-heading .pat-actions { gap: 7px; justify-content: flex-start }
+.pat-maquinas .pat-actions :is(.btn-outline,.btn-primary,.btn-ghost) {
+  font-size: 13px;
+  padding: 8px 11px;
+  gap: 6px;
+  border-radius: 9px;
+  min-height: 38px;
+}
+.pat-maquinas #pat-central-manuais { color: var(--maq-azul) }
+.pat-maquinas .pat-equip-tools { gap: 10px }
+.pat-maquinas .pat-maq-filtros { display: none }
+.pat-maquinas .pat-maq-so-busca { grid-template-columns: 1fr }
+.pat-maquinas .pat-equip-tools .input { min-height: 44px; padding-block: 9px; font-size: 13px }
+.pat-maquinas .pat-search > svg { top: 13px }
+.pat-maquinas .pat-search > button { top: 4px }
+.pat-maquinas .pat-equip-count { color: var(--maq-muted); min-height: 22px }
+.pat-maquinas .pat-equip-form { scroll-margin-top: 90px; min-width: 0 }
+.pat-maq-grade { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px }
+.pat-maq-cartao {
+  --maq-gap: 15px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  background: var(--pat-surface);
+  border: 1px solid var(--pat-line);
+  border-radius: 13px;
+  box-shadow: 0 2px 3px #14254004;
+}
+.pat-maq-cartao:focus-within { border-color: var(--pat-blue) }
+.pat-maq-capa {
+  display: grid;
+  place-items: center;
+  height: 130px;
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--pat-line);
+  background: radial-gradient(ellipse at 50% 90%,#e4edf6,#f9fbfe 85%);
+  color: #8399b5;
+}
+.dark .pat-maq-capa { background: radial-gradient(ellipse at 50% 90%,#344459,#263448 85%); color: #91aac8 }
+.pat-maq-capa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+.pat-maq-capa svg { padding: 10px; width: 62px; height: 62px; border: 1px solid currentColor; border-radius: 50%; opacity: .72 }
+.pat-maq-info { flex: 1; padding: var(--maq-gap) var(--maq-gap) 5px; min-width: 0 }
+.pat-maq-info h3 { margin: 0 0 3px; font-weight: 660; font-size: 15.5px; letter-spacing: -.25px; line-height: 1.3 }
+.pat-maq-info p { color: var(--maq-muted); font-size: 12.5px; line-height: 1.45; margin-bottom: 9px }
+.pat-maq-info > div { display: flex; gap: 5px; align-items: flex-start; font-size: 12px; color: var(--maq-muted); margin-top: 4px }
+.pat-maq-info svg { flex: none; margin-top: 2px }
+.pat-maq-rodape { min-width: 0; padding: 0 var(--maq-gap) 13px }
+.pat-maq-atualizacao,.pat-maq-bem { display: flex; justify-content: space-between; align-items: center; gap: 7px }
+.pat-maq-atualizacao { min-height: 37px; margin-bottom: 5px }
+.pat-maq-atualizacao small { color: var(--maq-muted); font-size: 11px; line-height: 1.4 }
+.pat-maq-atualizacao .pat-equip-manage { flex: none; font-size: 12px }
+.pat-maq-bem { flex-wrap: wrap; border-top: 1px solid var(--pat-line); min-height: 43px; padding: 5px 0; font-size: 12px }
+.pat-maq-bem button { min-width: 0; color: var(--maq-azul) }
+.pat-maq-bem .pat-status { font-size: 11px; align-items: center; gap: 5px }
+.pat-maq-bem .pat-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.pat-maq-acoes { display: flex; flex-wrap: wrap; gap: 6px }
+.pat-maq-acoes :is(.btn-outline,.btn-primary) {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 6px;
+  gap: 6px;
+  min-height: 38px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  text-align: center;
+  line-height: 1.3;
+}
+.pat-maq-acoes .btn-primary { background: #2e48d2; color: white }
+.pat-maq-acoes .btn-primary:hover { background: #2537b0 }
+.pat-maq-acoes svg { flex: none }
+@container pat-maquinas (max-width: 875px) {
+  .pat-maq-grade { gap: 9px }
+  .pat-maq-cartao { --maq-gap: 11px }
+  .pat-maq-acoes :is(.btn-outline,.btn-primary) { flex-basis: 100% }
+}
+@container pat-maquinas (max-width: 675px) {
+  .pat-maq-grade { grid-template-columns: minmax(0,1fr) }
+  .pat-maq-cartao { display: grid; grid-template-columns: 32% minmax(0,1fr); --maq-gap: 13px }
+  .pat-maq-capa { align-self: stretch; height: auto; min-height: 80px; margin: 13px 0 7px 12px; border-radius: 9px; border: 0 }
+  .pat-maq-capa svg { width: 50px; height: 50px; padding: 8px }
+  .pat-maq-info p { margin-bottom: 6px }
+  .pat-maq-rodape { grid-column: 1/-1 }
+  .pat-maq-acoes :is(.btn-outline,.btn-primary) { flex-basis: auto; min-height: 43px }
+  .pat-maquinas .pat-equip-tools:not(.pat-maq-so-busca) { grid-template-columns: minmax(0,1fr) auto; gap: 7px }
+  .pat-maquinas .pat-maq-filtros { display: inline-flex; min-height: 44px; font-size: 13px; padding: 8px 11px }
+  .pat-maq-filtros[data-ativo="true"] { color: var(--maq-azul); border-color: currentColor }
+  .pat-maq-filtros[aria-expanded="false"] + label { display: none }
+  .pat-maquinas .pat-equip-tools > label { grid-column: 1/-1 }
+  .pat-maquinas .pat-equip-tools .input { font-size: 16px }
+  .pat-maquinas .pat-equip-tools .input::placeholder { font-size: 13px }
+  .pat-maquinas .pat-equip-inventory,.pat-maquinas .pat-equip-manage { min-height: 40px }
+}
+@container pat-maquinas (max-width: 440px) {
+  .pat-maquinas .pat-actions :is(.btn-outline,.btn-primary,.btn-ghost) { font-size: 12px; min-height: 42px; padding: 7px 9px }
+  .pat-maquinas .pat-actions .btn-outline,.pat-maquinas .pat-actions .btn-primary { flex: 1 1 auto }
+  .pat-maquinas .pat-pagination { flex-wrap: wrap; gap: 6px }
+}

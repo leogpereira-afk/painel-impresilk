@@ -41,7 +41,7 @@ const FICHAS = {
   vinculosOcultos: [{ ativoId: 'cam-1', bemId: 'bem-3' }],
 };
 
-function pagina({ aba = 'estrutura', confirmar = true, remover, salvar, permissao = () => true } = {}) {
+function pagina({ aba = 'estrutura', bens = BENS, confirmar = true, remover, salvar, permissao = () => true } = {}) {
   const estados = [], efeitos = [], raf = [], chamadas = { abas: [], confirm: [], remover: [] };
   let indice = 0, montado = false, abaAtual = aba;
   const navegar = (chave, opcoes) => { chamadas.abas.push({ chave, opcoes }); return [abaAtual, v => { abaAtual = v; }]; };
@@ -56,7 +56,7 @@ function pagina({ aba = 'estrutura', confirmar = true, remover, salvar, permissa
     calcPatrimonio, SETORES_PADRAO, SITUACOES, idadeEmAnos, FILTROS_INICIAIS, filtrarInventario, pendenciasBem, bensParaImpressao, ordenarPendencias,
     moedaCheia, numero, dataLonga, ymdLocal, paraNumero, paraCampo, CONTROLES,
     useAbaNavegavel: () => navegar('aba', undefined), useParamNavegavel: (chave, _padrao, _permitidas, opcoes) => navegar(chave, opcoes),
-    lerFichasDoPatrimonio: async () => structuredClone(FICHAS), lerBens: async () => structuredClone(BENS), lerSetores: async () => ({ s1: { sigla: 'PRO', nome: 'Produção' } }),
+    lerFichasDoPatrimonio: async () => structuredClone(FICHAS), lerBens: async () => structuredClone(bens), lerSetores: async () => ({ s1: { sigla: 'PRO', nome: 'Produção' } }),
     salvarBem: salvar || (async () => ({})), salvarSetor: async () => ({}), removerSetor: async () => ({}), semearSetores: async () => ({}),
     removerBem: async id => { chamadas.remover.push(id); if (remover) return remover(id); return {}; },
     resumoFotos: async () => ({}), listarFotos: async () => [],
@@ -133,7 +133,7 @@ test('histórico de manutenção do bem: ficha oculta ou em conflito não vira "
 
 test('trocar de aba ou de subaba tira o ?item= do Abrir ficha', async () => {
   const p = await pagina().iniciar();
-  assert.deepEqual(json(p.chamadas.abas.find(c => c.chave === 'aba').opcoes), { limpar: ['item'] });
+  assert.deepEqual(json(p.chamadas.abas.find(c => c.chave === 'aba').opcoes), { limpar: ['item','manual','cadastro','ficha'] });
   const local = { pathname: '/patrimonio', search: '?aba=estrutura&estrutura=computadores&telefonia=ramais&item=pc-1' };
   for (const [arquivo, nome, filhos, props] of [
     ['../src/components/patrimonio/Estrutura.jsx', 'EstruturaPatrimonio', ['Computadores', 'InternetInfra', 'EletricaInfra', 'EstruturaLegada'], { secaoInicial: 'computadores' }],
@@ -170,6 +170,33 @@ test('área não confirmada pelo servidor mostra erro, sem alterar a lista local
  assert.match(texto(p.alerta()),/servidor não confirmou/);
  assert.equal(p.tipo('AreaDoBem').props.bem.areaPatrimonio,undefined);
 });
+test('inventário mostra e imprime o mesmo lote em cartões e lista, inclusive entre páginas', async () => {
+  const bens = Object.fromEntries(Array.from({length:13}, (_, i) =>
+    ['bem-' + (i + 1), bem('PRO-' + String(i + 1).padStart(3, '0'), 'Item ' + (i + 1))]));
+  const p = await pagina({aba:'inventario', bens}).iniciar();
+  const controle = nome => p.todos().find(n => n.props['aria-label'] === nome).props;
+  const impressao = () => p.todos().find(n => n.type === 'Impressao' || n.type?.name === 'Impressao').props;
+  controle('Selecionar PRO-001').onChange();
+  controle('Ver em lista').onClick();
+  controle('Próxima página').onClick();
+  controle('Selecionar PRO-013').onChange();
+  for (const botao of ['Etiquetas (2)', 'Relatório / PDF (2)']) {
+    await p.clicar(botao);
+    const previa = impressao();
+    assert.deepEqual(json(previa.bens.map(b => b.codigo)), ['PRO-001','PRO-013']);
+    previa.aoVoltar();
+  }
+  p.todos().find(n => n.type === 'select' && n.props.value === 'codigo').props.onChange({target:{value:'nome'}});
+  assert.ok(p.todos().some(n => n.props.role === 'status' && texto(n).includes('Seleção de 2 bens limpa ao mudar a ordem')));
+  assert.equal(controle('Página anterior').disabled, true);
+  for (const botao of ['Etiquetas (13)', 'Relatório / PDF (13)']) {
+    await p.clicar(botao);
+    const previa = impressao();
+    assert.equal(previa.bens.length, 13);
+    previa.aoVoltar();
+  }
+});
+
 test('lista simples dos bens não aparece sem permissão de inventário',async()=>{
  const p=await pagina({aba:'maquinas',permissao:modulo=>modulo!=='inventario-valores'}).iniciar();
  assert.equal(p.tipo('BensDaArea'),undefined);
