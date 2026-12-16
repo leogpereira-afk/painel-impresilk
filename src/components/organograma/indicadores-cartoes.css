@@ -1,0 +1,273 @@
+.ov .orc-barra {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ov .orc-barra label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.ov .orc-barra label input[type='month'] {
+  width: 176px;
+  min-width: 0;
+  color: var(--ink);
+}
+.ov .orc-barra .ov-btn,
+.ov .orc-barra input {
+  min-height: 35px;
+  padding: 6px 10px;
+}
+.ov .orc-barra .or-avisos {
+  margin-left: auto;
+}
+.ov .orc-barra .or-avisos:empty {
+  display: none;
+}
+.ov .orc-setor,
+.ov .orc-pessoa {
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  text-align: left;
+  width: 100%;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.ov .orc-setor,
+.ov .orc-espera {
+  grid-column: 1/-1;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--soft) 57%, var(--paper));
+  gap: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ov .orc-pessoa {
+  gap: 1px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 460;
+  margin-top: 3px;
+}
+.ov .orc-linha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  min-width: 0;
+}
+.ov .orc-linha .orc-numero {
+  font-size: 1.04em;
+  color: var(--ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.ov .orc-linha.orc-vendas .orc-numero {
+  color: var(--accent);
+}
+.ov .orc-linha.orc-entregas .orc-numero {
+  color: #08705a;
+}
+.ov .orc-linha .orc-parcial,
+.ov .orc-linha .orc-numero[data-aviso] {
+  color: #914104;
+  font-weight: 620;
+}
+.ov .orc-linha .orc-parcial {
+  font-size: 10.5px;
+}
+.ov .orc-linha .orc-numero[data-neutro] {
+  color: var(--muted);
+}
+.ov .ov-root .orc-linha .orc-numero[data-neutro] {
+  color: #d9e7f8;
+}
+.ov .orc-reserva {
+  display: block;
+  height: 34px;
+}
+.ov .orc-espera {
+  display: flex;
+  align-items: center;
+  min-height: 70px;
+}
+.ov .orc-qtd {
+  font-weight: 620;
+}
+.ov .orc-pessoa .orc-linha .orc-numero {
+  font-weight: 600;
+}
+.ov .ov-row .orc-pessoa .orc-linha span {
+  flex: 0 1 auto;
+}
+.ov .ov-linha-setor:has(> :is(.orc-setor, .orc-espera)) {
+  grid-template-rows: auto auto 1fr auto;
+}
+.ov .ov-linha-setor > :is(.orc-setor, .orc-espera) {
+  grid-area: 2/1/3/-1;
+  margin: 9px 9px 0;
+  width: auto;
+}
+.ov .ov-linha-setor > :is(.orc-setor, .orc-espera) ~ .ov-linha-equipe {
+  grid-row: 3/4;
+  justify-content: flex-start;
+}
+.ov .ov-linha-setor > :is(.orc-setor, .orc-espera) ~ .ov-lotacao {
+  grid-row: 4/5;
+}
+.ov .ov-tree .rh-cartao:has(.orc-setor) .rh-nome {
+  flex: 1;
+}
+.ov .ov-tree .rh-cartao:has(.orc-setor) .rh-corpo {
+  align-content: start;
+}
+.ov .ov-tree .rh-cartao:has(.orc-setor) .rh-pessoas {
+  gap: 7px;
+}
+.ov .ov-tree .rh-cartao:has(.orc-setor):not(.ov-root) .rh-pessoas .rh-individuo + .rh-individuo {
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+.ov .ov-tree .ov-roots .rh-cartao.ov-root:has(.orc-setor, .orc-espera) {
+  max-width: 780px;
+  gap: 10px;
+}
+.ov .ov-tree .rh-cartao.ov-root:has(.orc-setor, .orc-espera) .rh-corpo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 10px 16px;
+}
+.ov .ov-tree .rh-cartao.ov-root:has(.orc-setor, .orc-espera) :is(.rh-chefia, .rh-pessoas) {
+  display: contents;
+}
+.ov .ov-tree .rh-cartao.ov-root:has(.orc-setor, .orc-espera) .rh-corpo .rh-individuo {
+  flex: 1 1 203px;
+}
+.ov .ov-root .orc-setor {
+  background: #ffffff14;
+}
+.ov .ov-root :is(.orc-setor, .orc-pessoa, .orc-espera) {
+  color: #d9e7f8;
+}
+.ov .ov-root .orc-linha .orc-numero {
+  color: white;
+}
+.ov .ov-root .orc-linha.orc-entregas .orc-numero {
+  color: #9af2cf;
+}
+.ov .ov-root .orc-linha .orc-parcial,
+.ov .ov-root .orc-linha .orc-numero[data-aviso] {
+  color: #ffe09a;
+}
+.ov .ov-root .orc-espera {
+  background: none;
+}
+.ov .ov-departamentos .orc-setor,
+.ov .ov-linecard .orc-setor,
+.ov .rh-detalhes > .orc-pessoa {
+  margin-block: 7px;
+}
+.ov .rh-detalhes > .orc-pessoa {
+  font-size: 13px;
+  color: var(--muted);
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.ov .ov-worker button:first-child > span:last-child,
+.ov .rh-oficial .pessoa .rh-identidade,
+.ov .rh-oficial .rh-identidade .rh-textos {
+  flex: 1;
+  min-width: 0;
+}
+.ov .ov-linecard .orc-setor {
+  max-width: 420px;
+}
+.ov .ov-worker button:first-child {
+  min-width: 0;
+}
+/* A geometria do mapa livre é fixa. Reservar espaço para os três totais. */
+.ov .ov-place button.ov-node:has(> .orc-setor) {
+  gap: 3px;
+  padding: 8px 11px;
+}
+.ov .ov-place .ov-node > .orc-setor {
+  gap: 1px;
+  padding: 4px 7px;
+  font-size: 11.5px;
+}
+.ov .ov-place button.ov-node:has(> .orc-setor) > :is(.ov-middle, .ov-flags, .ov-summary, .ov-lideranca) {
+  display: none;
+}
+.ov .ov-place button.ov-node:has(> .orc-setor) .ov-members {
+  display: flex;
+  min-height: 0;
+  margin: 0;
+}
+.ov .ov-place button.ov-node:has(> .orc-setor) .ov-dot .ov-ava {
+  width: 20px;
+  height: 20px;
+  font-size: 9px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  flex: none;
+}
+.ov .ov-place .ov-dot[data-chefia] .ov-ava {
+  box-shadow: 0 0 0 1.5px #d4a142;
+}
+.ov .ov-place button.ov-node:has(> .orc-setor) .ov-lotacao {
+  margin: 0;
+  padding: 0;
+}
+.ov .ov-place button.ov-node:has(> .orc-setor) .ov-regua {
+  display: none;
+}
+@container org (min-width:670px) {
+  .ov .ov-root .orc-setor {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .ov .ov-root .orc-setor .orc-linha {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .ov .ov-root .orc-setor .orc-numero {
+    font-size: 14px;
+  }
+}
+@container org (max-width:600px) {
+  .ov button.ov-linecard:has(.orc-setor) > span:first-child {
+    grid-column: 1/-1;
+  }
+  .ov .orc-barra {
+    align-items: end;
+    gap: 6px;
+  }
+  .ov .orc-barra label {
+    flex-direction: column;
+    align-items: start;
+    gap: 3px;
+  }
+  .ov .orc-barra .or-avisos {
+    margin-left: 0;
+  }
+}
+@media print {
+  .ov :is(.orc-setor, .orc-pessoa, .orc-espera, .orc-reserva, .orc-barra, .or-painel) {
+    display: none !important;
+  }
+}

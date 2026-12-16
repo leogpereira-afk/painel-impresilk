@@ -1,3 +1,4 @@
+import { ResultadoPessoa, TotalSetor } from './IndicadoresCartoes.jsx';
 import CartoesSetores from './Linhas.jsx';
 import RemoverPessoa from './RemoverPessoa.jsx';
 import { rotuloEquipe } from './equipes-setor.mjs';
@@ -837,6 +838,7 @@ function Distribuicao({ estado, setores, aoAutomatico, editar, salvando, somente
                 {s.efetivo} / {s.alvo}
               </small>
             </div>
+            <TotalSetor setor={s} />
             <GestaoEquipe s={s} editar={editar} salvando={salvando} />
             {membrosVisiveis(s, q).map(({ p, funcao, grupo }) => (
               <div
@@ -875,6 +877,7 @@ function Distribuicao({ estado, setores, aoAutomatico, editar, salvando, somente
                         .filter(Boolean)
                         .join(' · ')}
                     </small>
+                    <ResultadoPessoa id={p.rhId} />
                   </span>
                 </button>
                 <button aria-label={'Editar ' + p.nome} onClick={() => editar('pessoas', p)}>

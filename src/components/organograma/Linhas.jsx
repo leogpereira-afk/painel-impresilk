@@ -1,3 +1,4 @@
+import { ResultadoPessoa, TotalSetor } from './IndicadoresCartoes.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -53,6 +54,7 @@ function Pessoa({ p, setor, ativa, marca, pegar, escolher, bloqueado }) {
           {funcao && <Crown aria-hidden="true" />}
           {detalhe}
         </small>
+        <ResultadoPessoa id={p.rhId} />
       </span>
       <span className="ov-pega">
         <GripVertical aria-hidden="true" />
@@ -309,6 +311,7 @@ export default function CartoesSetores({
                   <Pencil />
                 </button>
               )}
+              <TotalSetor setor={s} />
               <div className="ov-linha-equipe">
                 {s.equipe.map((p) => (
                   <Pessoa

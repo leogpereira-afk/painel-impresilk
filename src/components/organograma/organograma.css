@@ -1150,9 +1150,9 @@
   .ov .ov-sheet {
     padding: 13px;
   }
-  .ov .ov-linecard {
+  .ov button.ov-linecard {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 7px;
   }
   .ov-linecard > span:nth-child(2) {

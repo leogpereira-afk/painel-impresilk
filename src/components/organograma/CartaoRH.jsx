@@ -1,3 +1,4 @@
+import { ResultadoPessoa, TotalSetor } from './IndicadoresCartoes.jsx';
 import { ChevronRight, Crown, Star, UsersRound, ShieldAlert, UserRoundPlus, Network } from 'lucide-react';
 import { IconeSetor } from './Setor.jsx';
 import { Farol, Iniciais, quadroDoSetor } from './Detalhe.jsx';
@@ -34,6 +35,7 @@ function Pessoa({ p, s, gestao = false, compacto = false }) {
         {((!gestao && !compacto) || (s.id === 'diretoria' && !gestao)) && <small>{p.cargo}</small>}
         {p.ausente && <em>Ausente</em>}
         {p.semEmpresa && <em>Empresa não informada</em>}
+        <ResultadoPessoa id={p.rhId} />
       </span>
     </span>
   );
@@ -92,6 +94,7 @@ export default function CartaoRH({ s, detalhar, raiz }) {
         )}
         <ChevronRight aria-hidden="true" />
       </span>
+      <TotalSetor setor={s} />
       <span className="rh-corpo">
         {gestores.length > 0 && (
           <span className="rh-chefia">

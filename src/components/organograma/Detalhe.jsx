@@ -1,3 +1,4 @@
+import { ResultadoPessoa, TotalSetor } from './IndicadoresCartoes.jsx';
 import RemoverPessoa from './RemoverPessoa.jsx';
 import { DadosRH, gestor } from './FichaSetor.jsx';
 import { origem } from './cadastro.mjs';
@@ -391,7 +392,7 @@ export function Detalhe({
           cor={s.cor}
           texto={
             s.cor === 'cinza' && !s.principal && cadastro
-              ? 'Sem dado do ERP'
+              ? 'Farol sem avaliação'
               : s.cor === 'cinza' && s.principal
                 ? s.principal.velha
                   ? 'Desatualizado'
@@ -417,6 +418,7 @@ export function Detalhe({
         )}
       </div>
       <Lideranca s={s} />
+      <TotalSetor setor={s} />
       <div className="ov-editor-totais">
         <span>
           Previstas <b>{s.alvo}</b>
@@ -572,6 +574,7 @@ export function Detalhe({
                   {ficha(p) && !ficha(p).empresa && (
                     <small className="rh-pendente">Empresa não informada</small>
                   )}
+                  <ResultadoPessoa id={p.rhId} />
                 </span>
                 {(!cadastro || p.cor !== 'cinza') && <Farol cor={p.cor} texto={estadoPessoa(p)} />}
                 <ChevronRight />

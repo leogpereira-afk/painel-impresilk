@@ -49,6 +49,7 @@ import { Organizar, Mapa } from '../components/organograma/Organizar.jsx';
 import { Imprimir } from '../components/organograma/Impressao.jsx';
 import '../components/organograma/lideranca.css';
 
+import { BarraCartoes, QuadroComIndicadores } from '../components/organograma/IndicadoresCartoes.jsx';
 import Resultados from '../components/organograma/Resultados.jsx';
 import { Cadastro } from '../components/organograma/Cadastro.jsx';
 import '../components/organograma/setores-rh.css';
@@ -519,8 +520,18 @@ function Quadro({ servico, usuario }) {
   ];
   const propostas = estado?.pessoas.filter((p) => p.ativo && sugerida(p)).length || 0;
   const antigas = dados?.fontes.filter((f) => atrasada(f, em)) || [];
+  const comCartoes = aba === 'Organograma' || aba === 'Cadastro RH' ||
+    (aba === 'Organizar' && secao !== 'Competências');
   return (
-    <div className="ov">
+    <QuadroComIndicadores
+      ativo={!!resultados && !reuniao && (comCartoes || aba === 'Custos e resultados')}
+      servico={servico}
+      versao={base?.versao}
+      revisao={versao}
+      setores={setores}
+      pendente={salvando || pendente}
+      negar={negarAcesso}
+    >
       {reuniao && estado && (
         <Reuniao
           setores={setores}
@@ -803,15 +814,9 @@ function Quadro({ servico, usuario }) {
                 </button>
               ))}
           </nav>
-          {aba === 'Custos e resultados' && resultados && (
-            <Resultados
-              inicio={inicioResultados}
-              servico={servico}
-              setores={setores}
-              versao={base.versao}
-              pendente={salvando || pendente}
-              negar={negarAcesso}
-            />
+          {comCartoes && <BarraCartoes />}
+          {aba === 'Custos e resultados' && resultados && !reuniao && (
+            <Resultados inicio={inicioResultados} setores={setores} />
           )}
           {aba === 'Cadastro RH' && cadastro && (
             <Cadastro
@@ -987,6 +992,6 @@ function Quadro({ servico, usuario }) {
           )}
         </>
       )}
-    </div>
+    </QuadroComIndicadores>
   );
 }

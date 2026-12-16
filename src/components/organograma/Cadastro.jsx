@@ -1,3 +1,4 @@
+import { ResultadoPessoa } from './IndicadoresCartoes.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { UserRoundMinus, UserRoundPlus } from 'lucide-react';
 import { situacaoNoOrganograma } from './cadastro.mjs';
@@ -49,6 +50,7 @@ function Pessoa({ p, contexto, classe = '', detalhe = '', linha = false }) {
           {contexto.inativas.has(p.id) && <span className="rh-inativa">Inativa no organograma</span>}
           {detalhe && <small className="rh-meta">{detalhe}</small>}
           {!p.empresa && <span className="rh-sem-empresa">Empresa não informada</span>}
+          {!contexto.inativas.has(p.id) && <ResultadoPessoa id={p.id} />}
         </span>
       </span>
       {linha && <span className="rh-coluna-area">{p.area || 'Sem área'}</span>}
@@ -254,6 +256,7 @@ function Ficha({ pessoa, contexto, pessoas, fechar }) {
             <AcaoPessoa pessoa={pessoa} contexto={contexto} />
           </div>
         )}
+        {!contexto.inativas.has(pessoa.id) && <ResultadoPessoa id={pessoa.id} />}
         <dl>
           {campos
             .filter(([, valor]) => valor)

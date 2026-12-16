@@ -1,7 +1,8 @@
+import { TotalSetor, useIndicadores } from './IndicadoresCartoes.jsx';
 import ArvoreSetores from './ArvoreSetores.jsx';
 import CartaoRH from './CartaoRH.jsx';
 import { sugerida } from './cadastro.mjs';
-import { listaChefia } from './chefia.mjs';
+import { listaChefia, equipePorChefia } from './chefia.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { idsLideres } from './organograma-lideranca.mjs';
 import { Lideranca, quadroDoSetor } from './Detalhe.jsx';
@@ -33,7 +34,8 @@ import { responder } from './assistente.mjs';
 export function Card({ s, detalhar, raiz, resumoGeral }) {
   const diretoria = raiz && s.id === 'diretoria' && s.cor === 'cinza' && resumoGeral;
   const ids = idsLideres(s);
-  const equipe = s.equipe.filter((p) => !ids.includes(p.id));
+  const comTotais = useIndicadores()?.totais.has(s.id);
+  const equipe = comTotais ? equipePorChefia(s) : s.equipe.filter((p) => !ids.includes(p.id));
   const comLider = ids.length > 0;
   const grupos = s.equipes?.length || 0;
   const quadro = quadroDoSetor(s);
@@ -62,6 +64,7 @@ export function Card({ s, detalhar, raiz, resumoGeral }) {
         <b>{s.nome}</b>
         <ChevronRight />
       </span>
+      <TotalSetor setor={s} />
       {comLider && <Lideranca s={s} compacta />}
       <span className="ov-spread ov-middle">
         {diretoria ? <span className="ov-overall">{resumoGeral}</span> : <Farol cor={s.cor} texto={status} />}
@@ -87,6 +90,7 @@ export function Card({ s, detalhar, raiz, resumoGeral }) {
           {equipe.slice(0, 5).map((p) => (
             <span
               className={'ov-dot ov-' + p.cor}
+              data-chefia={(comTotais && ids.includes(p.id)) || undefined}
               key={p.id}
               title={p.nome + ' · ' + p.cargo + ' · ' + (estadoPessoa(p) || cores[p.cor])}
             >
@@ -217,6 +221,7 @@ export function Arvore({ setores, detalhar, filtro: set, filtrar, verMapa, comRH
                 </small>
                 {s.equipes?.length > 0 && <small>{s.equipes.map((g) => g.nome).join(' · ')}</small>}
                 <small>{quadroDoSetor(s)}</small>
+                <TotalSetor setor={s} />
               </span>
               <span>{comRH && s.cor === 'cinza' && !s.principal ? s.efetivo + ' no quadro' : s.resumo}</span>
               {(!comRH || s.cor !== 'cinza' || s.principal) && <Farol cor={s.cor} />}
