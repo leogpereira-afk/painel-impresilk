@@ -33,7 +33,7 @@ const emitentes = [
 ];
 const zero = {
   nfe: 0, nfse: 0, revenda: 0, producao: 0, servicos: 0, outras: 0, retencoes: 0,
-  canceladas: 0, excluidas: 0, revisar: 0, competencia: 0,
+  canceladas: 0, canceladasNfe: 0, canceladasNfse: 0, excluidas: 0, revisar: 0, competencia: 0,
 };
 const dados = { ...zero, nfe: 1, nfse: 1, producao: 12345, servicos: 67890, retencoes: 789 };
 const registro = { empresa: 'impresilk', mes: '2024-02', ate: '2024-02-29', dados,
@@ -63,7 +63,9 @@ test('recusa campos ausentes ou extras, datas inválidas, repetições, desconhe
     { ...carga, ate: '2024-02-30' }, { ...carga, ate: '2023-01-01' }, { ...carga, linhas: [] },
     { ...carga, linhas: [linha, linha] }, { ...carga, linhas: [{ ...linha, cnpj: '00000000000003' }] },
     { ...carga, linhas: [{ ...linha, mes: '2024-04' }] }, { ...carga, linhas: [{ ...linha, extra: 1 }] },
-    alterar(zero), alterar({ ...zero, canceladas: 4 }), alterar({ ...dados, cnpj: 1 }),
+    alterar(zero), alterar({ ...zero, canceladas: 4, canceladasNfe: 4 }), alterar({ ...dados, cnpj: 1 }),
+    alterar({ ...dados, canceladas: 2, canceladasNfe: 1 }),
+    alterar({ ...dados, canceladas: 1, canceladasNfe: 1, canceladasNfse: 1 }),
     alterar({ ...dados, nfe: 0 }), alterar({ ...dados, nfse: 0 }), alterar({ ...dados, revisar: 3 }),
     alterar({ ...dados, competencia: 3 }), alterar({ ...dados, revenda: Number.MAX_SAFE_INTEGER }),
   ]) assert.throws(() => montarMeses(tentativa, emitentes, [], hoje), CargaInvalida);
@@ -94,11 +96,31 @@ test('uma carga atrasada ou parcial não pode apagar histórico, nem mesmo de um
     ['2024-02', '2024-02']);
 });
 
+test('o cancelamento da última NFS-e zera serviços sem apagar vendas ou reutilizar cancelamentos', () => {
+  const antes = [{ ...registro, dados: { ...dados, canceladas: 2, canceladasNfe: 1, canceladasNfse: 1 } }];
+  const novo = { ...zero, nfe: 1, producao: 12345, canceladas: 3, canceladasNfe: 1, canceladasNfse: 2 };
+  const montar = d => montarMeses({ ...carga, linhas: [{ ...linha, dados: d }] }, emitentes, antes, hoje);
+  assert.deepEqual(montar(novo)[2].dados, novo);
+  assert.throws(() => montar({ ...novo, canceladasNfe: 2, canceladasNfse: 1 }), CargaInvalida);
+  assert.throws(() => montar({ ...novo, canceladasNfse: 1, canceladas: 2 }), CargaInvalida);
+  assert.throws(() => montar({ ...novo, nfse: 1, canceladasNfse: 1, canceladas: 2 }), CargaInvalida);
+});
+
+test('zerar NF-e exige cancelamentos novos que cubram todas as NF-e anteriores', () => {
+  const antes = [{ ...registro, dados: { ...dados, nfe: 2, canceladas: 1, canceladasNfe: 1 } }];
+  const novo = { ...zero, nfse: 1, servicos: 67890, canceladas: 3, canceladasNfe: 3 };
+  const montar = d => montarMeses({ ...carga, linhas: [{ ...linha, dados: d }] }, emitentes, antes, hoje);
+  assert.deepEqual(montar(novo)[2].dados, novo);
+  assert.throws(() => montar({ ...novo, canceladasNfe: 2, canceladasNfse: 1 }), CargaInvalida);
+  assert.throws(() => montar({ ...novo, nfe: 1, canceladasNfe: 2, canceladas: 2 }), CargaInvalida);
+});
+
 const token = 'carga-de-teste';
 const segredo = 'assinatura-sintetica';
 const chefe = { sub: 'usuario-teste', master: true };
 function servidor({ revogacao = { data: false }, meses = [registro], tokenEnv = token,
-  falha = false, incompleto = false } = {}) {
+  conta = { data: { trocar_senha: false, auth_user_id: 'identidade-teste' } },
+  local = { data: null }, falha = false, incompleto = false } = {}) {
   const chamadas = [];
   const banco = {
     rpc(nome, args) {
@@ -108,6 +130,12 @@ function servidor({ revogacao = { data: false }, meses = [registro], tokenEnv = 
     from(tabela) {
       return {
         select(colunas, opcoes) {
+          if (tabela === 'acesso_conta' || tabela === 'painel_contas') {
+            return { eq(campo, valor) {
+              chamadas.push([tabela, colunas, campo, valor]);
+              return { maybeSingle: () => tabela === 'acesso_conta' ? conta : local };
+            } };
+          }
           chamadas.push([tabela, colunas, opcoes]);
           if (tabela === 'painel_fiscal_emitentes') return { data: emitentes };
           return { data: meses, count: meses.length + Number(incompleto), order() { return this; } };
@@ -144,8 +172,34 @@ test('GET com assinatura válida e acesso ativo devolve somente dados mensais da
   assert.deepEqual(await chamar('GET', { sessao: chefe }), { status: 200, json: { meses: [registro] } });
   assert.deepEqual(chamadas, [
     ['acesso_revogado', { p_sistema: 'painel', p_sub: chefe.sub, p_papel: '' }],
+    ['acesso_conta', 'trocar_senha,auth_user_id', 'usuario', chefe.sub],
     ['painel_fiscal_meses', 'empresa,mes,dados,ate,atualizado_em', { count: 'exact' }],
   ]);
+});
+
+test('mesmo sem trocarSenha no JWT, senha inicial, provisória ou consulta com erro bloqueia a leitura', async () => {
+  const naoMigrada = { data: { trocar_senha: false, auth_user_id: null } };
+  const propria = { data: { usuario: chefe.sub } };
+  const erro = { error: Error('detalhe privado') };
+  for (const [conta, local, status] of [
+    [{ data: { trocar_senha: true, auth_user_id: 'identidade-teste' } }, propria, 403],
+    [{ data: { trocar_senha: true, auth_user_id: null } }, propria, 403],
+    [naoMigrada, { data: null }, 403],
+    [{ data: null }, { data: null }, 403],
+    [{ data: null }, propria, 200],
+    [naoMigrada, propria, 200],
+    [{ data: { auth_user_id: 'identidade-teste' } }, propria, 503],
+    [erro, propria, 503],
+    [naoMigrada, erro, 503],
+  ]) {
+    const { chamar, chamadas } = servidor({ conta, local });
+    const resultado = await chamar('GET', { sessao: chefe });
+    assert.equal(resultado.status, status);
+    assert.deepEqual(chamadas.slice(0, 2).map(([nome]) => nome), ['acesso_revogado', 'acesso_conta']);
+    if (conta.data === null || conta === naoMigrada)
+      assert.deepEqual(chamadas[2], ['painel_contas', 'usuario', 'usuario', chefe.sub]);
+    if (status !== 200) assert.equal(chamadas.some(([nome]) => nome === 'painel_fiscal_meses'), false);
+  }
 });
 
 test('assinatura, validade, perfil e revogação são obrigatórios antes de ler o histórico', async () => {

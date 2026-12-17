@@ -9,7 +9,7 @@ function valor(v) {
 }
 function iniciar(){
   return {nfe:0,nfse:0,revenda:0,producao:0,servicos:0,outras:0,retencoes:0,
-    canceladas:0,excluidas:0,revisar:0,competencia:0};
+    canceladas:0,canceladasNfe:0,canceladasNfse:0,excluidas:0,revisar:0,competencia:0};
 }
 const classe = cfop => ({5101:'producao',6101:'producao',5102:'revenda',6102:'revenda',5403:'outras',6403:'outras'})[String(cfop)] || null;
 function produto(n,d){
@@ -55,7 +55,7 @@ export function agregar({produtos,servicos,desde,ate}){
       if(ids.has(id))falha();
       ids.add(id);
       const status=texto(n.status);
-      if(n.data_cancelamento||['cancelada','protocolo cancelamento'].includes(status)){d.canceladas++;continue}
+      if(n.data_cancelamento||['cancelada','protocolo cancelamento'].includes(status)){d.canceladas++;d[tipo==='produto'?'canceladasNfe':'canceladasNfse']++;continue}
       if(status!=='aprovada'){d.excluidas++;continue}
       if(!n.numero) falha();
       const doc=[tipo,cnpj,n.serie||'',String(n.numero).trim()].join(':');

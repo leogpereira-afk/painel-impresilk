@@ -40,7 +40,7 @@ async function lerCarga(req) {
 }
 
 export async function atenderFiscal(req, {
-  autenticar, revogado, carregar, emitentes, gravar, token, agora = () => new Date(),
+  autenticar, revogado, senhaProvisoria, carregar, emitentes, gravar, token, agora = () => new Date(),
 }) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   try {
@@ -53,6 +53,8 @@ export async function atenderFiscal(req, {
       if (sessao.master !== true || sessao.trocarSenha)
         return responder(403, { erro: 'Acesso exclusivo da Direção.' });
       if ((await revogado(sessao)) !== false) return expirada();
+      if ((await senhaProvisoria(sessao.sub)) !== false)
+        return responder(403, { erro: 'Atualize sua senha antes de consultar o Fiscal.' });
       return responder(200, { meses: (await carregar()).map(mesPublico) });
     }
     if (req.method !== 'POST') return responder(405, { erro: 'Método não permitido.' });

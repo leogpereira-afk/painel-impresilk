@@ -3,7 +3,7 @@
 const empresas = ['impresilk', 'universo'];
 const campos = [
   'nfe', 'nfse', 'revenda', 'producao', 'servicos', 'outras', 'retencoes',
-  'canceladas', 'excluidas', 'revisar', 'competencia',
+  'canceladas', 'canceladasNfe', 'canceladasNfse', 'excluidas', 'revisar', 'competencia',
 ];
 const zerado = () => Object.fromEntries(campos.map(campo => [campo, 0]));
 const chave = (empresa, mes) => empresa + '/' + mes;
@@ -19,13 +19,16 @@ function dataValida(dia) {
   return Number.isFinite(data.getTime()) && data.toISOString().slice(0, 10) === dia;
 }
 
+const valorNfe = d => d.revenda + d.producao + d.outras;
+
 function dadosValidos(d) {
   if (!estrutura(d, campos) || campos.some(k => !Number.isSafeInteger(d[k]) || d[k] < 0))
     return false;
   const notas = d.nfe + d.nfse;
-  const mercadorias = d.revenda + d.producao + d.outras;
+  const mercadorias = valorNfe(d);
   return Number.isSafeInteger(notas + d.excluidas + d.canceladas) &&
     Number.isSafeInteger(mercadorias + d.servicos) &&
+    d.canceladasNfe + d.canceladasNfse === d.canceladas &&
     d.competencia <= notas && d.revisar <= notas &&
     (d.nfe > 0 || mercadorias === 0) && (d.nfse > 0 || d.servicos === 0) &&
     (notas > 0 || d.retencoes === 0);
@@ -100,13 +103,13 @@ export function montarMeses(body, emitentes, anteriores, hoje) {
       const salvo = salvos.get(id);
       if (salvo) {
         exigir(salvo.ate <= limite);
-        // A queda de uma das fontes não pode apagar os totais da outra.
+        // Só novos cancelamentos da própria fonte podem explicar o zeramento.
         const antes = salvo.dados;
-        exigir((!antes.nfe || dados.nfe > 0) && (!antes.nfse || dados.nfse > 0));
         exigir(!(antes.canceladas || antes.excluidas) || recebidos.has(id));
-        exigir(!antes.servicos || dados.servicos > 0);
-        exigir(!(antes.revenda || antes.producao || antes.outras) ||
-          dados.revenda + dados.producao + dados.outras > 0);
+        if (antes.nfe > 0 && (dados.nfe === 0 || (valorNfe(antes) > 0 && valorNfe(dados) === 0)))
+          exigir(dados.canceladasNfe >= antes.canceladasNfe + antes.nfe);
+        if (antes.nfse > 0 && (dados.nfse === 0 || (antes.servicos > 0 && dados.servicos === 0)))
+          exigir(dados.canceladasNfse >= antes.canceladasNfse + antes.nfse);
       }
       resultado.push({ empresa, mes, ate: limite, dados });
     }
