@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useId, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
+  Pencil,
   Check,
   ChevronRight,
   Link2,
@@ -11,22 +11,29 @@ import {
   X,
 } from 'lucide-react';
 import { normalizar } from './organograma-motor.mjs';
-import { caminhoSetor, motivoVinculo } from './vinculos.mjs';
+import { caminhoSetor } from './vinculos.mjs';
+import { listarVinculos } from './multivinculos.mjs';
+import { proposta, motivoEscolha, iniciarVinculo } from './proposta-vinculo.mjs';
+import { CaminhosAdicionais, igualVinculo, PontaPrincipal, rotuloVinculo } from './LinhasAdicionais.jsx';
 import { conexoes } from './conexoes.mjs';
 import { cartao } from './mapa.mjs';
 import './ligacoes-mapa.css';
 
-function BuscaSetor({ setores, origem, escolher }) {
+function BuscaSetor({ setores, origem, escolher, modo, estrutura }) {
   const [busca, buscar] = useState('');
   const [aberta, abrir] = useState(false);
   const lista = setores
     .filter((s) => normalizar(s.nome).includes(normalizar(busca)))
     .map((s) => ({
       ...s,
-      motivo: origem ? motivoVinculo(setores, origem.id, s.id) : '',
+      motivo: origem ? motivoEscolha(estrutura, modo, s.id) : '',
     }))
     .sort((a, b) => Number(!!a.motivo) - Number(!!b.motivo) || a.nome.localeCompare(b.nome, 'pt-BR'));
-  const nome = origem ? 'Buscar superior' : 'Buscar setor de origem';
+  const nome = !origem
+    ? 'Buscar setor de origem'
+    : modo.relacao === 'lateral'
+      ? 'Buscar parceiro'
+      : 'Buscar superior';
   return (
     <div
       className="ov-vx-busca"
@@ -75,22 +82,118 @@ function BuscaSetor({ setores, origem, escolher }) {
   );
 }
 
-function tipoDestino(modo, origem, setores) {
-  if (modo?.tipo !== 'destino' || !origem) return '';
-  if (setores.some((s) => !motivoVinculo(setores, origem.id, s.id))) return '';
-  return origem.pai
-    ? 'Sem outro superior disponível. Você pode remover o vínculo.'
-    : 'Nenhum superior disponível. Os demais setores já estão abaixo deste.';
+function TipoRelacao({ modo, mudar, origem }) {
+  const principal = modo.anterior?.tipo === 'principal';
+  return (
+    <>
+      {!principal && (
+        <label className="ov-vl-tipo">
+          <span>Tipo de vínculo</span>
+          <select
+            aria-label="Tipo de vínculo"
+            value={modo.relacao}
+            onChange={(e) => mudar({ ...modo, relacao: e.target.value })}
+          >
+            {!origem.pai && !modo.anterior && <option value="principal">Chefia principal</option>}
+            <option value="funcional">Chefia funcional</option>
+            <option value="lateral">Colaboração lateral</option>
+          </select>
+        </label>
+      )}
+      {modo.relacao !== 'principal' && (
+        <label className="ov-vl-descricao">
+          <span>Descrição opcional</span>
+          <input
+            aria-label="Descrição opcional"
+            maxLength={120}
+            value={modo.descricao || ''}
+            placeholder="Ex. Apoio nas entregas"
+            onChange={(e) => mudar({ ...modo, descricao: e.target.value })}
+          />
+        </label>
+      )}
+    </>
+  );
 }
 
-export function Faixa({ modo, setores, foco, edicao, mudar, escolher, apontar, voltar, confirmar, aviso }) {
+function Vinculo({ vinculo: v, porId, link, mudar, editar, rotulos, marcado }) {
+  const de = porId.get(v.origemId),
+    para = porId.get(v.destinoId);
+  const base = { id: v.origemId, relacao: v.tipo, anterior: v, descricao: v.descricao };
+  const alterar = v.tipo === 'principal' ? 'Trocar superior principal' : 'Editar vínculo';
+  const nome = de.nome + ' e ' + para.nome;
+  return (
+    <div className="ov-vl-item" data-marcado={marcado || undefined}>
+      <div className="ov-vx-relacao">
+        {rotulos && <span data-tipo={v.tipo}>{rotuloVinculo[v.tipo]}</span>}
+        {link(de)}
+        <span>{v.tipo === 'lateral' ? '↔' : '→'}</span>
+        {link(para)}
+        {rotulos && v.descricao && <small>{v.descricao}</small>}
+      </div>
+      {editar && (
+        <div className="ov-vl-acoes">
+          <button
+            className="ov-btn"
+            aria-label={alterar + ' entre ' + nome}
+            onClick={() =>
+              mudar(
+                v.tipo === 'principal'
+                  ? { ...base, tipo: 'destino' }
+                  : { ...base, tipo: 'previa', pai: v.destinoId }
+              )
+            }
+          >
+            <Pencil />
+            {alterar}
+          </button>
+          <button
+            className="ov-vx-soltar"
+            aria-label={'Remover vínculo entre ' + nome}
+            onClick={() => mudar({ ...base, tipo: 'previa', pai: '' })}
+          >
+            <Link2Off />
+            Remover vínculo
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Faixa({
+  modo,
+  setores,
+  estrutura,
+  foco,
+  edicao,
+  mudar,
+  escolher,
+  apontar,
+  voltar,
+  confirmar,
+  aviso,
+  rotulos = true,
+}) {
   const porId = new Map(setores.map((s) => [s.id, s]));
   const origem = porId.get(modo?.id);
   const superior = porId.get(origem?.pai);
   const destino = porId.get(modo?.pai);
-  const semDestino = tipoDestino(modo, origem, setores);
-  const trilha = caminhoSetor(setores, foco);
+  const anterior = modo?.anterior;
+  const trilha = rotulos ? caminhoSetor(setores, foco) : [];
   const tipo = modo?.tipo;
+  const listando = tipo === 'lista' || tipo === 'linha';
+  const vinculos =
+    listando && origem
+      ? listarVinculos(setores)
+          .filter((v) => v.origemId === origem.id || v.destinoId === origem.id)
+          .sort((a, b) => Number(igualVinculo(b, modo.selecao)) - Number(igualVinculo(a, modo.selecao)))
+      : [];
+  const motivo = tipo === 'previa' ? motivoEscolha(estrutura, modo) : '';
+  const semDestino =
+    tipo === 'destino' && setores.every((s) => motivoEscolha(estrutura, modo, s.id))
+      ? 'Não há outro destino válido para esse tipo de vínculo.'
+      : '';
   const acao = useRef(null);
   useEffect(() => {
     if (!tipo) return;
@@ -99,7 +202,6 @@ export function Faixa({ modo, setores, foco, edicao, mudar, escolher, apontar, v
     const pos = el.getBoundingClientRect();
     if (pos.top < 0 || pos.bottom > window.innerHeight) el.scrollIntoView({ block: 'start' });
   }, [tipo, modo?.id]);
-  const remover = () => escolher('', origem.id);
   const link = (s) => (
     <button
       key={s.id}
@@ -146,15 +248,15 @@ export function Faixa({ modo, setores, foco, edicao, mudar, escolher, apontar, v
             <span className="ov-vx-dica">
               <MousePointer2 />
               {edicao
-                ? 'Mova pelo título. Clique no elo ou arraste-o até o setor superior.'
+                ? 'Mova pelo título. Clique no elo para gerenciar ou arraste um ponto até outro cartão.'
                 : 'Selecione uma linha para ver os setores ligados.'}
             </span>
           )}
         </>
       )}
-      {tipo === 'linha' && origem && superior && (
+      {listando && origem && (
         <>
-          {modo.ids.length > 1 && (
+          {modo.ids?.length > 1 && (
             <label className="ov-vx-multiplas">
               <span>{modo.ids.length} ligações neste trecho</span>
               <select
@@ -176,64 +278,104 @@ export function Faixa({ modo, setores, foco, edicao, mudar, escolher, apontar, v
               </select>
             </label>
           )}
-          <div className="ov-vx-relacao">
-            {link(origem)}
-            <span>responde a</span>
-            {link(superior)}
+          <div className="ov-vx-titulo">
+            <b>Vínculos de {origem.nome}</b>
+            <small>
+              {vinculos.length
+                ? (vinculos.length === 1 ? '1 vínculo' : vinculos.length + ' vínculos') +
+                  ' · Selecione o nome para localizar o setor.'
+                : 'Nenhum vínculo.'}
+            </small>
           </div>
           {edicao && (
-            <>
-              <button className="ov-btn" onClick={() => mudar({ tipo: 'destino', id: origem.id })}>
-                <Link2 />
-                Trocar superior
-              </button>
-              <button className="ov-vx-soltar" onClick={remover}>
-                <Link2Off />
-                Remover vínculo
-              </button>
-            </>
+            <button className="ov-primary" onClick={() => mudar(iniciarVinculo(origem))}>
+              <Link2 />
+              Adicionar vínculo
+            </button>
+          )}
+          {vinculos.length > 0 && (
+            <div className="ov-vl-lista" key={origem.id}>
+              {vinculos.map((v) => (
+                <Vinculo
+                  key={JSON.stringify(v)}
+                  vinculo={v}
+                  porId={porId}
+                  link={link}
+                  mudar={mudar}
+                  editar={edicao}
+                  rotulos={rotulos}
+                  marcado={
+                    igualVinculo(modo.selecao, v) ||
+                    (tipo === 'linha' && v.tipo === 'principal' && v.origemId === origem.id)
+                  }
+                />
+              ))}
+            </div>
           )}
         </>
       )}
       {(tipo === 'origem' || tipo === 'destino') && (
         <>
           <div className="ov-vx-titulo" aria-live="polite">
-            <b>{origem ? 'A quem ' + origem.nome + ' deve responder?' : 'Qual setor você quer conectar?'}</b>
+            <b>
+              {!origem
+                ? 'Qual setor você quer conectar?'
+                : (anterior?.tipo === 'principal' ? 'Trocar superior principal de ' : 'Conectar ') +
+                  origem.nome}
+            </b>
             <small>
               {aviso ||
                 semDestino ||
-                (origem
-                  ? 'Superior atual · ' + (superior?.nome || 'Nenhum')
+                (origem && superior
+                  ? 'Chefia principal atual · ' + superior.nome
                   : 'Selecione um cartão ou busque pelo nome.')}
             </small>
           </div>
-          <BuscaSetor key={origem?.id || 'busca'} setores={setores} origem={origem} escolher={escolher} />
-          {superior && (
-            <button className="ov-vx-soltar" onClick={remover}>
-              <Link2Off />
-              Remover vínculo
-            </button>
-          )}
+          {origem && <TipoRelacao modo={modo} mudar={mudar} origem={origem} />}
+          <BuscaSetor
+            key={origem?.id || 'busca'}
+            setores={setores}
+            estrutura={estrutura}
+            modo={modo}
+            origem={origem}
+            escolher={escolher}
+          />
         </>
       )}
       {tipo === 'previa' && origem && (
         <>
           <div className="ov-vx-titulo" aria-live="polite">
             <b>
-              {origem.nome}
-              {destino
-                ? ' passará a responder ao setor ' + destino.nome + '.'
-                : ' ficará no topo, sem superior.'}
+              {destino ? (anterior ? 'Alterar vínculo' : 'Adicionar vínculo') : 'Remover vínculo'} ·{' '}
+              {rotuloVinculo[modo.relacao]}
             </b>
             <small>
-              Superior atual · {superior?.nome || 'Nenhum'} <ArrowRight /> {destino?.nome || 'Sem superior'} ·
-              Equipe e subordinados mantidos
+              {origem.nome} {modo.relacao === 'lateral' ? '↔' : '→'}{' '}
+              {destino?.nome || porId.get(anterior?.destinoId)?.nome}
+            </small>
+            {anterior && destino && (
+              <small>
+                Anterior · {rotuloVinculo[anterior.tipo]} com {porId.get(anterior.destinoId)?.nome}
+              </small>
+            )}
+            <small>
+              {motivo ||
+                (modo.relacao !== 'principal'
+                  ? 'A chefia principal será mantida.'
+                  : destino
+                    ? 'A equipe e os subordinados serão mantidos.'
+                    : 'O setor ficará sem chefia principal.')}
             </small>
           </div>
-          <button className="ov-btn" onClick={() => mudar({ tipo: 'destino', id: origem.id })}>
-            Trocar destino
-          </button>
-          <button className="ov-primary" onClick={confirmar}>
+          {destino && (
+            <>
+              <TipoRelacao modo={modo} mudar={mudar} origem={origem} />
+              <button className="ov-btn" onClick={() => mudar({ ...modo, tipo: 'destino', pai: undefined })}>
+                Trocar destino
+              </button>
+            </>
+          )}
+          <button className="ov-primary" disabled={!!motivo || !edicao} onClick={confirmar}>
             <Check />
             Confirmar
           </button>
@@ -242,20 +384,31 @@ export function Faixa({ modo, setores, foco, edicao, mudar, escolher, apontar, v
       {modo && (
         <button className="ov-vx-cancelar" onClick={() => mudar(null)}>
           <X />
-          {tipo === 'linha' ? 'Fechar' : 'Cancelar'}
+          {listando ? 'Fechar' : 'Cancelar'}
         </button>
       )}
     </div>
   );
 }
 
-export function Linhas({ setores, mapa, tam, foco, modo, mudar, arrasto, puxando, caminho }) {
+export function Linhas({ setores, mapa, tam, foco, modo, mudar, arrasto, puxando, caminho, rotulos = true }) {
+  const seta = 'ov-mapa-' + useId().replace(/:/g, '');
+  const caixas = useMemo(
+    () =>
+      setores.map((s) => ({
+        ...(arrasto?.id === s.id ? arrasto : mapa[s.id]),
+        id: s.id,
+        w: cartao.w,
+        h: cartao.h,
+      })),
+    [setores, mapa, arrasto]
+  );
   const previa = modo?.tipo === 'previa';
   const atual = modo?.id || foco;
   const destinos = useMemo(() => conexoes(setores, mapa), [setores, mapa]);
-  const proposta = useMemo(
+  const linhaProposta = useMemo(
     () =>
-      previa && modo.pai
+      previa && modo.relacao === 'principal' && modo.pai
         ? conexoes(
             setores.map((s) => (s.id === modo.id ? { ...s, pai: modo.pai } : s)),
             mapa
@@ -270,7 +423,7 @@ export function Linhas({ setores, mapa, tam, foco, modo, mudar, arrasto, puxando
     const filho = arrasto?.id === s.id ? arrasto : mapa[s.id];
     const pai = arrasto?.id === s.pai ? arrasto : mapa[s.pai];
     const classe =
-      previa && s.id === modo.id
+      previa && modo.anterior?.tipo === 'principal' && s.id === modo.id
         ? 'ov-vx-antiga'
         : s.id === atual || s.pai === atual
           ? 'ativo'
@@ -281,12 +434,17 @@ export function Linhas({ setores, mapa, tam, foco, modo, mudar, arrasto, puxando
       <path
         key={s.id}
         data-linha={s.id}
+        data-origem={s.id}
+        data-destino={s.pai}
+        data-tipo="principal"
+        markerStart={'url(#' + seta + ')'}
         d={tocado ? caminho(pai, filho) : destinos[s.id]}
         className={classe}
       />
     );
   };
-  const selecionavel = !arrasto && !puxando && (!modo || modo.tipo === 'linha');
+  const selecionavel = !arrasto && !puxando && (!modo || modo.tipo === 'linha' || modo.tipo === 'lista');
+  const porta = puxando?.face || [cartao.w - 20, 19];
   return (
     <svg
       className="ov-wires"
@@ -295,12 +453,13 @@ export function Linhas({ setores, mapa, tam, foco, modo, mudar, arrasto, puxando
       role="group"
       aria-label="Ligações no mapa"
     >
+      <PontaPrincipal id={seta} />
       {ativos.filter((s) => s.id !== atual && s.pai !== atual).map(visual)}
       {ativos.filter((s) => s.id === atual || s.pai === atual).map(visual)}
-      {proposta && <path d={proposta} className="ov-vx-proposta" />}
+      {linhaProposta && <path d={linhaProposta} className="ov-vx-proposta" />}
       {origem && (
         <path
-          d={'M' + (origem.x + cartao.w - 20) + ' ' + (origem.y + 19) + ' L' + puxando.x + ' ' + puxando.y}
+          d={'M' + (origem.x + porta[0]) + ' ' + (origem.y + porta[1]) + ' L' + puxando.x + ' ' + puxando.y}
           className="ov-vx-proposta"
         />
       )}
@@ -315,7 +474,9 @@ export function Linhas({ setores, mapa, tam, foco, modo, mudar, arrasto, puxando
               className="ov-vx-toque"
               role="button"
               tabIndex={0}
-              aria-label={s.nome + ' responde a ' + setores.find((p) => p.id === s.pai)?.nome}
+              aria-label={
+                s.nome + (rotulos ? ' responde a ' : ' → ') + setores.find((p) => p.id === s.pai)?.nome
+              }
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -330,9 +491,24 @@ export function Linhas({ setores, mapa, tam, foco, modo, mudar, arrasto, puxando
                   .map((el) => el.dataset.elo);
                 abrir([...new Set([s.id, ...ids])]);
               }}
-            />
+            >
+              {rotulos && (
+                <title>
+                  {s.nome} → {setores.find((p) => p.id === s.pai)?.nome} · Chefia principal
+                </title>
+              )}
+            </path>
           );
         })}
+      <CaminhosAdicionais
+        setores={setores}
+        caixas={caixas}
+        foco={atual}
+        rotulos={rotulos}
+        previa={previa && modo.pai ? proposta(modo) : null}
+        removendo={previa && modo.anterior}
+        selecionar={selecionavel ? (v) => mudar({ tipo: 'lista', id: v.origemId, selecao: v }) : null}
+      />
     </svg>
   );
 }

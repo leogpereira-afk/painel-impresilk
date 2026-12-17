@@ -1,4 +1,5 @@
 import { aplicarMapa } from './mapa.mjs';
+import { motivoMultivinculo } from './multivinculos.mjs';
 
 export function caminhoSetor(setores, id) {
   const porId = new Map(setores.map((s) => [s.id, s]));
@@ -25,7 +26,8 @@ export function motivoVinculo(setores, idFilho, idPai) {
   if (caminho.some((s) => s.id === idFilho))
     return 'Um setor subordinado não pode ser o superior deste setor.';
   if (filho.pai === idPai) return 'Este setor já é o superior atual.';
-  return '';
+  const relacao = (destinoId) => ({ origemId: idFilho, destinoId, tipo: 'principal' });
+  return motivoMultivinculo(setores, relacao(idPai), filho.pai ? relacao(filho.pai) : null);
 }
 
 export function salvarMapa(estado, mapa, pais, em) {

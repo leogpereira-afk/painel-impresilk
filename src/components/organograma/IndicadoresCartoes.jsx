@@ -170,7 +170,9 @@ function Linha({ rotulo, valor, qtd, tipo }) {
 
 export function TotalSetor({ setor }) {
   const consulta = useIndicadores();
-  if (!consulta || !setor.efetivo) return null;
+  const c = setor.campos;
+  const salarios = (!c || c.salarios) && !setor.parcialVisao;
+  if (!consulta || !setor.efetivo || setor.resumido || (!salarios && !c?.vendas && !c?.entregas)) return null;
   const total = consulta.totais.get(setor.id);
   if (!total)
     return (
@@ -184,7 +186,7 @@ export function TotalSetor({ setor }) {
     );
   return (
     <span className="orc-setor">
-      <Linha
+      {salarios && <Linha
         tipo="salarios"
         rotulo={
           <>
@@ -198,15 +200,16 @@ export function TotalSetor({ setor }) {
           </>
         }
         valor={total.salarios}
-      />
-      <Linha tipo="vendas" rotulo="Vendas" valor={total.vendas} />
-      <Linha tipo="entregas" rotulo="Entregas" valor={total.entregas} />
+      />}
+      {(!c || c.vendas) && <Linha tipo="vendas" rotulo="Vendas" valor={total.vendas} />}
+      {(!c || c.entregas) && <Linha tipo="entregas" rotulo="Entregas" valor={total.entregas} />}
     </span>
   );
 }
 
-export function ResultadoPessoa({ id }) {
+export function ResultadoPessoa({ id, campos: c }) {
   const consulta = useIndicadores();
+  if (c && !c.entregas && !c.vendas) return null;
   const resultado = consulta?.pessoas.get(id);
   if (!resultado)
     return consulta && !consulta.dados && !consulta.erro ? (
@@ -217,18 +220,18 @@ export function ResultadoPessoa({ id }) {
   const semEntregas = consulta.dados.entregasPendentes == null;
   return (
     <span className="orc-pessoa">
-      <Linha
+      {(!c || c.vendas) && <Linha
         tipo="vendas"
         rotulo="Vendas"
         qtd={semVendas ? null : vendas?.quantidade}
         valor={valorPessoa(vendas, true, semVendas)}
-      />
-      <Linha
+      />}
+      {(!c || c.entregas) && <Linha
         tipo="entregas"
         rotulo="Entregas"
         qtd={semEntregas ? null : entregas?.quantidade}
         valor={valorPessoa(entregas, false, semEntregas)}
-      />
+      />}
     </span>
   );
 }

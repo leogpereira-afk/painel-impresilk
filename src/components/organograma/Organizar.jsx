@@ -35,7 +35,10 @@ import { Card } from './Visoes.jsx';
 import { Iniciais } from './Detalhe.jsx';
 import Competencias from './Competencias.jsx';
 import { Linhas, Faixa } from './LigacoesMapa.jsx';
-import { motivoVinculo, salvarMapa } from './vinculos.mjs';
+import { salvarMapa } from './vinculos.mjs';
+import { salvarVinculo } from './multivinculos.mjs';
+import { proposta, motivoEscolha, iniciarVinculo, porArraste } from './proposta-vinculo.mjs';
+import { LegendaVinculos } from './LinhasAdicionais.jsx';
 import {
   avancarMapa,
   voltarMapa,
@@ -82,6 +85,13 @@ function EstadoGravacao({ envio, servico }) {
     </span>
   );
 }
+const portas = {
+  superior: [cartao.w / 2, 0],
+  direita: [cartao.w, cartao.h / 2],
+  inferior: [cartao.w / 2, cartao.h],
+  esquerda: [0, cartao.h / 2],
+};
+
 export function Mapa({
   setores,
   estado,
@@ -93,31 +103,45 @@ export function Mapa({
   podeOrganizar,
   destacarId,
   servico,
+  campos,
+  No,
+  gerenciar,
+  abrirVinculos,
+  aoMoverPrivado,
+  zoomInicial,
+  aoZoom,
+  enquadramento,
 }) {
   const caixa = useRef(null),
     inicio = useRef(null);
   const [largura, medir] = useState(1150),
-    [zoom, ampliar] = useState(null);
+    [zoom, ampliar] = useState(zoomInicial > 0 ? zoomInicial : null);
+  const edicao = !!aoAutomatico;
+  const Cartao = edicao ? Card : No || Card;
+  const estrutura = edicao ? estado.setores : setores;
+  const rotulos = edicao || campos?.rotulos !== false;
   const [erro, avisar] = useState(''),
     [arrasto, deslocar] = useState(null);
   const [passos, gravar] = useState(inicioMapa);
-  const pasta = useMemo(() => historicoDoMapa(passos, estado.setores), [passos, estado.setores]);
+  const pasta = useMemo(() => historicoDoMapa(passos, estrutura), [passos, estrutura]);
   const [foco, selecionar] = useState('');
   const [sobre, realcar] = useState('');
   const [voltas, lembrar] = useState([]);
   const [modo, definirModo] = useState(null);
   const [puxando, tracar] = useState(null);
   const elo = useRef(null);
-  const mapa = useMemo(() => malha(estado.setores), [estado.setores]);
-  const edicao = !!aoAutomatico;
+  const mapa = useMemo(() => malha(estrutura), [estrutura]);
   const pan = useRef(null),
     ancora = useRef(null),
     iniciou = useRef(false);
   const escolhendo = modo?.tipo === 'destino' || modo?.tipo === 'origem';
   const ativo = puxando?.id || modo?.id || arrasto?.id || sobre || foco;
   const destinoArrasto = puxando?.destino;
-  const motivoArrasto = destinoArrasto && motivoVinculo(setores, puxando.id, destinoArrasto);
-  const editarLigacao = edicao && !salvando;
+  const motivoArrasto =
+    destinoArrasto &&
+    motivoEscolha(estrutura, porArraste(estrutura, puxando.id, destinoArrasto), destinoArrasto);
+  const bloqueado = salvando || !!envio?.erro;
+  const editarLigacao = edicao && !bloqueado;
   const tam = dimensoes(mapa);
   const escala = zoom ?? Math.min(1.1, Math.max(largura < 700 ? 0.72 : 0.6, largura / tam.width));
   useEffect(() => {
@@ -129,13 +153,18 @@ export function Mapa({
   }, []);
   useEffect(() => {
     if (!caixa.current || iniciou.current || caixa.current.clientWidth !== largura) return;
-    const raiz = setores.find((s) => !s.pai);
+    if (!edicao && enquadramento) {
+      caixa.current.scrollTo(enquadramento.x, enquadramento.y);
+      iniciou.current = true;
+      return;
+    }
+    const raiz = setores.find((s) => !mapa[s.pai]);
     if (!raiz || !mapa[raiz.id]) return;
     iniciou.current = true;
     const pos = mapa[raiz.id];
     caixa.current.scrollLeft = (pos.x + cartao.w / 2) * escala - largura / 2;
     caixa.current.scrollTop = Math.max(0, pos.y * escala - 25);
-  }, [escala, largura, mapa, setores]);
+  }, [escala, largura, mapa, setores, edicao, enquadramento]);
   useEffect(() => {
     if (!ancora.current || !caixa.current) return;
     const { x, y } = ancora.current;
@@ -146,7 +175,12 @@ export function Mapa({
   useEffect(() => {
     if (!modo?.id) return;
     const origem = setores.find((s) => s.id === modo.id);
-    if (!origem || (modo.pai && !mapa[modo.pai]) || (modo.tipo === 'linha' && !origem.pai)) {
+    if (
+      !origem ||
+      (modo.anterior && !mapa[modo.anterior.destinoId]) ||
+      (modo.pai && !mapa[modo.pai]) ||
+      (modo.tipo === 'linha' && !origem.pai)
+    ) {
       definirModo(null);
       avisar('Os setores foram atualizados. Escolha novamente a ligação.');
     }
@@ -201,37 +235,46 @@ export function Mapa({
     }
     aplicar(novo, {}, automatico);
   }
-  function escolher(destino, id = modo?.id) {
+  function escolher(destino, idArraste) {
     if (!editarLigacao) return;
-    if (!id) return mudar({ tipo: 'destino', id: destino });
-    const motivo = motivoVinculo(setores, id, destino);
+    if (!idArraste && !modo?.id) return mudar(iniciarVinculo(estrutura.find((s) => s.id === destino)));
+    const base = idArraste ? porArraste(estrutura, idArraste, destino) : modo;
+    const motivo = motivoEscolha(estrutura, base, destino);
     if (motivo) {
-      mudar({ tipo: 'destino', id });
+      mudar(base);
       avisar(motivo);
       return;
     }
-    mudar({ tipo: 'previa', id, pai: destino });
+    mudar({ ...base, tipo: 'previa', pai: destino });
   }
   function confirmar() {
     if (!editarLigacao || modo?.tipo !== 'previa') return;
-    const { id, pai } = modo;
-    const motivo = motivoVinculo(setores, id, pai);
+    const motivo = motivoEscolha(estrutura, modo);
     if (motivo) return avisar(motivo);
-    aplicar(mapa, { [id]: pai });
-    selecionar(id);
+    try {
+      const novo = salvarVinculo(estado, proposta(modo), modo.anterior, agora());
+      const proximo = avancarMapa(pasta, fotoMapa(novo.setores));
+      aoAutomatico(novo);
+      gravar(proximo);
+      mudar(null);
+      selecionar(modo.id);
+    } catch (e) {
+      avisar(e.message);
+    }
   }
-  function pegarElo(e, id) {
+  function pegarElo(e, id, face) {
     if (!editarLigacao || e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    elo.current = { id, x: e.clientX, y: e.clientY, pointer: e.pointerId };
+    elo.current = { id, face, x: e.clientX, y: e.clientY, pointer: e.pointerId };
   }
   function puxarElo(e, soltar = false) {
     const f = elo.current;
     if (!f || f.pointer !== e.pointerId) return;
     if (soltar) elo.current = null;
     if (!f.movido && Math.hypot(e.clientX - f.x, e.clientY - f.y) < 5) {
-      if (soltar) mudar({ tipo: 'destino', id: f.id });
+      if (soltar)
+        mudar(f.face ? iniciarVinculo(estrutura.find((s) => s.id === f.id)) : { tipo: 'lista', id: f.id });
       return;
     }
     f.movido = true;
@@ -252,6 +295,7 @@ export function Mapa({
     const origem = painel.querySelector('.ov-paper').getBoundingClientRect();
     tracar({
       id: f.id,
+      face: f.face,
       destino: id,
       x: (e.clientX - origem.left) / escala,
       y: (e.clientY - origem.top) / escala,
@@ -263,12 +307,17 @@ export function Mapa({
   }
   function mexer(id, x, y) {
     const novo = mover(mapa, id, x, y);
-    if (novo !== mapa) aplicar(novo);
-    else if (Math.abs(x - mapa[id].x) + Math.abs(y - mapa[id].y) > 16)
+    if (novo !== mapa) {
+      if (edicao) aplicar(novo);
+      else {
+        avisar('');
+        aoMoverPrivado?.(novo);
+      }
+    } else if (Math.abs(x - mapa[id].x) + Math.abs(y - mapa[id].y) > 16)
       avisar('Espaço ocupado. Solte no centro de outro cartão para trocar de lugar.');
   }
   function comecar(ev, id) {
-    if (modo || salvando || !ev.isPrimary || ev.button !== 0) return;
+    if (modo || bloqueado || !ev.isPrimary || ev.button !== 0) return;
     ev.preventDefault();
     ev.currentTarget.setPointerCapture(ev.pointerId);
     selecionar(id);
@@ -322,6 +371,21 @@ export function Mapa({
     centralizar(id);
     caixa.current.scrollIntoView({ block: 'nearest' });
   };
+  const iniciouVinculos = useRef('');
+  useEffect(() => {
+    if (
+      edicao &&
+      abrirVinculos &&
+      iniciouVinculos.current !== abrirVinculos &&
+      mapa[abrirVinculos] &&
+      caixa.current?.clientWidth === largura
+    ) {
+      iniciouVinculos.current = abrirVinculos;
+      centralizar(abrirVinculos);
+      mudar({ tipo: 'lista', id: abrirVinculos });
+    }
+    if (!abrirVinculos) iniciouVinculos.current = '';
+  }, [edicao, abrirVinculos, mapa, largura, centralizar]);
   const ultimoDetalhe = useRef('');
   useEffect(() => {
     if (destacarId && destacarId !== ultimoDetalhe.current && mapa[destacarId]) {
@@ -346,9 +410,14 @@ export function Mapa({
       y: Math.min(tam.height / 2 + el.scrollTop / escala, (el.scrollTop + el.clientHeight / 2) / escala),
     };
     ampliar(valor);
+    aoZoom?.(valor);
   };
   const comecarPan = (e) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button, .ov-place, [data-elo]'))
+    if (
+      e.pointerType !== 'mouse' ||
+      e.button !== 0 ||
+      e.target.closest('button, .ov-place, [data-elo], [data-elo-extra]')
+    )
       return;
     const el = caixa.current,
       box = el.getBoundingClientRect();
@@ -365,7 +434,7 @@ export function Mapa({
   const alvo = arrasto ? mover(mapa, arrasto.id, arrasto.x, arrasto.y) : mapa;
   const troca = arrasto && Object.keys(mapa).find((id) => id !== arrasto.id && alvo[id] !== mapa[id]);
 
-  const ocupado = salvando || !!modo || !!arrasto || !!puxando;
+  const ocupado = bloqueado || !!modo || !!arrasto || !!puxando;
   const posZoom = Math.round(escala * 100);
   return (
     <div className="ov-map" data-conectando={escolhendo ? 'sim' : undefined}>
@@ -385,7 +454,9 @@ export function Mapa({
             title="Encaixar mapa"
             onClick={() => {
               ancora.current = null;
-              ampliar(Math.min(1.1, largura / tam.width, (window.innerHeight * 0.8 - 6) / tam.height));
+              const valor = Math.min(1.1, largura / tam.width, (window.innerHeight * 0.8 - 6) / tam.height);
+              ampliar(valor);
+              aoZoom?.(valor);
               caixa.current.scrollTo(0, 0);
             }}
           >
@@ -411,9 +482,9 @@ export function Mapa({
           <div className="ov-actions">
             <button
               className="ov-btn ov-vx-iniciar"
-              aria-pressed={!!modo && modo.tipo !== 'linha'}
-              disabled={salvando}
-              onClick={() => mudar(modo && modo.tipo !== 'linha' ? null : { tipo: 'origem' })}
+              aria-pressed={escolhendo || modo?.tipo === 'previa'}
+              disabled={bloqueado}
+              onClick={() => mudar(escolhendo || modo?.tipo === 'previa' ? null : { tipo: 'origem' })}
             >
               <Link2 />
               Conectar setores
@@ -443,25 +514,32 @@ export function Mapa({
             <EstadoGravacao envio={envio} servico={servico} />
           </div>
         ) : (
-          <div className="ov-actions">
-            <button className="ov-btn" onClick={() => ir('Organograma', true)}>
-              <Network />
-              Hierarquia
-            </button>
-            {podeOrganizar && (
-              <button className="ov-btn" onClick={() => ir('Organizar', true)}>
-                <Move />
-                Organizar
-              </button>
-            )}
-          </div>
+          (!campos || podeOrganizar) && (
+            <div className="ov-actions">
+              {!campos && (
+                <button className="ov-btn" onClick={() => ir('Organograma', true)}>
+                  <Network />
+                  Hierarquia
+                </button>
+              )}
+              {podeOrganizar && (
+                <button className="ov-btn" onClick={() => ir('Organizar', true)}>
+                  <Move />
+                  Organizar
+                </button>
+              )}
+            </div>
+          )
         )}
       </div>
+      {(edicao || campos?.legenda !== false) && <LegendaVinculos setores={setores} />}
       <Faixa
         modo={modo}
+        estrutura={estrutura}
+        rotulos={rotulos}
         setores={setores}
         foco={ativo}
-        edicao={edicao}
+        edicao={editarLigacao}
         mudar={mudar}
         escolher={escolher}
         apontar={apontar}
@@ -512,6 +590,7 @@ export function Mapa({
               arrasto={arrasto}
               puxando={puxando}
               caminho={caminho}
+              rotulos={rotulos}
             />
             {setores.map((s) => (
               <div
@@ -533,7 +612,7 @@ export function Mapa({
                   if (e.pointerType === 'mouse' && !modo && !arrasto && !puxando) realcar(s.id);
                 }}
                 onPointerLeave={() => {
-                  if (foco) realcar('');
+                  realcar('');
                 }}
                 onFocus={() => {
                   if (!modo) {
@@ -547,7 +626,8 @@ export function Mapa({
                 style={{ width: cartao.w, height: cartao.h, left: plano[s.id].x, top: plano[s.id].y }}
               >
                 <div className="ov-vx-face" inert={modo && modo.tipo !== 'linha' ? '' : undefined}>
-                  <Card
+                  <Cartao
+                    campos={campos}
                     s={s}
                     detalhar={(s) => {
                       mudar(null);
@@ -557,11 +637,11 @@ export function Mapa({
                   />
                 </div>
                 {troca === s.id && <span className="ov-trocar-msg">Trocar de lugar</span>}
-                {edicao && (
+                {(edicao || aoMoverPrivado) && (
                   <button
                     type="button"
                     className="ov-grip"
-                    disabled={!!modo || salvando}
+                    disabled={!!modo || bloqueado}
                     aria-label={'Mover ' + s.nome}
                     title={'Mover ' + s.nome}
                     onPointerDown={(e) => comecar(e, s.id)}
@@ -576,7 +656,7 @@ export function Mapa({
                       deslocar(null);
                     }}
                     onKeyDown={(e) => {
-                      if (!atalhos[e.key] || salvando) return;
+                      if (!atalhos[e.key] || bloqueado) return;
                       e.preventDefault();
                       selecionar(s.id);
                       const [px, py] = atalhos[e.key];
@@ -595,22 +675,58 @@ export function Mapa({
                   <button
                     type="button"
                     className="ov-vx-elo"
-                    title={s.pai ? 'Alterar vínculo' : 'Conectar'}
-                    aria-label={(s.pai ? 'Alterar vínculo de ' : 'Conectar ') + s.nome}
-                    disabled={!!modo || salvando}
+                    title="Gerenciar vínculos"
+                    aria-label={'Gerenciar vínculos de ' + s.nome}
+                    disabled={!!modo || bloqueado}
                     onPointerDown={(e) => pegarElo(e, s.id)}
                     onPointerMove={(e) => puxarElo(e)}
                     onPointerUp={(e) => puxarElo(e, true)}
                     onLostPointerCapture={soltarElo}
                     onPointerCancel={soltarElo}
                     onClick={(e) => {
-                      if (e.detail === 0) mudar({ tipo: 'destino', id: s.id });
+                      if (e.detail === 0) mudar({ tipo: 'lista', id: s.id });
                     }}
                   >
                     <Link2 />
                   </button>
                 )}
-                {escolhendo && <EscolherCartao modo={modo} setor={s} setores={setores} escolher={escolher} />}
+                {!edicao && gerenciar && (
+                  <button
+                    type="button"
+                    className="ov-vx-elo"
+                    title="Gerenciar vínculos"
+                    aria-label={'Gerenciar vínculos de ' + s.nome}
+                    onClick={() => gerenciar(s)}
+                  >
+                    <Link2 />
+                  </button>
+                )}
+                {edicao &&
+                  !modo &&
+                  Object.entries(portas).map(([nome, face]) => (
+                    <button
+                      type="button"
+                      className="ov-vl-porta"
+                      key={nome}
+                      data-face={nome}
+                      tabIndex={-1}
+                      aria-label={'Adicionar vínculo de ' + s.nome + ' pela face ' + nome}
+                      title="Adicionar vínculo"
+                      disabled={bloqueado}
+                      style={{ left: face[0], top: face[1] }}
+                      onPointerDown={(e) => pegarElo(e, s.id, face)}
+                      onPointerMove={(e) => puxarElo(e)}
+                      onPointerUp={(e) => puxarElo(e, true)}
+                      onLostPointerCapture={soltarElo}
+                      onPointerCancel={soltarElo}
+                      onClick={(e) => {
+                        if (!e.detail) mudar(iniciarVinculo(s));
+                      }}
+                    />
+                  ))}
+                {escolhendo && (
+                  <EscolherCartao modo={modo} setor={s} setores={estrutura} escolher={escolher} />
+                )}
               </div>
             ))}
           </div>
@@ -633,9 +749,13 @@ export function Mapa({
   );
 }
 function EscolherCartao({ modo, setor, setores, escolher }) {
-  const motivo = modo.id && motivoVinculo(setores, modo.id, setor.id);
+  const motivo = modo.id && motivoEscolha(setores, modo, setor.id);
   const atual = setores.find((s) => s.id === modo.id);
-  const nome = modo.id ? 'Escolher superior ' : 'Escolher origem ';
+  const nome = !modo.id
+    ? 'Escolher origem '
+    : modo.relacao === 'lateral'
+      ? 'Escolher parceiro '
+      : 'Escolher superior ';
   return (
     <button
       className="ov-vx-alvo"
@@ -904,6 +1024,11 @@ function Distribuicao({ estado, setores, aoAutomatico, editar, salvando, somente
   );
 }
 export function Organizar({ secao, mudar, ...props }) {
+  const [origem, vincular] = useState(props.abrirVinculos);
+  function irPara(nome, setorId) {
+    vincular(setorId);
+    mudar(nome);
+  }
   const somenteRH = props.servico?.somenteRH;
   const secoes = {
     Cartões: LayoutGrid,
@@ -922,7 +1047,7 @@ export function Organizar({ secao, mudar, ...props }) {
         </div>
         <div className="ov-seg">
           {Object.entries(secoes).map(([nome, Icon]) => (
-            <button key={nome} aria-pressed={atual === nome} onClick={() => mudar(nome)}>
+            <button key={nome} aria-pressed={atual === nome} onClick={() => irPara(nome)}>
               <Icon />
               {nome}
             </button>
@@ -930,11 +1055,11 @@ export function Organizar({ secao, mudar, ...props }) {
         </div>
       </div>
       {atual === 'Cartões' ? (
-        <CartoesSetores {...props}>
+        <CartoesSetores {...props} gerenciarVinculos={(id) => irPara('Mapa livre', id)}>
           <EstadoGravacao envio={props.envio} servico={props.servico} />
         </CartoesSetores>
       ) : atual === 'Mapa livre' ? (
-        <Mapa {...props} />
+        <Mapa {...props} abrirVinculos={origem} />
       ) : atual === 'Equipes' ? (
         <Distribuicao {...props} somenteRH={somenteRH} />
       ) : atual === 'Competências' ? (

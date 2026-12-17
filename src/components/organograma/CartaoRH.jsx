@@ -11,7 +11,7 @@ function Pessoa({ p, s, gestao = false, compacto = false }) {
   const identificacao = [
     p.nome,
     p.cargo,
-    origem(p),
+    s.campos?.sugestoes === false ? '' : origem(p),
     p.ausente ? 'Ausente' : '',
     p.semEmpresa ? 'Sem empresa informada' : '',
   ]
@@ -19,28 +19,36 @@ function Pessoa({ p, s, gestao = false, compacto = false }) {
     .join(' · ');
   const proposta = sugerida(p);
   return (
-    <span className={'rh-individuo' + (gestao ? ' rh-chefe' : '')} title={identificacao}>
-      <Iniciais foto={p.foto} nome={p.nome} />
+    <span data-pessoa={p.id} className={'rh-individuo' + (gestao ? ' rh-chefe' : '')} title={identificacao}>
+      {s.campos?.fotos !== false && <Iniciais foto={p.foto} nome={p.nome} />}
       <span className="rh-nome">
         {gestao && (
           <small>
             <Icone aria-hidden="true" />
-            {s.id === 'diretoria' && p.cargo === 'Diretor' ? 'Diretor' : funcao}
+            {s.campos?.cargos === false ? 'Liderança' : s.id === 'diretoria' && p.cargo === 'Diretor' ? 'Diretor' : funcao}
           </small>
         )}
         <strong>
           {p.nome}
           {proposta && <i className="rh-sugestao" aria-label="Setor proposto" title={origem(p)} />}
         </strong>
-        {((!gestao && !compacto) || (s.id === 'diretoria' && !gestao)) && <small>{p.cargo}</small>}
+        {(s.expandido || (!gestao && !compacto) || (s.id === 'diretoria' && !gestao)) && p.cargo && <small>{p.cargo}</small>}
         {p.ausente && <em>Ausente</em>}
         {p.semEmpresa && <em>Empresa não informada</em>}
-        <ResultadoPessoa id={p.rhId} />
+        <ResultadoPessoa id={p.rhId} campos={s.campos} />
       </span>
     </span>
   );
 }
 export function Lotacao({ s }) {
+  const c = s.campos;
+  if (c && (s.parcialVisao || !c.quantidades || !c.lotacao || !c.vagas)) {
+    if (!c.quantidades && !c.lotacao) return null;
+    return <span className="ov-lotacao"><span><UsersRound />
+      {[c.quantidades && (s.efetivo + (s.efetivo === 1 ? ' pessoa' : ' pessoas')),
+        c.lotacao && (s.alvo + ' previstas')].filter(Boolean).join(' · ')}
+    </span></span>;
+  }
   const previstos = s.alvo > 0;
   const aviso = s.faltam
     ? s.faltam + ' a preencher'
@@ -67,6 +75,8 @@ export function Lotacao({ s }) {
 }
 
 export default function CartaoRH({ s, detalhar, raiz }) {
+  const c = s.campos;
+  const mostrar = !c || c.nomes || c.fotos || c.cargos || c.vendas || c.entregas;
   const gestores = chefias(s),
     demais = s.equipe.filter((p) => !gestores.includes(p));
   const vagas = s.vagas.reduce((n, v) => n + v.quantidade, 0);
@@ -77,7 +87,7 @@ export default function CartaoRH({ s, detalhar, raiz }) {
       className={'ov-node rh-cartao' + (raiz ? ' ov-root' : '')}
       onClick={() => detalhar(s)}
       aria-label={'Abrir ' + s.nome}
-      aria-description={[quadroDoSetor(s), ...s.equipe.map((p) => p.nome)].join('. ')}
+      aria-description={[!c ? quadroDoSetor(s) : '', ...s.equipe.map((p) => p.nome)].filter(Boolean).join('. ')}
       data-area={s.area}
       data-farol={s.cor}
       data-setor={s.id}
@@ -94,8 +104,9 @@ export default function CartaoRH({ s, detalhar, raiz }) {
         )}
         <ChevronRight aria-hidden="true" />
       </span>
+      {!s.resumido && <>
       <TotalSetor setor={s} />
-      <span className="rh-corpo">
+      {mostrar && (!!s.equipe.length || !s.parcialVisao) && <span className="rh-corpo">
         {gestores.length > 0 && (
           <span className="rh-chefia">
             {gestores.map((p) => (
@@ -110,18 +121,18 @@ export default function CartaoRH({ s, detalhar, raiz }) {
             ))}
           </span>
         )}
-        {!s.efetivo && (
+        {!s.efetivo && (!c || c.pessoas) && (
           <span className="rh-vazio">
             <UserRoundPlus />
             Sem pessoa vinculada
           </span>
         )}
-      </span>
+      </span>}
       {(s.equipes?.length > 0 || vagas > 0 || s.cap.sugerir) && (
         <span className="rh-extras">
           {!!s.equipes?.length && (
             <span>
-              <Network /> {s.equipes.length} {s.equipes.length === 1 ? 'equipe' : 'equipes'}
+              <Network /> {s.expandido ? s.equipes.map(g => g.nome).join(' · ') : s.equipes.length + (s.equipes.length === 1 ? ' equipe' : ' equipes')}
             </span>
           )}
           {vagas > 0 && (
@@ -133,6 +144,7 @@ export default function CartaoRH({ s, detalhar, raiz }) {
         </span>
       )}
       <Lotacao s={s} />
+      </>}
     </button>
   );
 }

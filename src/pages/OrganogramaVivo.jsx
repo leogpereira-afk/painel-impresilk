@@ -33,7 +33,6 @@ import { API } from '../lib/api.js';
 import { comCracha, getToken } from '../lib/sessao.js';
 import { registrar, revalidarAtribuicoes } from '../components/organograma/estrutura.mjs';
 import {
-  Arvore,
   Vagas,
   Cobertura,
   Historico,
@@ -45,8 +44,9 @@ import Editores, { tituloEditor } from '../components/organograma/Editores.jsx';
 import { Detalhe, Iniciais, quando } from '../components/organograma/Detalhe.jsx';
 import '../components/organograma/organograma.css';
 import Reuniao from '../components/organograma/Reuniao.jsx';
-import { Organizar, Mapa } from '../components/organograma/Organizar.jsx';
-import { Imprimir } from '../components/organograma/Impressao.jsx';
+import { Organizar } from '../components/organograma/Organizar.jsx';
+import { useVisaoPessoal } from '../components/organograma/useVisaoPessoal.js';
+import VisaoMapa from '../components/organograma/VisaoMapa.jsx';
 import '../components/organograma/lideranca.css';
 
 import { BarraCartoes, QuadroComIndicadores } from '../components/organograma/IndicadoresCartoes.jsx';
@@ -202,7 +202,7 @@ function Quadro({ servico, usuario }) {
     };
   }, [fila]);
   const [secao, mudar] = useState('Cartões');
-  const [visao, modo] = useState('auto');
+  const [destinoVinculos, vincular] = useState('');
   const [equipesPendentes, marcarEquipes] = useState(false);
   useEffect(() => {
     if (!servico.nuvem || !(pendente || equipesPendentes || salvando)) return;
@@ -301,7 +301,11 @@ function Quadro({ servico, usuario }) {
       })),
     [leitura, base]
   );
-  const mapaAtivo = visao === 'livre' || (visao === 'auto' && setores.some((s) => !!s.posicao));
+  const preferencias = useVisaoPessoal(usuario, setores);
+  const noMapa = aba === 'Organograma';
+  const campos = noMapa ? preferencias.v.campos : null;
+  const recorte = noMapa ? preferencias.expandidos : setores;
+  const modo = modo => preferencias.alterar({modo,lista:false});
 
   function navegar(destino, confirmado = false) {
     if (salvando && !confirmado) return;
@@ -324,7 +328,9 @@ function Quadro({ servico, usuario }) {
   function abrir(nome, f = '') {
     if (salvando) return;
     if (nome !== aba) fila.antecipar();
+    vincular('');
     if (nome === 'Organizar' && aba !== nome) mudar('Cartões');
+    if (nome === 'Organograma' && f) preferencias.alterar({filtro:f});
     if (nome === 'Organograma' && f) modo('arvore');
     selecionar(nome);
     filtrar(f);
@@ -459,9 +465,9 @@ function Quadro({ servico, usuario }) {
       )
     : [];
   const titulo = editor ? tituloEditor(editor.tipo, editor.obj) : atual?.nome || painel?.nome;
-  const avisos = setores.filter((s) => s.cor === 'amarelo').length,
-    criticos = setores.filter((s) => s.cor === 'vermelho').length;
-  const soma = (fn) => setores.reduce((n, s) => n + fn(s), 0);
+  const avisos = recorte.filter((s) => s.cor === 'amarelo').length,
+    criticos = recorte.filter((s) => s.cor === 'vermelho').length;
+  const soma = (fn) => recorte.reduce((n, s) => n + fn(s), 0);
   const cadastro = base?.cadastro;
   const [inicioResultados, definirInicio] = useState({});
   const resultados =
@@ -471,25 +477,25 @@ function Quadro({ servico, usuario }) {
           abrir('Custos e resultados');
         }
       : null;
-  const exibirVagasRH = gerirRH && !reuniao;
+  const exibirVagasRH = gerirRH && !reuniao && (!noMapa || (campos.vagas && !preferencias.restrita));
   const vagasRH = erro ? null : base?.vagasRH;
   const recrutamento = exibirVagasRH && resumoVagasRH(vagasRH);
   const resumo = [
     [
       'Pessoas',
       soma((s) => s.efetivo),
-      soma((s) => s.alvo) +
-        (cadastro ? ' posições previstas' : ' previstas · ' + setores.length + ' setores'),
+      campos?.lotacao === false ? 'No recorte' : soma((s) => s.alvo) +
+        (cadastro ? ' posições previstas' : ' previstas · ' + recorte.length + ' setores'),
       UsersRound,
       'azul',
       'Organograma',
       '',
     ],
-    cadastro && !criticos && !avisos
+    (cadastro || campos?.alertas === false) && !criticos && !avisos
       ? [
           'Setores',
-          setores.length,
-          setores.filter((s) => s.efetivo).length + ' com pessoas',
+          recorte.length,
+          campos?.quantidades === false ? 'No recorte' : recorte.filter((s) => s.efetivo).length + ' com pessoas',
           Network,
           'azul',
           'Organograma',
@@ -518,27 +524,27 @@ function Quadro({ servico, usuario }) {
       : [
           'Vagas no mapa',
           soma((s) => s.vagas.reduce((n, v) => n + v.quantidade, 0)),
-          soma((s) => s.faltam) + ' a preencher no quadro',
+          campos?.lotacao === false || recorte.some(s=>s.parcialVisao) ? 'No recorte' : soma((s) => s.faltam) + ' a preencher no quadro',
           BriefcaseBusiness,
           'verde',
           'Quadro de vagas',
         ],
-  ];
+  ].filter((_,i) => !campos || [campos.quantidades,true,campos.cobertura,campos.vagas][i]);
   const propostas = estado?.pessoas.filter((p) => p.ativo && sugerida(p)).length || 0;
   const antigas = dados?.fontes.filter((f) => atrasada(f, em)) || [];
   const comCartoes = aba === 'Organograma' || aba === 'Cadastro RH' ||
     (aba === 'Organizar' && secao !== 'Competências');
   return (
     <QuadroComIndicadores
-      ativo={!!resultados && !reuniao && (comCartoes || aba === 'Custos e resultados')}
+      ativo={!!resultados && (!reuniao || (noMapa && reuniao !== 'protegida')) && (!campos || campos.salarios || campos.vendas || campos.entregas) && (comCartoes || aba === 'Custos e resultados')}
       servico={servico}
       versao={base?.versao}
       revisao={versao}
-      setores={setores}
+      setores={recorte}
       pendente={salvando || pendente}
       negar={negarAcesso}
     >
-      {reuniao && estado && (
+      {reuniao && !noMapa && estado && (
         <Reuniao
           setores={setores}
           fontes={dados.fontes}
@@ -556,8 +562,8 @@ function Quadro({ servico, usuario }) {
           <div className="ov-actions">
             <button
               className="ov-btn ov-apresentar"
-              onClick={() => apresentar(true)}
-              title="Modo reunião"
+              onClick={() => apresentar('protegida')}
+              title="Reunião sem valores financeiros"
               aria-label="Modo reunião"
             >
               <Presentation />
@@ -598,17 +604,17 @@ function Quadro({ servico, usuario }) {
         <p role="status">{servico.somenteRH ? 'Consultando equipe e fotos no RH…' : 'Carregando setores…'}</p>
       )}
 
-      {estado && (
+      {estado && preferencias.pronto && (
         <>
           <div className="ov-sync">
-            {cadastro && (
+            {cadastro && campos?.datas !== false && (
               <details className="rh-contexto">
                 <summary>
                   <Clock3 /> {servico.somenteRH ? 'Consulta ao RH' : 'RH'} · {cadastro.data}{' '}
-                  <span>
+                  {campos?.sugestoes !== false && (!noMapa || !preferencias.restrita) && <span>
                     <i className="rh-sugestao" />
                     {propostas ? propostas + ' sugestões de setor' : 'Origem dos setores'}
-                  </span>
+                  </span>}
                 </summary>
                 <p>
                   O losango dourado identifica propostas por área ou cargo quando o RH não informa setor ou
@@ -628,7 +634,7 @@ function Quadro({ servico, usuario }) {
                 {!dados.fontes.length && <p>Esta consulta traz apenas os dados da equipe.</p>}
               </details>
             )}
-            {(!cadastro || dados.fontes.length > 0) && (
+            {campos?.datas !== false && (!cadastro || dados.fontes.length > 0) && (
               <details>
                 <summary>
                   <Clock3 />
@@ -654,7 +660,7 @@ function Quadro({ servico, usuario }) {
               </details>
             )}
             <div className="ov-sync-acoes">
-              {!!fora.length && alterarVisibilidade && (
+              {!!fora.length && alterarVisibilidade && (!noMapa || !preferencias.restrita) && (
                 <button
                   className="ov-btn ov-fora"
                   onClick={() => exibir({ nome: 'Inativas no organograma' })}
@@ -662,7 +668,6 @@ function Quadro({ servico, usuario }) {
                   <UserRoundMinus /> Inativas no organograma ({fora.length})
                 </button>
               )}
-              <Imprimir setores={setores} dataRH={cadastro?.data} />
               {servico.somenteRH ? (
                 <div className="ov-privada">
                   {servico.nuvem && (
@@ -684,25 +689,24 @@ function Quadro({ servico, usuario }) {
                           : salvando || pendente
                             ? 'Salvando automaticamente…'
                             : base.versao
-                              ? 'Salvo no Supabase · v' + base.versao + ' · ' + quando(base.salvoEm)
+                              ? 'Salvo no Supabase · v' + base.versao + (campos?.datas === false ? '' : ' · ' + quando(base.salvoEm))
                               : 'Primeira versão ainda não salva'}
                       </span>
-                      {!base.versao && !pendente && (
-                        <button
-                          className="ov-btn ov-primary"
-                          disabled={emEdicao || ocupado}
-                          onClick={() => salvar(estado).catch((e) => falha(e.message))}
-                        >
-                          <CloudUpload /> Salvar organograma
+                      {editar && (
+                        <button className="ov-btn" disabled={salvando || ocupado || !!envio?.erro || (!pendente && (!!base.versao || emEdicao))}
+                          title="A estrutura compartilhada é salva automaticamente após cada alteração confirmada"
+                          onClick={() => (pendente ? fila.concluir(base.versao) : salvar(estado)).catch(e=>falha(e.message))}>
+                          <CloudUpload /> Salvar estrutura
                         </button>
                       )}
-                      <button
-                        className="ov-btn"
-                        disabled={emEdicao || ocupado}
-                        onClick={() => baixar(arquivoPrivado(base), 'Organograma-Impresilk')}
-                      >
-                        <Download /> Exportar cópia
-                      </button>
+                      {editar && <button className="ov-btn" disabled={emEdicao || ocupado}
+                        title="Cópia técnica completa da estrutura"
+                        onClick={() => {
+                          if(window.confirm('O backup contém toda a estrutura, inclusive os itens ocultos nesta visão. Baixar a cópia técnica?'))
+                            baixar(arquivoPrivado(base), 'Organograma-Impresilk');
+                        }}>
+                        <Download /> Backup completo
+                      </button>}
                     </>
                   )}
                   <button
@@ -779,7 +783,7 @@ function Quadro({ servico, usuario }) {
               {base.aviso}
             </div>
           )}
-          <div className="ov-stats">
+          {campos?.indicadores !== false && !!resumo.length && <div className="ov-stats" style={{'--ovp-n':resumo.length}}>
             {resumo.map(([nome, n, hint, Icon, cor, destino, f]) => (
               <button
                 key={nome}
@@ -796,7 +800,7 @@ function Quadro({ servico, usuario }) {
                 </span>
               </button>
             ))}
-          </div>
+          </div>}
           {exibirVagasRH && <VagasRH vagas={vagasRH} mostrarTodas={aba === 'Quadro de vagas'} />}
           {base.acessoRHIndisponivel && (
             <div role="status" className="ov-warn">
@@ -821,11 +825,11 @@ function Quadro({ servico, usuario }) {
                 >
                   <Icon />
                   {nome}
-                  {nome === 'Alertas' && lista.length > 0 && <b>{lista.length}</b>}
+                  {nome === 'Alertas' && (!noMapa || !preferencias.restrita) && lista.length > 0 && <b>{lista.length}</b>}
                 </button>
               ))}
           </nav>
-          {comCartoes && <BarraCartoes />}
+          {comCartoes && (!noMapa || !preferencias.restrita) && <BarraCartoes />}
           {aba === 'Custos e resultados' && resultados && !reuniao && (
             <Resultados inicio={inicioResultados} setores={setores} />
           )}
@@ -843,31 +847,15 @@ function Quadro({ servico, usuario }) {
               bloqueado={salvando || ocupado || pendente}
             />
           )}
-          {aba === 'Organograma' &&
-            (mapaAtivo ? (
-              <section className="ov-canvas">
-                <Mapa
-                  setores={setores}
-                  estado={estado}
-                  destacarId={atual?.id}
-                  detalhar={detalhar}
-                  ir={navegar}
-                  podeOrganizar={!!editar}
-                />
-              </section>
-            ) : (
-              <Arvore
-                comRH={!!cadastro}
-                setores={setores}
-                destacarId={atual?.id}
-                detalhar={detalhar}
-                filtro={filtro}
-                filtrar={filtrar}
-                verMapa={() => navegar('Meu mapa')}
-              />
-            ))}
+          {noMapa && <VisaoMapa p={preferencias} setores={setores} estado={estado} detalhar={detalhar}
+            destacarId={atual?.id} ir={navegar} resultados={!!resultados} dataRH={cadastro?.data}
+            reuniao={reuniao} apresentar={apresentar} gerenciar={editar && (s=>{
+              vincular(s.id);
+              navegar('Organizar');
+            })}/>}
           {aba === 'Organizar' && editar && (
             <Organizar
+              abrirVinculos={destinoVinculos}
               secao={secao}
               mudar={navegar}
               setores={setores}

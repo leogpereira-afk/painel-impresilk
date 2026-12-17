@@ -197,6 +197,12 @@
   height: 33px;
   color: var(--muted);
 }
+.ov .ov-linha-setor:has(.ov-linha-elo) {
+  grid-template-columns: minmax(0, 1fr) 36px 42px;
+}
+.ov .ov-linha-setor:has(.ov-linha-elo) .ov-linha-editar:not(.ov-linha-elo) {
+  grid-column: 3;
+}
 .ov .ov-linha-editar:hover {
   background: var(--paper);
   color: var(--accent);

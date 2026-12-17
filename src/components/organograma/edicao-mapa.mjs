@@ -42,9 +42,10 @@ export function pendenciasMapa(setores, base, mapa, pais, automatico) {
 export function fotoMapa(setores) {
   return setores
     .filter((s) => s.ativo)
-    .map(({ id, pai, posicao }) => ({
+    .map(({ id, pai, posicao, vinculos }) => ({
       id,
       pai,
+      vinculos: structuredClone(vinculos || []),
       posicao: posicao ? { x: posicao.x, y: posicao.y } : null,
     }));
 }

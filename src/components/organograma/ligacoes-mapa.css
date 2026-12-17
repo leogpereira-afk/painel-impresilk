@@ -394,3 +394,272 @@
     display: none;
   }
 }
+
+/* O elo abre todas as relações. As quatro portas iniciam uma nova sem substituir as atuais. */
+.ov .ov-place .ov-vl-porta {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.ov .ov-place .ov-vl-porta::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ov .ov-place:is(:hover, :focus-within, .ov-focus) .ov-vl-porta {
+  opacity: 1;
+}
+.ov .ov-place .ov-vl-porta:hover::after {
+  width: 14px;
+  height: 14px;
+}
+.ov .ov-vl-lista {
+  order: 5;
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  max-height: min(265px, 31vh);
+  overflow-y: auto;
+  padding: 2px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.ov .ov-vl-item {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ov .ov-vl-item[data-marcado] {
+  border-color: var(--accent);
+}
+.ov .ov-vl-item .ov-vx-relacao > span[data-tipo] {
+  font-size: 11px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ov .ov-vl-item .ov-vx-relacao > span[data-tipo]::before {
+  content: '';
+  width: 18px;
+  border-top: 2px solid #7891b5;
+}
+.ov .ov-vl-item .ov-vx-relacao > span[data-tipo='funcional']::before {
+  border-color: #9251c4;
+  border-top-style: dashed;
+}
+.ov .ov-vl-item .ov-vx-relacao > span[data-tipo='lateral']::before {
+  border-color: #047e74;
+  border-top-style: dotted;
+}
+.ov .ov-vl-item small {
+  font-size: 11px;
+}
+.ov .ov-vl-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ov .ov-vl-acoes button {
+  font-size: 12px;
+  padding: 6px 8px;
+  gap: 5px;
+}
+.ov .ov-vl-acoes svg {
+  width: 14px;
+  height: 14px;
+}
+.ov .ov-vl-tipo,
+.ov .ov-vl-descricao {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--muted);
+}
+.ov .ov-vl-tipo select,
+.ov .ov-vl-descricao input {
+  height: 36px;
+  min-width: 0;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.ov .ov-vl-tipo select {
+  padding-right: 25px;
+}
+.ov .ov-vl-descricao input {
+  width: 195px;
+  max-width: 100%;
+}
+.ov .ov-vx-faixa[data-etapa='destino'] .ov-vx-busca {
+  align-self: end;
+}
+.ov .ov-vx-faixa[data-etapa='destino'] .ov-vx-cancelar {
+  align-self: end;
+}
+.ov .ov-map .ov-place:has(.ov-grip):not(:has(.ov-vx-elo)) .ov-grip {
+  width: calc(100% - 2px);
+}
+.ov .ov-map .ov-place button.rh-cartao.ov-node {
+  gap: 4px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-height: 0;
+}
+.ov .ov-map .ov-place .rh-cartao .rh-corpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  align-content: start;
+  gap: 2px;
+}
+.ov .ov-map .ov-place .rh-cartao .rh-individuo {
+  gap: 6px;
+  padding: 2px;
+}
+.ov .ov-map .ov-place .rh-cartao .rh-individuo .ov-ava {
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
+.ov .ov-map .ov-place .rh-cartao .rh-nome strong {
+  font-size: 12px;
+}
+.ov .ov-map .ov-place .rh-cartao .rh-nome small {
+  font-size: 10px;
+}
+.ov .ov-map .ov-place .rh-cartao .rh-pessoas {
+  grid-template-columns: 1fr;
+  gap: 2px;
+}
+.ov .ov-map .ov-place .rh-cartao .ov-lotacao {
+  font-size: 10.5px;
+  flex: none;
+}
+.ov .ov-map .ov-place .rh-cartao .rh-extras {
+  font-size: 10px;
+  gap: 3px;
+}
+.ov .ov-map .ov-place .rh-cartao .rh-extras span {
+  font-size: 10px;
+  padding: 1px 3px;
+}
+.ov .ov-map .ov-place .rh-cartao .rh-chefia {
+  padding: 0;
+  background: none;
+}
+.ov .ov-map .ov-place .rh-cartao .orc-pessoa,
+.ov .ov-map .ov-place .rh-cartao .orc-reserva {
+  display: none;
+}
+.ov .ov-map .ov-place .rh-cartao:has(.orc-setor) :is(.rh-extras, .rh-nome small:has(svg)) {
+  display: none;
+}
+.ov .ov-map .ov-place .rh-cartao:has(.orc-setor) .rh-corpo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 28px;
+  overflow: hidden;
+}
+.ov .ov-map .ov-place .rh-cartao:has(.orc-setor) :is(.rh-pessoas, .rh-chefia) {
+  display: contents;
+}
+.ov .ov-map .ov-place .rh-cartao:has(.orc-setor) .rh-individuo {
+  flex-shrink: 0;
+}
+.ov .ov-map .ov-place .rh-cartao:has(.orc-setor) .rh-nome {
+  max-width: 90px;
+}
+.ov .ov-map .ov-place .rh-cartao:has(.orc-setor) .rh-nome strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov
+  .ov-map
+  .ov-place
+  .rh-cartao:has(.orc-setor)
+  .rh-chefia
+  + .rh-pessoas
+  .rh-individuo:has(.ov-ava)
+  .rh-nome {
+  display: none;
+}
+.ov .ov-map .ov-place .rh-cartao:has(.orc-setor) .rh-individuo .rh-nome small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov .ov-map .ov-place .rh-cartao:not(:has(.rh-corpo, .orc-setor, .ov-lotacao, .rh-extras)) {
+  justify-content: center;
+}
+.ov .ov-map .ov-place:has(.rh-cartao):not(:has(.rh-corpo, .orc-setor, .ov-lotacao, .rh-extras)) .ov-grip {
+  width: 36px;
+  border-bottom-right-radius: 10px;
+}
+.ov
+  .ov-map
+  .ov-place:has(.rh-cartao):not(:has(.rh-corpo, .orc-setor, .ov-lotacao, .rh-extras))
+  .ov-grip
+  span {
+  display: none;
+}
+.ov
+  .ov-map
+  .ov-place
+  .rh-cartao:not(:has(.rh-corpo, .orc-setor, .ov-lotacao, .rh-extras))
+  > .ov-spread:first-child {
+  visibility: visible;
+  height: auto;
+}
+@media (pointer: coarse) {
+  .ov .ov-place .ov-vl-porta {
+    opacity: 1;
+    width: 24px;
+    height: 24px;
+  }
+}
+@container org (max-width:670px) {
+  .ov .ov-vl-tipo,
+  .ov .ov-vl-descricao {
+    flex: 1 1 140px;
+  }
+  .ov .ov-vl-item {
+    display: grid;
+    grid-template-columns: 1fr;
+    min-width: 0;
+  }
+  .ov .ov-vl-item .ov-vx-relacao {
+    gap: 2px;
+  }
+  .ov .ov-vl-item .ov-vx-relacao button {
+    max-width: 100%;
+  }
+  .ov .ov-vl-acoes {
+    gap: 4px;
+  }
+  .ov .ov-vl-lista {
+    max-height: 33vh;
+  }
+}

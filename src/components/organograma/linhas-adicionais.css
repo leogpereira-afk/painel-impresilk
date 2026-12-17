@@ -1,0 +1,155 @@
+.ov .ov-vl-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 16px;
+  padding: 6px 12px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.ov .ov-vl-legenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ov .ov-vl-legenda i {
+  width: 24px;
+  display: inline-block;
+  border-top: 2px solid #7891b5;
+}
+.ov .ov-vl-legenda i[data-tipo='funcional'] {
+  border-color: #9251c4;
+  border-top-style: dashed;
+}
+.ov .ov-vl-legenda i[data-tipo='lateral'] {
+  border-color: #047e74;
+  border-top: 3px dotted #047e74;
+}
+.ov .ov-arvore-viva {
+  position: relative;
+}
+.ov svg.ov-vl-adicionais {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.ov .ov-vl-caminhos path[data-tipo] {
+  stroke: var(--wire);
+  stroke-width: 1.8px;
+  fill: none;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.ov .ov-vl-caminhos path[data-tipo='funcional'] {
+  stroke: #9251c4;
+  stroke-dasharray: 7 4;
+  stroke-width: 2px;
+}
+.ov .ov-vl-caminhos path[data-tipo='lateral'] {
+  stroke: #047e74;
+  stroke-dasharray: 1 5;
+  stroke-width: 2.4px;
+  stroke-linecap: round;
+}
+.ov .ov-vl-caminhos path[data-estado='ativa'] {
+  stroke-width: 3.3px;
+}
+.ov .ov-vl-caminhos path[data-estado='tenue'] {
+  opacity: 0.48;
+}
+.ov .ov-vl-caminhos path[data-estado='antiga'] {
+  stroke: #b1372d;
+  opacity: 0.65;
+}
+.ov .ov-vl-caminhos path[data-estado='nova'] {
+  stroke-width: 3.5px;
+  stroke: #07816c;
+}
+.ov .ov-vl-caminhos path.ov-vl-alvo {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12px;
+  pointer-events: stroke;
+  outline: none;
+}
+.ov .ov-vl-caminhos path.ov-vl-alvo[role='button'] {
+  cursor: pointer;
+}
+.ov .ov-vl-caminhos path.ov-vl-alvo[role='button']:is(:hover, :focus-visible) {
+  stroke: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.ov .ov-arvore-viva .ov-trilha {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.ov .ov-arvore-viva .ov-trilha > span {
+  flex: 1 1 220px;
+}
+.ov .ov-arvore-viva .ov-trilha .ov-vl-legenda {
+  padding: 0;
+}
+.ov .ov-arvore-viva .ov-trilha .ov-vl-legenda span {
+  padding: 0;
+  border: 0;
+}
+.ov .ov-ramo-vivo [data-ramo] > .ov-vl-gestao {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  color: var(--accent);
+  background: var(--paper);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  width: 34px;
+  height: 34px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.ov .ov-ramo-vivo [data-ramo]:is(:hover, :focus-within) > .ov-vl-gestao {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ov .ov-ramo-vivo [data-ramo] > .ov-vl-gestao:focus-visible {
+  outline: 2px solid var(--accent);
+}
+:is([data-theme='dark'], .dark) .ov .ov-vl-caminhos path[data-tipo='lateral'] {
+  stroke: #55d8bc;
+}
+:is([data-theme='dark'], .dark) .ov .ov-vl-caminhos path[data-tipo='funcional'] {
+  stroke: #ce9af7;
+}
+@media (pointer: coarse) {
+  .ov .ov-vl-caminhos path.ov-vl-alvo[role='button'] {
+    stroke-width: 20px;
+  }
+  .ov .ov-ramo-vivo [data-ramo] > .ov-vl-gestao {
+    opacity: 1;
+    pointer-events: auto;
+    top: auto;
+    bottom: -9px;
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.ov .ov-arvore-viva .ov-fileira {
+  column-gap: 28px;
+}
+@container org (max-width:780px) {
+  .ov .ov-arvore-viva .ov-fileira {
+    column-gap: 20px;
+  }
+}
+
+.ov .ov-ramo-vivo .ov-fios path:has(title) {
+  pointer-events: stroke;
+}
+.ov .ov-ramo-vivo .ov-roots [data-ramo] > .ov-vl-gestao {
+  right: max(4px, calc(50% - 386px));
+}

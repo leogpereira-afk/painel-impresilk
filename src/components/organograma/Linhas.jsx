@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   Crown,
   GripVertical,
+  Link2,
   Move,
   Pencil,
   Plus,
@@ -67,6 +68,7 @@ export default function CartoesSetores({
   estado,
   setores,
   aoAutomatico,
+  gerenciarVinculos,
   editar,
   salvando,
   envio,
@@ -285,6 +287,18 @@ export default function CartoesSetores({
                 <IconeSetor id={s.id} />
                 <b className="ov-titulo-linha">{s.nome}</b>
               </button>
+              {gerenciarVinculos && !escolha && (
+                <button
+                  type="button"
+                  className="ov-linha-editar ov-linha-elo"
+                  title="Gerenciar vínculos"
+                  aria-label={'Gerenciar vínculos de ' + s.nome}
+                  disabled={bloqueado}
+                  onClick={() => gerenciarVinculos(s.id)}
+                >
+                  <Link2 />
+                </button>
+              )}
               {podeReceber ? (
                 <button
                   type="button"
