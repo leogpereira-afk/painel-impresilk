@@ -422,7 +422,7 @@ export default function Marketing() {
   else if (!painel) conteudo = <Carregando />;
   else if (canal?.codigo === 'newsletter') conteudo = <><Newsletter /><details className="card" style={{marginTop:16}}><summary>Publicações e acompanhamento anteriores</summary><CanalAberto key={canal.id} canal={canal} /></details></>;
   else if (canal) conteudo = <CanalAberto key={canal.id} canal={canal} />;
-  else conteudo = <Estudio><VisaoGeral /></Estudio>;
+  else conteudo = <Estudio pendencias={totalPendentes}><VisaoGeral /></Estudio>;
 
   return (
     <MarketingCtx.Provider value={ctx}>
@@ -441,7 +441,7 @@ export default function Marketing() {
             Materiais e Drive
           </button>}/></div>
 
-        <details className="mk-canais" key={geralAceso?'geral':'canal'} open={!geralAceso}>
+        <details className="mk-canais" key={geralAceso?'geral':'canal'} open={!geralAceso || !celular}>
           <summary><b>{fileira.length || ''} canais</b> <span>{canal?.nome||'Instagram, Facebook, Site e demais rotinas'}</span></summary>
         <Fileira rotulo="Canais do Marketing" escolhido={geralAceso ? 'geral' : vista} quantos={fileira.length}>
           <ChipCanal

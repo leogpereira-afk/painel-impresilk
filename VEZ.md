@@ -1,6 +1,6 @@
 ## Marketing e Comercial · codex · 17/12/2026
 
-Ramo isolado de implementação para prévia. Origem de pedidos, O.S., calendário, catálogo, atendimento e leitura do Google Ads. Sem publicação ou transmissão às redes.
+Revisão e publicação autorizadas pelo dono. Preservar rotinas, canais e histórico. Atualizar Marketing, Comercial, fontes e backup antes da interface, com validação de acesso. Sem postar nas redes, enviar respostas ou alterar mídia paga.
 
 ## E-commerce · pacote independente · codex · 17/12/2026
 

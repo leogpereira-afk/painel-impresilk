@@ -56,8 +56,8 @@ Acesso à carteira para vendedores individuais, caso necessário, requer definir
 1. Conferir a conta da empresa, a Página, o Instagram profissional, o Google Ads, a propriedade GA4 e os destinos oficiais. Verificar escopos, validade e última coleta por fonte, sem presumir que a primeira conta é a correta.
 2. Reconciliar uma amostra autorizada de período fechado com o Mubisys, usando o ID do orçamento, a negociação, o comprovante de envio, a data de aprovação, o desconto e os cancelamentos. Confirmar a regra de qualificação da versão 1 e o responsável pelo aceite.
 3. Verificar redirecionamentos, consentimento, identificação de campanha, codificação automática e preservação da página e parâmetros. Validar separadamente clique, mensagem entregue, pedido aceito e proposta enviada. Eventual retorno de conversões ao Google exige uma etapa própria de homologação com o Data Manager, controle de duplicação e tratamento de correções.
-4. A validação geral de sistemas sinalizou nove divergências na comparação com a cópia local de equipe-auth. Duas envolvem o sistema vof e sete dizem respeito a demandas, documentos-pessoais, ferramenta-ia, inventario-valores, reunioes, seguranca e virada. Os arquivos comparados no Painel permanecem iguais à base. Verificar a referência oficial do outro repositório antes do lançamento. Nenhuma permissão nesses módulos foi modificada.
-5. Confirmar a autorização específica de produção e fazer backup verificável antes da migração. A equipe deve validar as contas e os resultados na sessão autenticada depois da implantação.
+4. A conferência dos sistemas passou com a referência oficial de equipe-auth (8de5e20). A cópia local antiga estava desatualizada. Nenhuma permissão de outros módulos foi modificada.
+5. A publicação foi autorizada em 17/12. Conferir a cópia anterior à migração e validar contas e resultados na sessão autenticada depois da implantação.
 
 ## Inventário técnico e recuperação
 
@@ -79,7 +79,7 @@ Interromper as novas gravações e preservar uma cópia posterior ao incidente. 
 
 ## Verificações realizadas
 
-- As duas baterias locais passaram com 1.711 testes de cálculo e 1.094 de integração e módulos relacionados. Os testes incluem banco PostgreSQL em memória, migrações repetidas, conflitos, backup e restauração.
-- Compilações normal e de revisão, ESLint, diferenças de formatação e verificações específicas de autenticação e papéis passaram. A verificação geral de sistemas tem a ressalva descrita acima.
-- No Chrome, foram verificadas as oito áreas, larguras de 320, 375, 1.280 e 1.440 pixels, quatro perfis, navegação por teclado, aprovação de peça, edição do plano, filtro de mídia, arquivo CSV e impressão.
+- As duas baterias locais passaram com 1.711 testes de cálculo e 3.199 da suíte geral, incluindo a repetição dos testes que usam servidor local. Os testes incluem banco PostgreSQL em memória, migrações repetidas, conflitos, backup e restauração.
+- Compilações normal e de revisão, ESLint, diferenças de formatação e verificações específicas de autenticação e papéis passaram. A verificação geral de sistemas passou com a referência atual.
+- No Chrome, foram verificadas as oito áreas, larguras de 320, 375, 1.280 e 1.440 pixels, quatro perfis, navegação por teclado, rotinas de canal, busca de O.S., aprovação de peça, edição do plano, filtro de mídia, arquivo CSV e impressão.
 - O exemplo de relatório de janeiro foi conferido em uma página A4. Para refazer a demonstração com as dependências do projeto, execute `node scripts/previa-marketing.mjs` na raiz do clone. O HTML será gravado em dist-review.

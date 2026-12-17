@@ -89,6 +89,8 @@ export default function Comercial(props){
  const [q,buscar]=useState('');
  const [filtro,filtrar]=useState(['origem','pendentes'].includes(foco)?foco:'mes');
  const [limite,mais]=useState(24);
+ const [buscaOs,filtrarOs]=useState('');
+ const [limiteOs,maisOs]=useState(24);
  const projetos=dados.oportunidades||[];
  const criar=(r,os)=>({id:crypto.randomUUID(),projeto:r?dados.pecas.find(p=>p.id===r.pecaId)?.titulo:'',respostaId:r?.id||'',pecaId:r?.pecaId||'',
   produto:dados.pecas.find(p=>p.id===r?.pecaId)?.produto||'',responsavel:r?.responsavel||'',entrada:r?.entrada?.slice(0,10)||os?.data||hoje,
@@ -103,17 +105,22 @@ export default function Comercial(props){
  if(aberta)return <Ficha {...props} inicial={aberta} aoFechar={()=>abrir(null)}/>;
  const ids=new Map(projetos.flatMap(p=>p.ordemIds.map(id=>[id,p])));
  const pendentes=base.ordens.filter(x=>!x.cancelada&&x.data?.startsWith(mes)&&origem(ids.get(x.id))==='desconhecida');
+ const ordensPorId=new Map(base.ordens.map(x=>[x.id,x]));
+ const encontradas=pendentes.filter(x=>String(x.numero||x.id).toLowerCase().includes(buscaOs.trim().toLowerCase())).sort((a,b)=>b.data.localeCompare(a.data));
  const orcs=new Map(base.orcamentos.map(x=>[x.id,x]));
- const lista=projetos.filter(o=>(filtro==='todos'||(filtro==='mes'?[o.entrada,o.envioConfirmadoEm,...o.ordemIds.map(id=>base.ordens.find(x=>x.id===id)?.data)].some(d=>d?.startsWith(mes)):filtro==='origem'?origem(o)==='desconhecida':o.entrada?.startsWith(mes)&&!o.envioConfirmadoEm&&o.aceiteEm&&!o.motivoPerda))&&[o.projeto,o.produto,o.cidade,o.responsavel,o.contato,...o.orcamentoIds.map(id=>orcs.get(id)?.numero)].join(' ').toLowerCase().includes(q.toLowerCase()));
+ const lista=projetos.filter(o=>(filtro==='todos'||(filtro==='mes'?[o.entrada,o.envioConfirmadoEm,...o.ordemIds.map(id=>ordensPorId.get(id)?.data)].some(d=>d?.startsWith(mes)):filtro==='origem'?origem(o)==='desconhecida':o.entrada?.startsWith(mes)&&!o.envioConfirmadoEm&&o.aceiteEm&&!o.motivoPerda))&&[o.projeto,o.produto,o.cidade,o.responsavel,o.contato,...o.ordemIds.map(id=>ordensPorId.get(id)?.numero),...o.orcamentoIds.map(id=>orcs.get(id)?.numero)].join(' ').toLowerCase().includes(q.toLowerCase()));
  return <div className="mk-list"><div className="mk-box mk-list">
   <div className="mk-split"><div><h2 className="mk-title">Oportunidades comerciais</h2><p className="mk-muted">Da primeira conversa à O.S. aprovada</p></div>
    <div className="mk-row"><Link className="mk-quiet" to="/orcamentos/mesa">Orçamentos <ArrowUpRight size={14}/></Link>
     {editar&&<button className="mk-primary" onClick={()=>abrir(criar())}><Plus size={16}/>Nova oportunidade</button>}</div></div>
-  <div className="mk-fields"><label><span className="mk-row"><Search size={14}/> Buscar projeto</span><input value={q} onChange={e=>buscar(e.target.value)} placeholder="Projeto, produto, cidade ou orçamento"/></label>
+  <div className="mk-fields"><label><span className="mk-row"><Search size={14}/> Buscar projeto</span><input value={q} onChange={e=>buscar(e.target.value)} placeholder="Projeto, produto, cidade, orçamento ou O.S."/></label>
    <label>Mostrar<select value={filtro} onChange={e=>filtrar(e.target.value)}><option value="mes">Com movimento no mês</option><option value="todos">Todos os meses</option><option value="origem">Origem a identificar</option><option value="pendentes">Aceitos sem envio informado</option></select></label></div>
-  <details open={foco==='origem'}><summary>{pendentes.length} O.S. com origem a conferir neste mês</summary>
-   <div className="mk-picker">{pendentes.map(x=><button key={x.id} disabled={!editar} onClick={()=>abrir(ids.get(x.id)||criar(null,x))}>
+  <details open={foco==='origem'||(!!pendentes.length&&!projetos.length)}><summary>{pendentes.length} O.S. com origem a conferir neste mês</summary>
+   {!!pendentes.length&&<label className="mk-os-busca">Localizar O.S. por número<input type="search" value={buscaOs} onChange={e=>{filtrarOs(e.target.value);maisOs(24);}}/></label>}
+   <div className="mk-picker">{encontradas.slice(0,limiteOs).map(x=><button key={x.id} disabled={!editar} onClick={()=>abrir(ids.get(x.id)||criar(null,x))}>
     <span>{x.numero} · {dataCurta(x.data)} · {reais(x.valor)}</span><span>Conferir origem</span></button>)}</div>
+   {encontradas.length>limiteOs&&<button className="mk-quiet" onClick={()=>maisOs(n=>n+24)}>Mostrar mais ordens · {limiteOs} de {encontradas.length}</button>}
+   {buscaOs&&!encontradas.length&&<p className="mk-muted">Nenhuma ordem pendente com esse número no mês.</p>}
   </details>
   {lista.slice(0,limite).map(o=><button className="mk-project" type="button" key={o.id} onClick={()=>abrir(o)}>
     <span><strong>{o.projeto}</strong><small>{o.cidade||'Cidade a confirmar'} · {o.responsavel||'Sem responsável'}</small></span>
@@ -121,7 +128,7 @@ export default function Comercial(props){
     <span><b className="mk-tag">{passo(o,base)}</b><small>{o.proximoPasso||dataCurta(o.entrada)}</small></span><ArrowUpRight size={17}/>
   </button>)}
   {lista.length>limite&&<button className="mk-quiet" onClick={()=>mais(limite+24)}>Mostrar mais</button>}
-  {!lista.length&&<p className="mk-muted">Nenhum projeto nesta consulta.</p>}
+  {!lista.length&&<p className="mk-muted">{projetos.length?'Nenhum projeto nesta consulta.':'Ainda não há projetos vinculados. Abra uma O.S. acima para conferir a origem ou registre uma nova oportunidade.'}</p>}
   <div className="mk-row mk-muted"><CheckCheck size={16}/> O envio é confirmado pela equipe. As aprovações e os descontos vêm do ERP.</div>
  </div></div>;
 }

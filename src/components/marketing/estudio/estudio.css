@@ -181,3 +181,10 @@
  .mk27 .mk-report .mk-step{grid-template-columns:80px 1fr 24px}
  .mk27 .mk-report .mk-kpis{margin:10px 0 15px}
 }
+.mkt-pagina .mk-rotinas{scroll-margin-top:86px;min-width:0}
+.mkt-pagina .mk-rotinas:focus{outline:none}
+.mk27 .mk-os-busca{max-width:360px;margin-top:12px}
+@container (max-width:700px){
+ .mk27 .mk-atalhos{order:3;flex:1 1 100%;gap:6px}
+ .mk27 .mk-atalhos button{font-size:12px;padding:7px;flex:1 0 auto}
+}

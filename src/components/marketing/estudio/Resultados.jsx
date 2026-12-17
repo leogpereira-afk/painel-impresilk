@@ -87,6 +87,10 @@ export function Hoje(props){
  return <div className="mk-list">
   {k&&<Indicadores {...props} anterior={anterior}/>}
   <Alertas base={base} k={k}/>
+  {k&&!dados.oportunidades.length&&<aside className="mk-box mk-split">
+    <div><b>Comece pela origem dos pedidos</b><p className="mk-muted">As vendas vêm do Comercial. A atribuição começa quando a equipe confirma a origem e vincula o projeto à O.S.</p></div>
+    <button className="mk-quiet" onClick={()=>navegar('comercial','origem')}>Conferir ordens <ArrowRight size={15}/></button>
+  </aside>}
   <div className="mk-duo">
    <section className="mk-box"><div className="mk-split"><h2 className="mk-title">Prioridades da equipe</h2><span className="mk-muted">{dataCurta(hoje)}</span></div>
     <div className="mk-priorities">{fila.map(([Icon,t,s,n,a,id])=><button key={t} onClick={()=>navegar(a,id)}>

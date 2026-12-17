@@ -1,6 +1,6 @@
 import {useState,useRef,useEffect,useCallback,useMemo} from 'react';
 import {useSearchParams} from 'react-router-dom';
-import {CalendarDays, BookOpen, MessagesSquare, Target, ChartNoAxesCombined, LayoutDashboard, Handshake, RefreshCw, ChevronLeft, ChevronRight, Network} from 'lucide-react';
+import {CalendarDays, BookOpen, MessagesSquare, Target, ChartNoAxesCombined, LayoutDashboard, Handshake, RefreshCw, ListChecks, Plus, ChevronLeft, ChevronRight, Network} from 'lucide-react';
 import {useMarketing} from '../contexto.js';
 import {lerEstudio,salvarEstudio} from '../../../services/marketing.js';
 import {indicadores} from '../../../../supabase/functions/_shared/mkt-comercial.mjs';
@@ -27,11 +27,11 @@ async function solicitar(painel,mes,patch,versoes){
  }
  return patch?salvarEstudio(mes,patch,versoes):lerEstudio(mes);
 }
-export default function Estudio({children}){
- const {painel,pessoas,hoje}=useMarketing();
+export default function Estudio({children,pendencias}){
+ const {painel,pessoas,hoje,podeGravar,abrir}=useMarketing();
  const [params,gravar]=useSearchParams();
  const [foco,setFoco]=useState('');
- const navRef=useRef(null);
+ const navRef=useRef(null), rotinasRef=useRef(null);
  const [estado,setEstado]=useState(null);
  const [erro,setErro]=useState('');
  const [aviso,setAviso]=useState('');
@@ -56,13 +56,21 @@ export default function Estudio({children}){
  useEffect(()=>{
    let sair=false;
    solicitar(painel,mes).then(r=>{
-     if(!sair){setEstado({...r,chave});setErro('');}
+     if(!sair){
+       setEstado(antes=>{
+         if(!r.base&&r.comercial&&antes?.chave===chave&&antes.base){
+           return {...antes,desatualizado:true,avisos:[...r.avisos,'Mantivemos a última leitura. Atualize para voltar a editar.']};
+         }
+         return {...r,chave,revisao};
+       });
+       setErro('');
+     }
    }).catch(e=>{if(!sair)setErro(e.message||'A leitura não respondeu.');});
    return ()=>{sair=true;};
  },[chave,painel,mes,revisao]);
  useEffect(()=>{if(erro) avisoRef.current?.scrollIntoView?.({block:'nearest'});},[erro]);
  async function salvar(patch){
-   if(!atual?.editar||trava.current)return false;
+   if(!atual?.editar||atual.desatualizado||trava.current||atual.revisao!==revisao)return false;
    trava.current=true;setOcupado(true);setErro('');setAviso('');
    try {
      const v=await solicitar(painel,mes,patch,atual.versoes);
@@ -77,6 +85,7 @@ export default function Estudio({children}){
    const t=setTimeout(()=>setAviso(''),5000);
    return ()=>clearTimeout(t);
  },[aviso]);
+ const leituraPendente=!!atual&&(atual.desatualizado||atual.revisao!==revisao);
  const k=useMemo(()=>atual?.base?indicadores(atual.dados.oportunidades,atual.base,mes):null,[atual,mes]);
  return <>
   <div className="mk27">
@@ -84,6 +93,10 @@ export default function Estudio({children}){
     {abas.map(([id,l,Icon])=><button key={id} disabled={ocupado} aria-current={aba===id?'page':undefined} onClick={()=>navegar(id)}><Icon size={16}/>{l}</button>)}
    </nav>
    <div className="mk-bar"><div><strong>Impresilk</strong><span> / {abas.find(a=>a[0]===aba)[1]}</span> {previa&&<span className="mk-tag">Simulação</span>}</div>
+    {aba==='hoje'&&<div className="mk-row mk-atalhos">
+     <button className="mk-quiet" onClick={()=>{rotinasRef.current?.focus({preventScroll:true});rotinasRef.current?.scrollIntoView({block:'start'});}}><ListChecks size={16}/>Rotinas e ações{pendencias>0?' · '+pendencias:''}</button>
+     {podeGravar&&<button className="mk-primary" onClick={()=>abrir({tipo:'acao'})}><Plus size={16}/>Nova ação</button>}
+    </div>}
     <div className="mk-period"><button aria-label="Mês anterior" disabled={ocupado} onClick={()=>setMes(mesRelativo(mes,-1))}><ChevronLeft size={16}/></button>
      <input type="month" aria-label="Mês de marketing" value={mes} onChange={e=>setMes(e.target.value)} disabled={ocupado}/>
      <button aria-label="Mês seguinte" disabled={ocupado} onClick={()=>setMes(mesRelativo(mes,1))}><ChevronRight size={16}/></button>
@@ -92,8 +105,8 @@ export default function Estudio({children}){
    {erro&&<p ref={avisoRef} role="alert" className="mk-error">{erro} <button onClick={()=>atualizar(n=>n+1)}>Atualizar</button></p>}
    {aviso&&<p role="status" className="mk-ok">{aviso}</p>}
    {atual?.avisos?.map(t=><p className="mk-notice" key={t}>{t}</p>)}
-   {atual?<Tela {...atual} key={aba+mes+(['catalogo','respostas'].includes(aba)?'':foco)} painel={painel} mes={mes} hoje={previa?'2027-01-31':hoje} setMes={setMes} pessoas={pessoas} previa={previa} ocupado={ocupado} salvar={salvar} navegar={navegar} foco={foco} k={k}/>:!erro?<p role="status" className="mk-box">Conferindo o planejamento e a base comercial…</p>:null}
+   {atual?<Tela {...atual} editar={atual.editar&&!leituraPendente} key={chave+atual.revisao+aba+(['catalogo','respostas'].includes(aba)?'':foco)} painel={painel} mes={mes} hoje={previa?'2027-01-31':hoje} setMes={setMes} pessoas={pessoas} previa={previa} ocupado={ocupado} salvar={salvar} navegar={navegar} foco={foco} k={k}/>:!erro?<p role="status" className="mk-box">Conferindo o planejamento e a base comercial…</p>:null}
   </div>
-  {aba==='hoje'&&<details className="mk-rotinas"><summary>Rotinas dos canais e ações anteriores</summary>{children}</details>}
+  {aba==='hoje'&&<section ref={rotinasRef} tabIndex={-1} aria-label="Rotinas e ações dos canais" className="mk-rotinas">{children}</section>}
  </>;
 }
