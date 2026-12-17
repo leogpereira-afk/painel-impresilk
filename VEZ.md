@@ -1,3 +1,7 @@
+## E-commerce · pacote independente · codex · 17/12/2026
+
+Publicação da versão aprovada. Entrada separada no Pages, arquivos privados no Supabase, sessão da Direção. Manter as edições locais do aplicativo e preservar os demais sistemas.
+
 ## Licitações · painel de comando e execução · codex · 16/12/2026
 
 Auditoria e evolução em ramo local. Prioridades, preço por pedido, resultados, execução, funil, radar, integrações em leitura e relatórios. Sem envio de propostas, lances ou contato. Testes com dados fictícios. Publicação da prévia autorizada pelo dono. Verificar o servidor antes de liberar a tela.

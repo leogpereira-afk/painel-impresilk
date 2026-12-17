@@ -98,6 +98,14 @@ export default function App() {
   // por sessao expirada dentro de uma chamada de dados).
   useEffect(() => aoMudarSessao(() => setSessao(getSessao())), []);
 
+  // Retorno somente ao endereço fixo do aplicativo, após o login no Painel.
+  const abrirLoja = location.pathname === '/' && new URLSearchParams(location.search).get('abrir') === 'ecommerce'
+    && ehDirecao(sessao) && !sessao.trocarSenha && import.meta.env.MODE !== 'review';
+  useEffect(() => {
+    if (abrirLoja) window.location.replace(import.meta.env.BASE_URL + 'ecommerce/');
+  }, [abrirLoja]);
+  if (abrirLoja) return <p role="status">Abrindo o E-commerce…</p>;
+
 
   /* GuardaDeRota em volta de todo Suspense de rota: sem ela, a tela que não
      carrega (arquivo antigo pedido depois de uma publicação nova) deixava o

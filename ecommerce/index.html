@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-1pBW1Lxso97Ntln8lvunatAedwHHxCaTHDZ74E+eEhM='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src https://heveemylixartyijxewh.supabase.co; frame-src 'self' about:; form-action 'none'; base-uri 'none'">
+  <title>E-commerce | Impresilk</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="./entrada.css">
+</head>
+<body>
+  <header>
+    <a href="../" class="painel"><span aria-hidden="true">←</span> Painel</a>
+    <span class="uso">Edições salvas neste navegador</span>
+    <div id="arquivos" hidden>
+      <button data-item="caderno">Caderno PDF</button>
+      <button data-item="pacote">Baixar pacote <span>ZIP</span></button>
+    </div>
+  </header>
+  <main>
+    <section id="entrada">
+      <div id="cartao">
+        <div class="marca">IMPRESILK</div>
+        <h1>E-commerce</h1>
+        <p id="mensagem" role="status">Conferindo seu acesso…</p>
+        <progress id="progresso" aria-label="Abrindo o aplicativo"></progress>
+        <a href="../?abrir=ecommerce" id="entrar" hidden>Entrar pelo Painel</a>
+        <button id="tentar" hidden>Tentar de novo</button>
+        <noscript>Ative o JavaScript para abrir o aplicativo.</noscript>
+      </div>
+    </section>
+    <div id="aviso" role="status" hidden></div>
+  </main>
+  <script type="module" src="./entrada.js"></script>
+</body>
+</html>

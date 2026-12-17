@@ -23,5 +23,8 @@ export default defineConfig(({mode}) => ({
   /* target es2022: os navegadores da casa (Chrome/Safari atuais, o iPhone do
      CEO) entendem tudo disso nativo -- o transpile para sintaxe antiga so
      inflava o bundle com helpers que ninguem precisa. */
-  build: { outDir: "dist", sourcemap: false, target: "es2022" },
+  build: {
+    outDir: "dist", sourcemap: false, target: "es2022",
+    rollupOptions: { input: { index: "index.html", ecommerce: "ecommerce/index.html" } },
+  },
 }));
