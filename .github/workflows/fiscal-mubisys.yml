@@ -1,0 +1,44 @@
+name: Atualizar Fiscal do Mubisys
+
+on:
+  schedule:
+    # 01h31 de Brasília. Domingo inclui o ano anterior e o ano corrente.
+    - cron: '31 4 * * 1-6'
+    - cron: '31 4 * * 0'
+  workflow_dispatch:
+    inputs:
+      janela:
+        description: 'Janela até hoje. Recente inclui três meses, anual inclui o ano anterior e histórico começa em janeiro de 2025.'
+        type: choice
+        options: [recente, anual, historico]
+        default: recente
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-mubisys
+  queue: max
+
+jobs:
+  carregar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verificar a coleta com dados fictícios
+        run: node --test tests/fiscal-carga.test.mjs
+      - name: Atualizar somente o Fiscal
+        env:
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          MUBI_BASE_URL: ${{ secrets.MUBI_BASE_URL }}
+          MUBI_PUBLIC_KEY: ${{ secrets.MUBI_PUBLIC_KEY }}
+          MUBI_TOKEN: ${{ secrets.MUBI_TOKEN }}
+          FISCAL_JANELA: ${{ inputs.janela || (github.event.schedule == '31 4 * * 0' && 'anual') || 'recente' }}
+        run: node scripts/carregar-fiscal.mjs

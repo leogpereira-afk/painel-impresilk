@@ -1,3 +1,7 @@
+## Fiscal · codex · 17/12/2026
+
+Publicação autorizada da aba aprovada. Importar NF-e e NFS-e em leitura, separar emissores e restringir a consulta de totais à Direção. Publicar e verificar o servidor antes da interface. Preservar o ERP e demais módulos.
+
 ## Marketing e Comercial · codex · 17/12/2026
 
 Revisão e publicação autorizadas pelo dono. Preservar rotinas, canais e histórico. Atualizar Marketing, Comercial, fontes e backup antes da interface, com validação de acesso. Sem postar nas redes, enviar respostas ou alterar mídia paga.
