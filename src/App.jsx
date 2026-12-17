@@ -27,6 +27,7 @@ import Login from "./pages/Login.jsx";
    Login e Home ficam estaticos de proposito: sao a primeira coisa que todo
    mundo ve, e adiar o que ja vai ser pedido so acrescenta uma ida a rede. */
 const OrganogramaVivo = lazy(() => import("./pages/OrganogramaVivo.jsx"));
+const Fiscal = lazy(() => import("./pages/Fiscal.jsx"));
 const MeuEmail = lazy(() => import("./pages/MeuEmail.jsx"));
 const CentralComercial = lazy(() => import("./pages/CentralComercial.jsx"));
 const FerramentaBrief = lazy(() => import("./pages/FerramentaBrief.jsx"));
@@ -277,6 +278,7 @@ export default function App() {
           }
         />
         <Route path="/organograma" element={ehDirecao(sessao) ? <OrganogramaVivo key={sessao.usuario} usuario={sessao.usuario}/> : <SemAcesso/>} />
+        <Route path="/fiscal" element={ehDirecao(sessao) ? <Fiscal key={sessao.usuario}/> : <SemAcesso/>} />
         <Route path="/acessos" element={<Acessos />} />
         <Route path="/minha-conta" element={<Acessos minhaConta />} />
         <Route path="/armazenamento" element={ehDirecao(sessao) ? <Armazenamento key={sessao.usuario} sessao={sessao}/> : <Navigate to="/minha-conta" replace/>} />

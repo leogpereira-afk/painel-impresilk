@@ -1,0 +1,106 @@
+{
+  "timeline": [
+    {
+      "period": "2026",
+      "title": "Ano de teste do IBS e da CBS",
+      "body": "As alíquotas de teste de 0,1% de IBS e 0,9% de CBS não se aplicam às operações de optantes pelo Simples Nacional. Ao conferir o DAS de dezembro, use as regras de 2026 e verifique a situação de cada empresa naquele mês.",
+      "action": "Confira a opção pelo Simples e guarde o comprovante da escolha de cada empresa para 2027.",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214compilado.htm"
+    },
+    {
+      "period": "2027",
+      "title": "O que entra na guia do Simples",
+      "body": "A CBS substitui PIS e Cofins. Em regra, o Simples inclui IBS e CBS no DAS. Quem optou pelo regime regular desses dois tributos apura ambos separadamente e continua pagando os demais pelo Simples. A apuração mensal passa a seguir o regime de competência.",
+      "action": "Compare o DAS e os tributos devidos fora dele, descontando apenas os créditos permitidos em cada cenário.",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214compilado.htm"
+    },
+    {
+      "period": "2028",
+      "title": "Último ano antes da redução de ICMS e ISS",
+      "body": "No regime regular, a regra geral ainda prevê 0,05% de IBS estadual e 0,05% municipal. A CBS tem redução de 0,1 ponto percentual sobre a alíquota aplicável em 2028. Para os tributos dentro do DAS, consulte a tabela do Simples correspondente à atividade.",
+      "action": "Atualize as alíquotas do ano e refaça o orçamento de uma fachada com os custos e créditos documentados.",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214compilado.htm"
+    },
+    {
+      "period": "2029 a 2032",
+      "title": "O IBS substitui ICMS e ISS aos poucos",
+      "body": "As alíquotas de ICMS e ISS passam a 90% das previstas na legislação em 2029, 80% em 2030, 70% em 2031 e 60% em 2032. Essas proporções não representam descontos sobre o DAS inteiro. A composição da guia segue as tabelas de cada ano.",
+      "action": "Revise contratos de longa duração e simule a margem de cada entrega conforme o ano de faturamento.",
+      "url": "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc132.htm"
+    },
+    {
+      "period": "2033",
+      "title": "Fim do ICMS e do ISS",
+      "body": "A partir de 2033, o IBS assume o lugar do ICMS e do ISS. A CBS continua na esfera federal. Para entender o custo de uma venda, identifique o regime da empresa, a operação realizada e os créditos permitidos pelas regras vigentes.",
+      "action": "Preserve o histórico de ICMS e ISS para conferir notas antigas, devoluções e ajustes de períodos anteriores.",
+      "url": "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc132.htm"
+    }
+  ],
+  "questions": [
+    {
+      "q": "Como confirmo a alíquota do mês?",
+      "a": "Confira o extrato da apuração do PGDAS-D por empresa, mês e atividade. Compare receita, anexo, faixa e parcela a deduzir com as notas e a folha. Se houver várias atividades, a média do mês pode diferir da alíquota de cada venda.",
+      "url": "https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/PerguntaoSN.pdf#page=51"
+    },
+    {
+      "q": "Quais meses entram no cálculo em janeiro de 2027?",
+      "a": "Com histórico completo, use dezembro de 2025 a novembro de 2026 para a receita acumulada e a folha. É a mesma janela de dezembro de 2026. Em fevereiro de 2027, entram janeiro a dezembro de 2026. Empresas novas seguem regras próprias.",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214compilado.htm"
+    },
+    {
+      "q": "Impresilk e Universo Comunicação podem ter um sócio em comum?",
+      "a": "O efeito no Simples depende dos vínculos. Confira participações, administração e regime das demais empresas. Nos casos do art. 3º, § 4º, III a V, da LC 123, a receita global pode impedir a permanência. Registre cada venda na empresa que realizou a operação.",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm"
+    },
+    {
+      "q": "Qual é a diferença entre limite e sublimite?",
+      "a": "Em um ano completo, o limite geral do Simples para o mercado interno é R$ 4,8 milhões. O sublimite de R$ 3,6 milhões determina se ICMS e ISS e, a partir de 2027, também o IBS podem ficar no DAS. A data dos efeitos depende do excesso.",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214compilado.htm"
+    },
+    {
+      "q": "Projetar uma fachada e fazer uma placa têm o mesmo tratamento?",
+      "a": "Confira o contrato, o pedido e a nota. A lista do ISS distingue comunicação visual no item 23.01 e confecção de placas, banners e adesivos no item 24.01. Valide a natureza de cada operação antes de classificar a receita como serviço ou venda de mercadoria.",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp116.htm"
+    },
+    {
+      "q": "O que muda para mercadorias de fabricação própria?",
+      "a": "Em 2027, a venda de mercadorias industrializadas pela própria empresa passa, em regra, ao Anexo I. O Anexo II continua para produtos sujeitos ao IPI mantido pela reforma. Confira a classificação fiscal do produto, a NCM, e o tratamento do IPI com a contabilidade.",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214compilado.htm"
+    },
+    {
+      "q": "Quando o fator R muda o anexo?",
+      "a": "Só nos serviços sujeitos a essa regra. Divida a folha elegível, com encargos, pela receita bruta do período legal. Por exemplo, R$ 84 mil sobre R$ 300 mil dão 28%. A partir de 28% aplica-se o Anexo III. Abaixo disso, o Anexo V.",
+      "url": "https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/PerguntaoSN.pdf#page=59"
+    },
+    {
+      "q": "Quem aproveita os créditos de IBS e CBS?",
+      "a": "Se ambos ficam no DAS, a empresa não toma esses créditos nas compras. O cliente no regime regular pode aproveitar o equivalente devido pelo Simples na operação, se atender aos requisitos. Fora do DAS, confira os créditos permitidos em cada compra e os débitos nas vendas.",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214compilado.htm"
+    },
+    {
+      "q": "E se o cliente só pagar em 2027?",
+      "a": "Se a empresa usou o regime de caixa em 2026, inclua na apuração de dezembro os valores de operações realizadas até 31 de dezembro ainda pendentes de recebimento. Identifique esses títulos para evitar nova tributação quando o cliente pagar.",
+      "url": "https://www.gov.br/fazenda/pt-br/assuntos/noticias/2026/novembro/comite-gestor-do-simples-nacional-publica-novas-regras-para-o-simples-nacional-e-para-a-transicao-da-reforma-tributaria/"
+    }
+  ],
+  "alerts": [
+    {
+      "date": "2026-12-20",
+      "title": "Revisão de opções já solicitadas",
+      "body": "Se a empresa solicitou ingresso no Simples em 2027 ou escolheu IBS e CBS por fora no primeiro semestre, pode cancelar cada opção separadamente até essa data. O cancelamento é irreversível. Quem deseja manter a escolha não precisa agir.",
+      "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/prazo-para-cancelamento-das-opcoes-pelo-simples-nacional-e-pelo-regime-regular-do-ibs-e-da-cbs-termina-em-20-de-dezembro"
+    },
+    {
+      "date": "2026-12-20",
+      "title": "Receita e folha anteriores ao ingresso",
+      "body": "Se a empresa ingressar em janeiro de 2027 e estiver obrigada a usar o módulo Receitas Anteriores à Opção, confira os dados de dezembro de 2025 a novembro de 2026. A Receita dispensa empresas abertas em 2026 que permaneceram no Simples desde a abertura até o fim do ano.",
+      "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/simples-nacional-2027-prazo-para-conferir-e-informar-receitas-anteriores-termina-em-20-de-dezembro"
+    },
+    {
+      "date": "2027-01-20",
+      "title": "Complemento dos dados de dezembro",
+      "body": "Se a empresa entrou no Simples em janeiro de 2027 e está obrigada a usar o módulo Receitas Anteriores à Opção, confira e complete nele a receita bruta e a folha de dezembro de 2026.",
+      "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/simples-nacional-2027-prazo-para-conferir-e-informar-receitas-anteriores-termina-em-20-de-dezembro"
+    }
+  ]
+}
