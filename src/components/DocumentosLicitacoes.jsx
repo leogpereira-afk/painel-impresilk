@@ -32,11 +32,14 @@ export default function DocumentosLicitacoes({ sessao, licitacoes = [], aoAcervo
 function AcervoDocumentos({ sessaoVigente, licitacoes = [], aoAcervo, foco, gruposInteresse, licitacoesDisponiveis = true, licitacaoSelecionada = null, aoLimparSelecao }) {
   const [dados, setDados] = useState(null), [erro, setErro] = useState(''), [mensagem, setMensagem] = useState('');
   const [kits, setKits] = useState(null);
-  const [secao, setSecao] = useState(licitacaoSelecionada ? 'kits' : 'documentos');
+  const acao = foco?.acao;
+  const destino = acao === 'kits' ? 'kits' : acao === 'documentos' ? 'acervo' : 'documentos';
+  const [secao, setSecao] = useState(licitacaoSelecionada ? 'kits' : destino);
+  const raiz = useRef(null), atalhoAplicado = useRef(null);
   useEffect(() => { if (licitacaoSelecionada?.id) setSecao('kits'); }, [licitacaoSelecionada?.id]);
   const [erroConsulta, setErroConsulta] = useState('');
   useEffect(() => { aoAcervo?.(dados, kits, erroConsulta); }, [aoAcervo, dados, kits, erroConsulta]);
-  useEffect(() => { if (foco && !licitacaoSelecionada) setSecao('documentos'); }, [foco, licitacaoSelecionada]);
+  useEffect(() => { if (foco && !licitacaoSelecionada) setSecao(destino); }, [foco, destino, licitacaoSelecionada]);
   const [conflito, setConflito] = useState(false), [preview, setPreview] = useState(null);
   useEffect(() => () => { if (preview?.url) URL.revokeObjectURL(preview.url); }, [preview]);
   const [carregando, setCarregando] = useState(true), [ocupado, setOcupado] = useState(false), [janela, setJanela] = useState(null);
@@ -79,7 +82,7 @@ function AcervoDocumentos({ sessaoVigente, licitacoes = [], aoAcervo, foco, grup
   const candidatos = (dados?.itens || []).filter(i => i.usoLicitacoes !== true && !['cancelado', 'encerrado'].includes(i.estado));
   const categorias = [...new Set(vm.lista.map(i => i.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const options = () => ({ signal: abortador.current?.signal });
-  function abrir(valor) { if (operacao.current) return; setConflito(false); setErro(''); setMensagem(''); setJanela(valor); }
+  const abrir = useCallback(valor => { if (operacao.current) return; setConflito(false); setErro(''); setMensagem(''); setJanela(valor); }, []);
   function fechar() { if (!operacao.current) { setJanela(null); setErro(''); } }
   function atualizarItem(item) { if (vigente()) setDados(d => ({ ...d, itens: [...d.itens.filter(i => i.id !== item.id), item] })); }
   async function gravar(executar, sucesso) {
@@ -151,10 +154,20 @@ function AcervoDocumentos({ sessaoVigente, licitacoes = [], aoAcervo, foco, grup
     } catch (e) { if (vigente()) setErro(e.message); }
     finally { operacao.current = false; if (vigente()) setOcupado(false); }
   }
-  function novoDocumento(nome = '', empresa = '') {
+  const novoDocumento = useCallback((nome = '', empresa = '') => {
     abrir({ tipo: 'documento', item: { cadastroId: crypto.randomUUID(), tipo: 'documento', usoLicitacoes: true,
       nome, categoria: nome, titularId: empresa || (dados.titulares.length === 1 ? dados.titulares[0].id : ''), alertaDias: 30, estado: 'ativo' } });
-  }
+  }, [abrir, dados]);
+  // Consome o atalho uma vez, depois de carregar os titulares. Fechar a janela
+  // ou atualizar o acervo não deve iniciar um segundo cadastro.
+  useEffect(() => {
+    if (!acao) { atalhoAplicado.current = null; return; }
+    if (atalhoAplicado.current === acao || licitacaoSelecionada || !dados || carregando ||
+        erroConsulta || ocupado || operacao.current || !vigente()) return;
+    atalhoAplicado.current = acao;
+    raiz.current?.focus();
+    if (acao === 'novo') novoDocumento();
+  }, [acao, licitacaoSelecionada, dados, carregando, erroConsulta, ocupado, vigente, novoDocumento]);
   async function baixarKit(itens) {
     if (!vigente() || operacao.current || erroConsulta || carregando) return;
     operacao.current = true;
@@ -171,7 +184,7 @@ function AcervoDocumentos({ sessaoVigente, licitacoes = [], aoAcervo, foco, grup
       if (vigente()) { setMensagem(''); setErro(e.message); }
     } finally { operacao.current = false; if (vigente()) setOcupado(false); }
   }
-  return <section className="documentos lic-docs">
+  return <section className="documentos lic-docs" ref={raiz} tabIndex={-1} aria-label={secao === 'kits' ? 'Kits por edital' : 'Documentos da empresa'}>
     {erroConsulta && <p className="doc-notice is-error" role="alert">{erroConsulta}{dados && ' Os itens abaixo são da última consulta; a atualização não foi concluída.'}</p>}
     {erro && !janela && <p className="doc-notice is-error" role="alert">{erro}</p>}{mensagem && <p className="doc-notice is-ok" role="status">{mensagem}</p>}
     {dados && <OperacaoLicitacoes key={foco?.documentoId || foco?.modelo || "geral"} foco={foco} documentos={dados.itens} pessoas={dados.pessoas} titulares={dados.titulares}

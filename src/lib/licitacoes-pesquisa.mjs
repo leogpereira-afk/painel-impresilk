@@ -39,8 +39,8 @@ export function filtrarOportunidades(oportunidades, filtros = {}, agora = new Da
       && (!filtros.municipio || destinos.some(destino => igual(destino, filtros.municipio)))
       && (radar === 'padrao' ? !paga : radar === 'pagas' ? paga : true);
   }).sort((a, b) => {
-    const dataA = instanteISO(a.prazo), dataB = instanteISO(b.prazo);
-    const grupo = data => !Number.isFinite(data) ? 2 : data < referencia ? 1 : 0;
+    const dataA = instanteISO(prazoEnvio(a)), dataB = instanteISO(prazoEnvio(b));
+    const grupo = data => !Number.isFinite(data) ? 2 : data <= referencia ? 1 : 0;
     return grupo(dataA) - grupo(dataB)
       || (Number.isFinite(dataA) ? dataA : Infinity) - (Number.isFinite(dataB) ? dataB : Infinity)
       || String(a.processo ?? '').localeCompare(String(b.processo ?? ''), 'pt-BR');
@@ -65,10 +65,19 @@ export function formatarData(valor, incluirHora = false) {
     ...(incluirHora ? { hour: '2-digit', minute: '2-digit' } : {}) }).format(data);
 }
 
+// Sessão e credenciamento têm prazos próprios. Jamais usá-los no lugar do corte.
+export function prazoEnvio(item) {
+  return item?.datasEdital?.envioProposta?.dataHora ?? item?.prazo;
+}
+
+export function prazoItemPesquisa(item, agoraISO) {
+  return prazoOportunidade(prazoEnvio(item), agoraISO);
+}
+
 export function prazoOportunidade(valor, agora = new Date().toISOString()) {
   const prazo = instanteISO(valor), referencia = instanteISO(agora);
   if (!Number.isFinite(prazo) || !Number.isFinite(referencia)) return { valido: false, encerrado: false, proximo: false, texto: 'Prazo a confirmar' };
-  const encerrado = prazo < referencia;
+  const encerrado = prazo <= referencia;
   return { valido: true, encerrado, proximo: !encerrado && prazo - referencia <= 3 * 86400000,
     texto: encerrado ? 'Prazo encerrado' : `Até ${formatarData(valor, true)}` };
 }

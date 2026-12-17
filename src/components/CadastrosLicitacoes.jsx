@@ -1,12 +1,11 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ArrowUpRight,Building2,CheckCircle2,ClipboardList,Clock3,FileText,Globe2,Plus,RefreshCw,Search} from 'lucide-react';
+import {ArrowUpRight,Building2,CheckCircle2,ClipboardList,Clock3,FileText,FolderOpen,Globe2,ListChecks,Plus,RefreshCw,Search} from 'lucide-react';
 import JanelaFormulario from './JanelaFormulario.jsx';
 import DocumentosCadastroLicitacoes from './DocumentosCadastroLicitacoes.jsx';
 import {podeAbrir} from '../lib/sessao.js';
 import {listarCadastrosLicitacoes,salvarCadastroLicitacoes} from '../services/licitacoes-cadastros.js';
 import {CATEGORIAS_CADASTRO,PRIORIDADES_CADASTRO,SITUACOES_CADASTRO,diaBrasilia,diasCadastro,filtrarCadastros,situacaoCadastro,urlPortalSegura,conciliarCadastro} from '../lib/licitacoes-cadastros.mjs';
 import {PORTAIS_RECOMENDADOS,DATA_PESQUISA_PORTAIS} from '../lib/licitacoes-portais.mjs';
-import OperacaoLicitacoes from './OperacaoLicitacoes.jsx';
 import './licitacoes-acervo.css';
 
 const data=v=>v&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):'Não informado';
@@ -57,7 +56,7 @@ function CadastroCard({item,titular,hoje,aoEditar,documentos}) {
   </article>;
 }
 
-export default function CadastrosLicitacoes({sessao,cadastroSelecionado='',aoLimparSelecao,aoVoltarRegiao}) {
+export default function CadastrosLicitacoes({sessao,cadastroSelecionado='',aoLimparSelecao,aoVoltarRegiao,aoDocumentos}) {
   const permitido=podeAbrir('licitacoes',sessao);
   const [dados,setDados]=useState(null),[carregando,setCarregando]=useState(false),[erro,setErro]=useState(''),[mensagem,setMensagem]=useState(''),[form,setForm]=useState(null),[ocupado,setOcupado]=useState(false),[conflito,setConflito]=useState(null);
   const [filtro,setFiltro]=useState({busca:'',grupo:'',titularId:''}),[hoje,setHoje]=useState(diaBrasilia);
@@ -78,9 +77,15 @@ export default function CadastrosLicitacoes({sessao,cadastroSelecionado='',aoLim
   const salvar=async(item,versao)=>{const g=geracao.current;setOcupado(true);setErro('');try{await salvarCadastroLicitacoes(item,versao);if(g===geracao.current){setForm(null);setMensagem('Cadastro salvo.');await carregar();}}catch(e){if(g===geracao.current){setErro(e.message);if(e.status===409&&item.id){try{const r=await listarCadastrosLicitacoes(abort.current?.signal);if(g===geracao.current){setDados(r);setConflito(r.itens.find(i=>i.id===item.id)||null);}}catch{if(g===geracao.current)setErro(`${e.message} Não foi possível carregar a versão atual. Seu preenchimento continua aberto.`);}}}}finally{if(g===geracao.current)setOcupado(false);}};
   if(!permitido)return <p className="lac-message">Este acesso não possui permissão para Licitações.</p>;
   return <section className="licitacoes-acervo lac-cadastros">
-    <OperacaoLicitacoes documentos={documentos} hoje={hoje} />
     {(cadastroSelecionado||aoVoltarRegiao)&&<div className="lac-message"><span>{cadastroSelecionado?'Cadastro vinculado ao relacionamento da cidade.':'Após salvar o cadastro, volte à cidade para vinculá-lo à ficha.'}</span>{aoVoltarRegiao&&<button className="btn-outline" onClick={aoVoltarRegiao}>Voltar à cidade</button>}{cadastroSelecionado&&<button className="btn-outline" onClick={aoLimparSelecao}>Ver todos os cadastros</button>}</div>}
     <header className="lac-heading"><div><h2>Cadastros em órgãos e portais</h2><p>Acompanhe a situação e os próximos passos de cada portal.</p></div><div className="lac-actions"><button className="btn-ghost" aria-label="Atualizar cadastros" disabled={carregando||ocupado} onClick={carregar}><RefreshCw size={17}/></button><button className="btn-primary" disabled={carregando||ocupado||!titulares.length} onClick={()=>abrir(novaFicha(titulares.length===1?titulares[0].id:''))}><Plus size={17}/>Novo cadastro</button></div></header>
+    {podeAbrir('documentos',sessao)&&typeof aoDocumentos==='function'&&(
+      <nav className="lac-doc-atalhos" aria-label="Atalhos para documentos de licitações">
+        <button type="button" className="btn-outline" data-lic-documentos="documentos" onClick={()=>aoDocumentos('documentos')}><FolderOpen size={16} aria-hidden="true"/>Acervo de documentos</button>
+        <button type="button" className="btn-outline" data-lic-documentos="kits" onClick={()=>aoDocumentos('kits')}><ListChecks size={16} aria-hidden="true"/>Kits por edital</button>
+        <button type="button" className="btn-outline" data-lic-documentos="novo" aria-haspopup="dialog" onClick={()=>aoDocumentos('novo')}><Plus size={16} aria-hidden="true"/>Novo documento</button>
+      </nav>
+    )}
     {mensagem&&<p className="lac-message is-ok" role="status">{mensagem}</p>}{erro&&!form&&<p className="lac-message is-bad" role="alert">{erro}<button className="btn-ghost" onClick={carregar}>Tentar novamente</button></p>}
     <nav className="lac-metrics" aria-label="Situações dos cadastros">{[['','Em acompanhamento',ClipboardList],['analise','Em análise',Clock3],['pendente','Precisam de ação',FileText],['ativo','Ativos',CheckCircle2]].map(([grupo,rotulo,Icon])=><button key={grupo} aria-pressed={filtro.grupo===grupo} onClick={()=>aplicarFiltro(f=>({...f,grupo:f.grupo===grupo?'':grupo}))}><Icon size={18}/><span>{rotulo}</span><strong>{dados?filtrarCadastros(itens,{grupo,titularId:filtro.titularId},hoje).length:'—'}</strong></button>)}</nav>
     <div className="lac-filters"><label className="label lac-search"><span><Search size={15}/>Buscar cadastro</span><input className="input" type="search" placeholder="Portal, serviço, protocolo ou pendência" value={filtro.busca} onChange={e=>aplicarFiltro(f=>({...f,busca:e.target.value}))}/></label><label className="label">Empresa<select className="input" value={filtro.titularId} onChange={e=>aplicarFiltro(f=>({...f,titularId:e.target.value}))}><option value="">Todas as empresas</option>{titulares.map(t=><option key={t.id} value={t.id}>{t.nome}</option>)}</select></label><label className="label">Mostrar<select className="input" value={filtro.grupo} onChange={e=>aplicarFiltro(f=>({...f,grupo:e.target.value}))}><option value="">Em acompanhamento</option><option value="planejado">A preparar</option><option value="analise">Enviados e em análise</option><option value="pendente">Precisam de ação</option><option value="ativo">Ativos</option><option value="arquivo">Inativos e arquivados</option></select></label></div>

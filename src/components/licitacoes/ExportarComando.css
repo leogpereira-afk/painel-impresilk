@@ -1,0 +1,19 @@
+.lc-exportar {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.lc-exportar .lc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.lc-exportar .lc-btn:focus-visible { outline: 3px solid #4796e9; outline-offset: 2px; }
+.lc-exportar .lc-btn:disabled { opacity: .63; cursor: not-allowed; }
+.lc-exportar .lc-error { flex-basis: 100%; }
+@media(max-width: 700px) {
+  .lc-exportar { width: 100%; }
+  .lc-exportar .lc-btn { flex: 1 1 125px; min-height: 44px; }
+  .lc-exportar .lc-muted { width: 100%; }
+}
+@media print { .lc-exportar { display: none; } }

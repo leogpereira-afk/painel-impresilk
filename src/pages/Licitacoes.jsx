@@ -1,3 +1,4 @@
+import CentralLicitacoes from '../components/licitacoes/CentralLicitacoes.jsx';
 import JanelaFormulario from "../components/JanelaFormulario.jsx";
 import PesquisaLicitacoes from "../components/PesquisaLicitacoes.jsx";
 import InteressesLicitacoes from "../components/InteressesLicitacoes.jsx";
@@ -51,14 +52,14 @@ import { Card, CarregandoModulo, ErroModulo } from "../components/ui.jsx";
 import {visaoLicitacoes, filtrarAcompanhamento, pendenteAcompanhamento, erroPreparacao, revisarRascunhoLicitacao} from "../lib/licitacoes-workspace.mjs";
 import {agruparInteresses, interesseSelecionado, marcarDocumento, removerInteresse, removerRequisito, requisitosConferidos,
   salvarRequisitos, selecionarInteresse} from "../lib/licitacoes-interesses.mjs";
-import {prazoOportunidade} from "../lib/licitacoes-pesquisa.mjs";
+import {prazoItemPesquisa} from "../lib/licitacoes-pesquisa.mjs";
 import "../components/licitacoes-workspace.css";
 import "../components/licitacoes-cadastros-compacto.css";
 
 const IndustriasLicitacoes = lazy(() => import("../components/IndustriasLicitacoes.jsx"));
 
 const MAX_BYTES = 3 * 1024 * 1024;
-const ABAS = [['acompanhamento','Acompanhamento'], ['pesquisa','Pesquisar oportunidades'],
+const ABAS = [['ganhar','Ganhar licitações'],['ganhas','Ganhas'],['acompanhamento','Acompanhamento'], ['pesquisa','Pesquisar oportunidades'],
   ['interesses','Quero participar'], ['regioes','Regiões'], ['empresas','Empresas'], ['industrias','Indústrias'],
   ['resultados','Resultados'], ['atas','Atas'], ['documentos','Documentos'], ['cadastros','Cadastros']];
 const normalizarIdentidade=v=>String(v||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
@@ -124,7 +125,7 @@ function prazo(dias) {
    do "campo que perde o foco" que a casa já pagou duas vezes. A regra
    react/no-unstable-nested-components (ligada em 23/08) pega; esta era a única
    ocorrência viva. Os handlers entram por props. */
-function Linha({ it, baixarEdital, editar, remover, abrirDocumentos, resultados }) {
+function Linha({ it, podePreparar, aoComando, baixarEdital, editar, remover, abrirDocumentos, resultados }) {
   return (
     <div
       className="lw-row"
@@ -178,8 +179,10 @@ function Linha({ it, baixarEdital, editar, remover, abrirDocumentos, resultados 
           </button>
         )}
         {abrirDocumentos&&<button type="button" className="inline-flex h-11 items-center gap-1 rounded-lg px-2 text-slate-600 hover:bg-slate-100" onClick={()=>abrirDocumentos(it)} aria-label={`Documentos e kit de ${it.nome}`} title="Documentos e kit do edital"><FolderOpen size={15}/><span>Kit</span></button>}
+        <button type="button" className="lc-link" onClick={()=>aoComando(it)}>Abrir ficha</button>
         <button
           type="button"
+          disabled={!!it.origemPesquisa&&!podePreparar}
           onClick={() => editar(it)}
           className="inline-flex h-11 items-center rounded-lg px-3 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
           aria-label={`Editar ${it.nome}`} title={`Editar ${it.nome}`}
@@ -188,6 +191,7 @@ function Linha({ it, baixarEdital, editar, remover, abrirDocumentos, resultados 
         </button>
         <button
           type="button"
+          disabled={!!it.origemPesquisa&&!podePreparar}
           onClick={() => remover(it)}
           className="grid h-11 w-11 place-items-center rounded-lg text-slate-400 hover:bg-bad-50 hover:text-bad-700"
           title={`Remover ${it.nome}`}
@@ -235,6 +239,8 @@ export default function Licitacoes() {
 function EspacoLicitacoes() {
   const [parametros,setParametros]=useSearchParams();
   const visao=visaoLicitacoes(parametros);
+  const comando=visao==='ganhar'||visao==='ganhas';
+  const abrirComando=i=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao',i.status==='ganha'?'ganhas':'ganhar');n.set('ficha',i.id);return n;});
   const [busca,setBusca]=useState('');
   const [filtro,setFiltro]=useState('todos');
   const listaRef=useRef(null);
@@ -427,7 +433,7 @@ function EspacoLicitacoes() {
     const existente=estadoParticipacao(item,relatorio);
     if(existente.item)return {rotulo:'Ver acompanhamento',acionar:()=>abrirParticipacao(existente.item)};
     if(item.situacaoEdital||!podePreparar||itens===null||erro||!['GO','REVISÃO HUMANA'].includes(item.classificacao))return null;
-    const prazo=prazoOportunidade(item.prazo);
+    const prazo=prazoItemPesquisa(item);
     if(!prazo.valido||prazo.encerrado)return null;
     return {...existente,rotulo:'Criar acompanhamento',acionar:()=>void participar(item,relatorio)};
   };
@@ -483,7 +489,7 @@ function EspacoLicitacoes() {
         setForm(VAZIA);setFormAberto(false);setConflito(null);
         cadastroId.current=crypto.randomUUID();
         if(inputArquivo.current)inputArquivo.current.value='';
-        setAviso({tom:'ok',texto:`"${item.nome}" salva.`});
+        setAviso({tom:'ok',ficha:item,texto:`"${item.nome}" salva.`});
       } catch (err) {
         if(instancia!==instanciaEdicao.current)return;
         // Falha de rede pode ocorrer depois do commit. Nunca compensar apagando
@@ -549,15 +555,21 @@ function EspacoLicitacoes() {
           {!['documentos','cadastros','regioes','empresas','industrias','atas','interesses'].includes(visao)&&<button className="btn-primary" disabled={itens===null||!!erro} onClick={()=>{fecharForm();setFormAberto(true);}}><Plus size={16}/>Nova licitação</button>}
         </div>
       </header>
-      <ProntidaoLicitacoes acervo={acervo} editais={itens} erroEditais={erro}
+      {!comando&&<ProntidaoLicitacoes acervo={acervo} editais={itens} erroEditais={erro}
         editalInicial={visao==='documentos'?parametros.get('edital'):null}
-        naAbaDocumentos={visao==='documentos'} aoDocumentos={verDocumentos}/>
+        naAbaDocumentos={visao==='documentos'} aoDocumentos={verDocumentos}/> }
       <label className="lw-tabs-mobile">Área de Licitações &amp; Indústrias<select value={visao} onChange={e=>mudarVisao(e.target.value)}>{ABAS.map(([valor,nome])=><option key={valor} value={valor}>{nome}</option>)}</select></label>
       <nav className="lw-tabs" aria-label="Áreas de licitações">
         {ABAS.map(([valor,nome])=><button key={valor} type="button" aria-current={visao===valor?'page':undefined} onClick={()=>mudarVisao(valor)}>{nome}</button>)}
       </nav>
       {modalAgendamento}
-      {aviso&&['acompanhamento','resultados'].includes(visao)&&<p role={aviso.tom==='erro'?'alert':'status'} className="lw-notice">{aviso.texto}</p>}
+      {comando&&<CentralLicitacoes key={visao} ganhas={visao==='ganhas'} itens={itens} setItens={setItens}
+        erro={erro} limparErro={()=>setErro(null)} sessao={sessao} acervo={acervo} aoDocumentos={acervo.permitido?verDocumentos:null}
+        editar={editar} pesquisa={pesquisaAtual} aoPesquisa={()=>mudarVisao('pesquisa')} mudarVisao={mudarVisao}
+        fichaInicial={parametros.get('ficha')} limparFicha={()=>setParametros(p=>{const n=new URLSearchParams(p);n.delete('ficha');return n;},{replace:true})}
+        aoVer={o=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','pesquisa');n.set('item',o.id);if(pesquisaAtual.dados?.id)n.set('relatorio',pesquisaAtual.dados.id);return n;})}
+        aoCadastrar={dados=>{if(itens===null||erro||envioEmCurso.current)return;fecharForm();setForm({...VAZIA,nome:dados.nome||'',identificacao:dados.identificacao||'',edital:dados.edital||'',url:dados.url||''});setFormAberto(true);}}/>}
+      {aviso&&['ganhar','ganhas','acompanhamento','resultados'].includes(visao)&&<p role={aviso.tom==='erro'?'alert':'status'} className="lw-notice">{aviso.texto} {comando&&aviso.ficha&&<button className="lc-link" onClick={()=>{abrirComando(aviso.ficha);setAviso(null)}}>Abrir ficha completa</button>}</p>}
       {interesses.erro&&['pesquisa','interesses'].includes(visao)&&<p className="lw-notice" role="alert">{interesses.erro}</p>}
       <div hidden={visao!=='pesquisa'}><PesquisaLicitacoes {...propsPesquisa}
         aoSelecionarInteresse={salvarInteresse} aoAbrirInteresses={abrirInteresses}
@@ -581,7 +593,7 @@ function EspacoLicitacoes() {
       {visao==='empresas'&&<EmpresasLicitacoes sessao={sessao} empresaSelecionada={parametros.get('empresa')||''}
         aoEmpresa={id=>setParametros(p=>{const n=new URLSearchParams(p);if(id)n.set('empresa',id);else n.delete('empresa');return n;})}
         aoCidade={cidade=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','regioes');n.set('municipio',cidade);return n;})}/>}
-      {visao==='cadastros'&&<CadastrosLicitacoes sessao={sessao} cadastroSelecionado={parametros.get('cadastro')||''} aoLimparSelecao={()=>setParametros(p=>{const n=new URLSearchParams(p);n.delete('cadastro');return n;})} aoVoltarRegiao={parametros.get('municipio')?()=>mudarVisao('regioes'):undefined}/>}
+      {visao==='cadastros'&&<CadastrosLicitacoes sessao={sessao} aoDocumentos={acao=>{definirFoco({acao});setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','documentos');n.delete('edital');return n;});}} cadastroSelecionado={parametros.get('cadastro')||''} aoLimparSelecao={()=>setParametros(p=>{const n=new URLSearchParams(p);n.delete('cadastro');return n;})} aoVoltarRegiao={parametros.get('municipio')?()=>mudarVisao('regioes'):undefined}/>}
       {visao==='regioes'&&<RegioesLicitacoes sessao={sessao} pesquisa={pesquisaAtual.dados} carregandoPesquisa={pesquisaAtual.carregando} erroPesquisa={pesquisaAtual.erro} municipio={parametros.get('municipio')||''} aoParticipar={podePreparar?participar:undefined} estadoParticipacao={estadoParticipacao} aoAbrirParticipacao={abrirParticipacao}
         aoMunicipio={cidade=>setParametros(p=>{const n=new URLSearchParams(p);if(cidade)n.set('municipio',cidade);else n.delete('municipio');return n;})}
         aoOportunidade={id=>setParametros(p=>{const n=new URLSearchParams(p);n.set('visao','pesquisa');n.set('item',id);if(pesquisaAtual.dados?.id)n.set('relatorio',pesquisaAtual.dados.id);return n;})}
@@ -603,7 +615,7 @@ function EspacoLicitacoes() {
               {(busca||filtro!=='todos')&&<button className="btn-outline" onClick={()=>{setBusca('');setFiltro('todos');}}>Limpar filtros</button>}
             </div>
             <div ref={listaRef} tabIndex={-1} className="lw-list" aria-label="Lista de licitações">
-              {lista.map(it=><Linha key={it.id} it={it} baixarEdital={baixarEdital} editar={editar} remover={remover} resultados={visao==='resultados'} abrirDocumentos={podeAbrir('documentos',sessao)?abrirDocumentos:undefined}/>)}
+              {lista.map(it=><Linha key={it.id} it={it} podePreparar={podePreparar} aoComando={abrirComando} baixarEdital={baixarEdital} editar={editar} remover={remover} resultados={visao==='resultados'} abrirDocumentos={podeAbrir('documentos',sessao)?abrirDocumentos:undefined}/>)}
               {!lista.length&&<div className="lw-empty"><Search size={24}/><h3>{busca||filtro!=='todos'?'Nenhum edital neste recorte':visao==='resultados'?'Nenhuma participação encerrada':'Comece pelo próximo edital'}</h3><p>{busca||filtro!=='todos'?'Altere a busca ou os filtros para consultar os demais registros.':visao==='resultados'?'Os resultados aparecerão aqui quando a situação da participação for atualizada.':'Pesquise oportunidades ou cadastre uma licitação para definir responsável, prazo e documentos.'}</p>{visao!=='resultados'&&<button className="btn-outline" onClick={()=>mudarVisao('pesquisa')}>Pesquisar oportunidades<ArrowUpRight size={15}/></button>}</div>}
             </div>
             <p className="lw-footer-links">Somente editais cadastrados pela equipe. A pesquisa pública é consultada separadamente.</p>

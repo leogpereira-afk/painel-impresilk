@@ -4,7 +4,15 @@
 .licitacoes-workspace.lic-cadastros-view > .lw-header p { display: none; }
 .licitacoes-workspace.lic-cadastros-view > .lw-tabs { margin-bottom: 12px; }
 .licitacoes-workspace.lic-cadastros-view > .lw-tabs button { min-height: 38px; padding: 6px 12px; }
-.licitacoes-workspace .lac-cadastros { gap: 12px; }
+.licitacoes-workspace .lac-cadastros { gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.licitacoes-workspace .lac-cadastros > * { min-width: 0; }
+.licitacoes-workspace .lac-cadastros > .lac-doc-atalhos { display: flex; flex-wrap: wrap; gap: 8px; }
+.licitacoes-workspace .lac-doc-atalhos > button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 8px; min-width: 0; min-height: 38px;
+  font-size: .8125rem; line-height: 1.35; white-space: normal; overflow-wrap: anywhere;
+}
+.licitacoes-workspace .lac-doc-atalhos > button svg { flex-shrink: 0; }
 .licitacoes-workspace .lac-cadastros > .lac-heading { gap: 8px 16px; }
 .licitacoes-workspace .lac-cadastros > .lac-heading h2 { font-size: 1.125rem; margin: 0 0 3px; }
 .licitacoes-workspace .lac-cadastros > .lac-heading p { font-size: .8125rem; line-height: 1.5; }
@@ -19,7 +27,7 @@
 .licitacoes-workspace .lac-cadastros > .lac-metrics strong { font-size: .8125rem; line-height: 1.5; min-width: 22px; text-align: center; background: #64748b12; border-radius: 5px; padding: 1px 4px; }
 .licitacoes-workspace .lac-cadastros > .lac-filters { padding: 10px 12px; gap: 10px; border-radius: 10px; grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1fr); }
 .licitacoes-workspace .lac-cadastros > .lac-filters .label { margin: 0; min-width: 0; text-transform: none; letter-spacing: 0; font-size: .75rem; font-weight: 500; }
-.licitacoes-workspace .lac-cadastros > .lac-filters .input { height: 36px; min-height: 36px; margin-top: 3px; padding: 5px 9px; border-radius: 7px; font-size: .8125rem; }
+.licitacoes-workspace .lac-cadastros > .lac-filters .input { min-width: 0; width: 100%; height: 36px; min-height: 36px; margin-top: 3px; padding: 5px 9px; border-radius: 7px; font-size: .8125rem; }
 .licitacoes-workspace .lac-cadastros > .lac-portal-grid { gap: 12px; align-items: start; }
 .licitacoes-workspace .lac-cadastros .lac-portal { padding: 12px 14px; gap: 8px; border-radius: 11px; }
 .licitacoes-workspace .lac-cadastros .lac-portal > header { gap: 8px; }
@@ -35,6 +43,9 @@
 .licitacoes-workspace .lac-cadastros > .lac-recommendations { padding: 10px 12px; border-radius: 10px; }
 .licitacoes-workspace .lac-cadastros > .lac-recommendations > summary { font-size: .875rem; min-height: 28px; align-items: center; }
 @media (max-width: 700px) {
+  .licitacoes-workspace .lac-cadastros > .lac-doc-atalhos { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .licitacoes-workspace .lac-doc-atalhos > button { min-height: 44px; padding: 7px 5px; }
+  .licitacoes-workspace .lac-doc-atalhos > button:first-child { grid-column: 1/-1; }
   .licitacoes-workspace .lac-cadastros > .lac-heading { align-items: flex-start; }
   .licitacoes-workspace .lac-cadastros > .lac-heading .lac-actions { margin-left: auto; }
   .licitacoes-workspace .lac-cadastros > .lac-heading .lac-actions :is(button,a),

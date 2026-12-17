@@ -2,7 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Bot, RefreshCw, Search, Download, Copy, ArrowUpRight, AlertTriangle, MapPin, CalendarClock, ChevronLeft, ChevronRight, ChevronDown, FileCheck2, FileSearch, Layers, Signpost, Sticker, Type, Flag, Printer, LayoutGrid, SlidersHorizontal, Building2, X, Check, Plus } from 'lucide-react';
 import DatasLicitacao from './DatasLicitacao.jsx';
 import DocumentosEdital from './DocumentosEdital.jsx';
-import { aplicarRadarLista, filtrarOportunidades, resumoCobertura, prazoOportunidade, relatorioAntigo, urlOficialSegura, urlBotSegura, exportarCSV, paginar, normalizarBusca, formatarData } from '../lib/licitacoes-pesquisa.mjs';
+import { aplicarRadarLista, filtrarOportunidades, resumoCobertura, prazoItemPesquisa, prazoEnvio, relatorioAntigo, urlOficialSegura, urlBotSegura, exportarCSV, paginar, normalizarBusca, formatarData } from '../lib/licitacoes-pesquisa.mjs';
 import { classificarPortalOportunidade } from '../lib/licitacoes-portais.mjs';
 import {categoriaDoServico,categoriasDosServicos,contarServicos,filtrarServicos,resumirProduto} from '../lib/licitacoes-servicos.mjs';
 import './licitacoes-pesquisa.css';
@@ -142,7 +142,7 @@ function ExploradorServicos({id,categorias,categoria,aoCategoria,busca,aoBusca,t
 
 function Oportunidade({ item, aoCopiarPrompt, aoAgendar, aoSelecionarInteresse, interesseSelecionado, aoAbrirInteresses, documentosConferidos = [], selecionado=false }) {
   const elemento=useFocoItem(selecionado,item.id);
-  const prazo = prazoOportunidade(item.datasEdital?.envioProposta?.dataHora ?? item.prazo);
+  const prazo = prazoItemPesquisa(item);
   const link = urlOficialSegura(item.oficialUrl);
   return <article ref={elemento} className={`lp-oportunidade lp-servico-card lp-edital-card${selecionado?' lp-item-selecionado':''}`} data-licitacao-id={item.id} tabIndex={selecionado?-1:undefined} aria-current={selecionado?'true':undefined} aria-label={selecionado?`Item selecionado: ${item.processo||item.id}`:undefined}>
     {selecionado&&<p className="lp-item-origem">Item indicado no link</p>}
@@ -188,7 +188,7 @@ function CandidatoPendente({item,selecionado=false,aoAgendar}) {
         <details className="lp-detalhes-oportunidade" open={selecionado||undefined}><summary>Ver serviço e pendências</summary><div className="lp-detalhes-corpo">
           <div><h5>Descrição do serviço</h5><p className="lp-descricao-integral">{item.produto||'Serviço a conferir no edital.'}</p></div>
           {item.motivos?.length>0&&<div><h5>Motivos da pendência</h5><ul>{item.motivos.map((motivo,i)=><li key={i}>{motivo}</li>)}</ul></div>}
-          <p><strong>Prazo registrado (a confirmar):</strong> {prazoOportunidade(item.prazo).valido?`${formatarData(item.prazo,true)} (Brasília)`:item.prazo||'Não informado.'} Confira a abertura para novas propostas e as retificações na fonte oficial.</p>
+          <p><strong>Prazo registrado (a confirmar):</strong> {prazoItemPesquisa(item).valido?`${formatarData(prazoEnvio(item),true)} (Brasília)`:prazoEnvio(item)||'Não informado.'} Confira a abertura para novas propostas e as retificações na fonte oficial.</p>
           <p><strong>Destino registrado (a confirmar):</strong> {local?.municipios?.join(', ')||'Não demonstrado.'}{local?.evidencia?` ${local.evidencia}`:''}{local?.apenasSede?' A localização pode representar somente a sede do órgão.':''}{local?.misto?' Há indicação de atendimento também fora da região.':''}</p>
           {item.justificativaRegistrada&&<p><strong>Justificativa registrada:</strong> {item.justificativaRegistrada}</p>}
           <div className="lp-detalhes-grid"><div><h5>Exigências registradas</h5>{item.exigencias?.length?<ul>{item.exigencias.map((texto,i)=><li key={i}>{texto}</li>)}</ul>:<p>Conferir edital e anexos.</p>}</div><div><h5>Próxima verificação</h5><p>{item.proximaAcao||'Conferir as evidências e os motivos da pendência.'}</p></div></div>
@@ -240,7 +240,7 @@ function HistoricoPesquisas({ historico, pagina=1, selecionado, atual, aoSelecio
 }
 
 function promptParticipacao(item) {
-  const contexto=item?`Edital: ${item.processo||'identificação pendente'}; órgão: ${item.orgao||'pendente'}; item: ${item.item||'pendente'}; lote: ${item.lote||'não informado'}; produto: ${item.produto||'pendente'}; destino: ${(item.municipiosAbrangidos||[]).join(', ')||'pendente'}; prazo registrado: ${item.prazo||'pendente'}; fonte: ${urlOficialSegura(item.oficialUrl)||'pendente'}. Exigências públicas: ${(item.exigencias||[]).join('; ')||'ler edital e anexos'}.`:'Examine os editais do último relatório público de licitações, individualmente, com fontes oficiais e itens independentes.';
+  const contexto=item?`Edital: ${item.processo||'identificação pendente'}; órgão: ${item.orgao||'pendente'}; item: ${item.item||'pendente'}; lote: ${item.lote||'não informado'}; produto: ${item.produto||'pendente'}; destino: ${(item.municipiosAbrangidos||[]).join(', ')||'pendente'}; prazo registrado: ${prazoEnvio(item)||'pendente'}; fonte: ${urlOficialSegura(item.oficialUrl)||'pendente'}. Exigências públicas: ${(item.exigencias||[]).join('; ')||'ler edital e anexos'}.`:'Examine os editais do último relatório público de licitações, individualmente, com fontes oficiais e itens independentes.';
   const formatoChecklist=item?'\nEntregue também um arquivo JSON importável no painel com processoPncp, quando confirmado, e documentosEdital. Para cada exigência, inclua nome, categoria (credenciamento, habilitacao ou proposta), orientacao, referencia (cláusula, página ou anexo), fonteUrl HTTPS, modeloUrl quando houver e escopo (processo ou item). Registre somente exigências sustentadas pelo edital vigente e identifique em orientacao quando forem condicionais.':'';
   return `Coordenador BotImpresilk e especialista de Licitações: preparar análise e minuta para revisão humana. ${contexto}\nReconfirme AGORA status, prazo real de novas propostas em Brasília, anexos e retificações, citando URL, data/hora, arquivo e página/cláusula. Separe proposta, sessão e lances; prazo encerrado significa NO-GO para nova entrada, salvo reabertura oficial comprovada.\nConsolide quatro confirmações documentadas: técnica, documental/elegibilidade, comercial/custos e logística/produção. Peça aos especialistas apenas os dados mínimos do item. Confira atestado compatível, enquadramento exigido, cadastros e CAGEF quando aplicável com sua antecedência; não presuma capacidade, documentos ou cadastro da Impresilk. Confira unidade literal, materiais, amostra, arte, instalação/remoção, garantia, subcontratação e prazos de cada ordem. Preços, custos e margens devem ter fonte e memória de cálculo; não invente valores nem trate quantidade estimada como compra garantida.\nUse somente fontes públicas e dados fornecidos nesta conversa; não acesse memória privada ou sistemas internos por iniciativa própria. Entregue checklist com atende/pendente/evidência/responsável, custo sem valores inventados, cronograma, riscos, perguntas e minuta com lacunas destacadas. Sem as quatro confirmações mantenha REVISÃO HUMANA; GO é parecer interno e não autoriza disputar. Não envie proposta ou documentos, não faça cadastro, contato, lance, assinatura ou compromisso. Qualquer ação externa depende de decisão expressa do responsável para a operação concreta; limite genérico de valor não é autorização.${formatoChecklist}`;
 }
@@ -304,7 +304,7 @@ export default function PesquisaLicitacoes({ dados, carregando = false, erro = '
   const nenhumaConsulta = disponivel && cobertura.concluidos === 0 && cobertura.parciais === 0 && !coberturaInstituicoes.concluidos && !coberturaInstituicoes.parciais;
   const mudarFiltro = (chave, valor) => { setFiltros(atual => ({ ...atual, [chave]: valor })); setPagina(1); };
   function exportarResultados() {
-    baixarCSV('oportunidades-botimpresilk', ['Processo', 'Órgão', 'Produto', 'Item', 'Lote', 'Municípios', 'Classificação registrada', 'Prazo', 'Link oficial', 'Exigências', 'Próxima ação'], filtradas.map(item => [item.processo, item.orgao, item.produto, item.item, item.lote, (item.municipiosAbrangidos || []).join(' | '), item.classificacao, item.prazo, urlOficialSegura(item.oficialUrl) || '', (item.exigencias || []).join(' | '), item.proximaAcao]));
+    baixarCSV('oportunidades-botimpresilk', ['Processo', 'Órgão', 'Produto', 'Item', 'Lote', 'Municípios', 'Classificação registrada', 'Prazo', 'Link oficial', 'Exigências', 'Próxima ação'], filtradas.map(item => [item.processo, item.orgao, item.produto, item.item, item.lote, (item.municipiosAbrangidos || []).join(' | '), item.classificacao, prazoEnvio(item), urlOficialSegura(item.oficialUrl) || '', (item.exigencias || []).join(' | '), item.proximaAcao]));
   }
   async function copiarTexto(texto, descricao) {
     try {

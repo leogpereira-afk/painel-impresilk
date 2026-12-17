@@ -1,0 +1,70 @@
+.lf-shell, .lf-resumo, .lf-fontes, .lf-corpo {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  gap: 12px;
+  color: #142f47;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.lf-shell :is(p,h3,dl,dt,dd) {margin: 0}
+.lf-shell small, .lf-shell dt, .lf-shell .lc-muted {font-size: 13px}
+.lf-shell small {display: block}
+.lf-shell .lc-btn {display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-height: 36px; font-size: 13px}
+.lf-shell .lc-btn:disabled {cursor: not-allowed; opacity: .6}
+.lf-topo, .lf-filtros, .lf-atalhos, .lf-par {display:flex; flex-wrap:wrap; align-items:center; gap: 8px}
+.lf-topo {justify-content: space-between}
+.lf-topo > h3 {font-size:17px; font-weight:750}
+.lf-filtros button.lc-btn[aria-pressed="true"] {background: #142f47; color:white; border-color:#142f47}
+.lf-destaque,.lf-metricas {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr)); border-radius:14px; overflow:hidden}
+.lf-destaque {background:#142f47; color:white; gap:1px}
+.lf-destaque > div, .lf-metricas > div {min-width:0; padding:14px}
+.lf-destaque > div:first-child {background:#1c4764}
+.lf-destaque strong {display:block; font-size:clamp(17px,1.3vw,22px); letter-spacing:-.4px; line-height:1.4; margin:4px 0}
+.lf-destaque > div:first-child strong {color:#99f6de}
+.lf-destaque small {color:#d1e4f1}
+.lf-metricas {grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr)); background:#f3f7fb; border:1px solid #d8e2ec}
+.lf-metricas > div {padding:10px 12px}
+.lf-metricas dt, .lf-tabela small {color:#526579}
+.lf-metricas dd {font-weight:750; margin-top:3px}
+.lf-shell summary {color:#2454ca; cursor:pointer; font-weight:650; font-size:13px}
+.lf-regra p {font-size:13px; padding-top:6px}
+.lf-alerta, .lf-ok {border-radius:12px; font-size:13px; padding:2px 10px; background:#fff1d1; color:#804400}
+.lf-ok {background:#def7ee; color:#036451}
+.lf-shell .lf-vencido {color:#aa3026; font-weight:700}
+.lf-tabela {max-width:100%; overflow:auto; max-height:530px}
+.lf-tabela .lc-table {width:100%; min-width:790px}
+.lf-tabela thead th {position:sticky; top:0; background:#eff4fa}
+.lf-tabela :is(td,th):not(:first-child) {white-space:nowrap; text-align:right}
+.lf-tabela :is(td,th):first-child {min-width:170px; max-width:330px; text-align:left}
+.lf-tabela tbody tr:hover {background:#f2f7ff}
+.lf-fontes {border:1px solid #d6e3f0; padding:16px; border-radius:14px; background:#f8fafc; font-size:13px}
+.lf-atalhos a {display:inline-flex; align-items:center; gap:3px; font-weight:650; color:#2454ca}
+.lf-retrato {display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; gap:5px; background:white; border:1px solid #dae5ef; padding:12px; border-radius:10px}
+.lf-par {gap:6px 18px}
+.lf-consulta p,.lf-retrato {margin-top:8px}
+.lf-ordem {border:1px solid #d8e3ed; border-radius:12px; overflow:hidden; min-width:0}
+.lf-ordem .lf-cab {display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; width:100%; text-align:left; padding:12px; background:#f5f8fc; border:0; cursor:pointer; font:inherit; color:inherit}
+.lf-ordem .lf-cab[aria-expanded="true"] {background:#e8f1ff}
+.lf-cab[aria-expanded="true"] svg {transform:rotate(180deg)}
+.lf-corpo {padding:14px}
+.lf-corpo ul {margin:0; list-style:disc; padding-left:28px}
+.lf-corpo fieldset {border:0; min-width:0; margin:0; padding:0}
+.lf-corpo legend {font-weight:700; font-size:14px; padding:0 0 8px}
+.lf-corpo label {display:grid; gap:5px; font-size:13px; min-width:0}
+.lf-corpo :is(input,textarea) {box-sizing:border-box; max-width:100%; min-width:0; width:100%; font-size:14px}
+.lf-corpo input[aria-invalid="true"] {border-color:#b91c1c}
+.lf-corpo > .lc-btn {justify-self:start}
+@media(max-width:640px) {
+  .lf-corpo {padding:10px}
+  .lf-corpo .lc-grid {grid-template-columns:minmax(0,1fr)}
+  .lf-corpo :is(input,textarea) {font-size:16px}
+  .lf-shell .lc-btn {min-height:42px}
+  .lf-destaque > div {padding:10px}
+  .lf-destaque {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lf-fontes {padding:10px}
+  .lf-ordem .lf-cab > span:first-child {flex:1 1 100%}
+}
+@media print {.lf-fontes {display:none}}
