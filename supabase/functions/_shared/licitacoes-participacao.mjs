@@ -35,7 +35,10 @@ export async function resolverParticipacao(pesquisa,selecao){
  return {item,origem,id};
 }
 export async function montarParticipacao(pesquisa,selecao,{agora=new Date(),quem=''}={}){
- const {item,origem,id}=await resolverParticipacao(pesquisa,selecao),prazo=prazoParticipacao(item.prazo,agora);
+ const {item,origem,id}=await resolverParticipacao(pesquisa,selecao);
+ if(item.situacaoEdital)falhaParticipacao('A situação do edital impede uma nova preparação. Consulte o portal oficial.',409);
+ const prazoEfetivo=item.datasEdital?.envioProposta?.dataHora??item.prazo;
+ const prazo=prazoParticipacao(prazoEfetivo,agora);
  const exigencias=Array.isArray(item.exigencias)?item.exigencias:[];
  if(exigencias.some(x=>typeof x!=='string'))falhaParticipacao('As exigências do relatório não foram confirmadas.',503);
  let fonte;try{fonte=new URL(item.oficialUrl);}catch{falhaParticipacao('A fonte oficial deste item precisa ser conferida.',409);}
@@ -49,7 +52,7 @@ export async function montarParticipacao(pesquisa,selecao,{agora=new Date(),quem
  if(item.classificacao==='REVISÃO HUMANA')avisos.push('A oportunidade permanece classificada como REVISÃO HUMANA. A preparação não a transforma em GO.');
  if(pesquisa.antigo===true)avisos.push('O relatório está antigo. Confira as informações atuais na fonte oficial.');
  if(requisitos.length>26||requisitos.some(x=>x.length>300))avisos.push('O checklist contém resumos. Todas as exigências originais estão preservadas nos detalhes da preparação.');
- const preparacaoBot={modo:MODO_PREPARACAO_LICITACAO,relatorioId:pesquisa.id,itemId:item.id,hash:pesquisa.hash,geradoEm:pesquisa.geradoEm,consultadoEm,exigencias:[...exigencias],classificacao:item.classificacao,prazoOriginal:item.prazo,prazoImportado:true,conferidoPorPessoa:false,produto:item.produto||'',oficialUrl:fonte.href,proximaAcaoOriginal:item.proximaAcao||'',avisos};
+ const preparacaoBot={modo:MODO_PREPARACAO_LICITACAO,relatorioId:pesquisa.id,itemId:item.id,hash:pesquisa.hash,geradoEm:pesquisa.geradoEm,consultadoEm,exigencias:[...exigencias],classificacao:item.classificacao,prazoOriginal:prazoEfetivo,prazoImportado:true,conferidoPorPessoa:false,produto:item.produto||'',oficialUrl:fonte.href,proximaAcaoOriginal:item.proximaAcao||'',avisos};
  const ficha={id,tipo:'licitacao',nome:['Licitação',item.orgao,item.produto].filter(Boolean).join(' · ').slice(0,500),identificacao:item.orgao,edital:item.processo,categoria:'',status:'participar',responsavel:'',validade:prazo.data,hora:prazo.hora,url:fonte.href,origemPesquisa:origem,preparacaoBot,observacao:'Preparação interna criada a partir do acervo do BotImpresilk. Prazo importado do relatório; exige conferência na fonte oficial.',acompanhamento:{proximaAcao:'Conferir edital, anexos e retificações na fonte oficial; revisar exigências e definir o responsável.',prazoAcao:'',checklist,decisao:'',resultado:'',valorContratado:0},temArquivo:false,criadoEm:consultadoEm,atualizadoEm:consultadoEm,atualizadoPor:quem};
  if(new TextEncoder().encode(JSON.stringify(ficha)).byteLength>512*1024)falhaParticipacao('A preparação excede o tamanho permitido. Nenhuma exigência foi descartada; confira o relatório completo.',413);
  return {ficha,avisos};

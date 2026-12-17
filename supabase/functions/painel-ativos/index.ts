@@ -10,6 +10,7 @@ import {atenderRotasLicitacoes} from '../_shared/licitacoes-rotas-handler.mjs';
 import {atenderParticipacaoLicitacao} from '../_shared/licitacoes-participacao-handler.mjs';
 import {consultarPesquisaLicitacoes} from '../_shared/licitacoes-pesquisa.mjs';
 import {temHistoricoPessoal} from '../_shared/documentos.mjs';
+import {validarComando} from '../_shared/licitacoes-comando.mjs';
 import {validarOrigemPesquisa,idAgendamentoLicitacao,validarAgendamentoLicitacao} from '../_shared/licitacoes-agenda.mjs';
 // ============================================================================
 // painel-ativos — documentos, veiculos e maquinas (substitui ativos.js)
@@ -889,6 +890,9 @@ Deno.serve(async (req: Request) => {
         const tipo = String(it.tipo ?? "");
         if (!TIPOS.has(tipo)) return resposta({ erro: "tipo invalido" }, 400);
         { const b = await barraGravar(tipo); if (b) return b; }
+        const comComando = Object.hasOwn(it, 'comando');
+        if(comComando && (tipo!=='licitacao' || !it.id || it.cadastroId))
+          return resposta({erro:'O painel de comando exige uma licitação já cadastrada.'},422);
         if (!String(it.nome ?? "").trim()) return resposta({ erro: "informe o nome" }, 400);
         if(['documento','seguro','garantia'].includes(tipo)&&Object.hasOwn(it,'usoLicitacoes'))return resposta({erro:'Altere o uso em Licitações pela ação salvarControle na pasta Documentos.'},422);
 
@@ -986,13 +990,24 @@ Deno.serve(async (req: Request) => {
             valorContratado:(Number.isFinite(Number(x.valorContratado)) ? Math.max(0,Number(x.valorContratado)) : 0),
             checklist:checklist.map((c:any,i:number)=>({...(a.acompanhamento as any)?.checklist?.find((anterior:any)=>anterior.id===c.id),id:validarTexto(c.id||String(i),80,'Identificador do checklist'),texto:validarTexto(c.texto,300,'Descrição do checklist'),feito:c.feito===true})).filter((c:any)=>c.texto.trim()) };
         };
+        // O comando só pertence ao acompanhamento por item. A ficha antiga
+        // continua editável, inclusive se não houver orçamento ou contrato.
+        const comando = tipo==='licitacao' && (comComando || a.comando)
+          ? validarComando(it.comando, a.comando, {
+              status:txt(it.status, a.status), statusAnterior:a.status,
+              origemPesquisa:a.origemPesquisa, autor:quem, em:agora, acompanhamento:it.acompanhamento,
+            }) : undefined;
+        const acompanhamento = comComando
+          ? { ...(a.acompanhamento as any || {}), ...it.acompanhamento }
+          : it.acompanhamento === undefined ? a.acompanhamento : it.acompanhamento;
         let limpo = {
           ...(tipo==='licitacao'?a:{}),
+          ...(comando ? { comando } : {}),
           ...Object.fromEntries(['titularId','ativoIds','origem','origemTipo','pessoalHistorico','usoLicitacoes','semVencimento','alertaDias','estado','orgaoEmissor','estabelecimento','contato','assistencia','linkOficial','fornecedor','fabricante','compra','tipoGarantia','condicoes','cobertura','obrigacaoPagamento','pagamentoSituacao','acionamentos','versoes','anexos','historicoVinculo'].filter(k=>Object.hasOwn(a,k)).map(k=>[k,a[k]])),
           ...(a.bemId ? {bemId:a.bemId} : {}),
           ...(a.arquivoIncendio ? {arquivoIncendio:a.arquivoIncendio} : {}),
           id, tipo,
-          ...(tipo === "licitacao" ? { acompanhamento: acompanhar(it.acompanhamento === undefined ? a.acompanhamento : it.acompanhamento) } : {}),
+          ...(tipo === "licitacao" ? { acompanhamento: acompanhar(acompanhamento) } : {}),
           ...(tipo==='licitacao'&&(origemPedido||a.origemPesquisa)?{origemPesquisa:origemPedido||a.origemPesquisa}:{}),
           ...(tipo==='licitacao'&&a.preparacaoBot?{preparacaoBot:a.preparacaoBot}:{}),
           nome: String(it.nome).trim(),
@@ -1112,6 +1127,8 @@ Deno.serve(async (req: Request) => {
         const tipoRemover = await tipoDoId(id);
         if (!tipoRemover) return resposta({ erro: "item nao encontrado" }, 404);
         { const b = await barraGravar(tipoRemover); if (b) return b; }
+        if(tipoRemover==='licitacao'&&!temPermissao(sessao,'calendario-empresa')&&(await registroDoId(id))?.origemPesquisa)
+          return resposta({erro:'Seu acesso precisa incluir Calendário da empresa para retirar este agendamento.'},403);
         if(['documento','seguro','garantia'].includes(tipoRemover))return await atenderDocumentos({sb,sessao,corpo:{...corpo,action:'removerControle'},resposta,quem,pessoasRH,bytesParaB64,bucket:BUCKET,revalidarSessao});
         if(corpo.bemId) exigeInventario(sessao);
         if(corpo.bemId && !sessao.master && !perms.includes('*') && !perms.includes('manutencoes')) return resposta({erro:'Sem acesso a Manutenções.'},403);

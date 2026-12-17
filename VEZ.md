@@ -1,3 +1,7 @@
+## Licitações · painel de comando e execução · codex · 16/12/2026
+
+Auditoria e evolução em ramo local. Prioridades, preço por pedido, resultados, execução, funil, radar, integrações em leitura e relatórios. Sem envio de propostas, lances ou contato. Testes com dados fictícios. Publicação da prévia autorizada pelo dono. Verificar o servidor antes de liberar a tela.
+
 ## Indústrias · passaporte industrial · codex · 16/12/2026
 
 Publicação autorizada da prévia aprovada. Consulta de colaboradores e fotos do RH somente para leitura, sem alterar o ERP. O Supabase guarda referências e dados industriais separados. Conferir a migração e a função antes de publicar a interface, com cobertura de homologações, equipes e requisitos de serviço.
