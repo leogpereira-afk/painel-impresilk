@@ -241,13 +241,14 @@ function corpoGa4(g, hoje) {
     ], {
       unidade: ['destino', 'destinos'],
       semDado: semDado('cliques_saida', 'Não medido: a medição otimizada do GA4 está desligada, ou não houve clique de saída no período.'),
-      depois: [blocoTexto(g.whatsapp_medido === true ? 'Os cliques no WhatsApp (wa.me) estão sendo medidos.' : 'Nenhum clique para o WhatsApp visto no período.')],
+      depois: [blocoTexto(g.whatsapp_medido === true ? 'O GA4 registra a abertura do link do WhatsApp. Confira as mensagens recebidas no Comercial.' : 'Nenhum clique para o WhatsApp visto no período.')],
     }),
     secaoTabela('ads', 'Google Ads no GA4', ads, [
       col('campanha', 'Campanha'), col('custo', 'Custo', 'moeda', { moeda }), col('cliques', 'Cliques', 'int'), col('cpc', 'CPC', 'moeda', { moeda, titulo: () => 'Custo dividido pelos cliques do período (conta do Painel).' }),
       col('impressoes', 'Impressões', 'int'), col('sessoes', 'Sessões', 'int'), col('eventos_chave', 'Eventos-chave', 'int'),
     ], {
       unidade: ['campanha', 'campanhas'],
+      nota: 'O gasto do GA4 pode repetir o do Google Ads. A apuração comercial usa apenas a fonte direta do Google Ads.',
       resumo: ads === null && g.vinculo_ads === false ? 'sem vínculo' : undefined,
       semDado: g.vinculo_ads === false ?'O GA4 não está vinculado ao Google Ads: o custo aparece só no quadro do Google Ads.' : 'O GA4 não mandou dados do Google Ads nesta coleta.',
       depois: adsSemanas.length
@@ -268,8 +269,9 @@ function corpoGa4(g, hoje) {
       col('visualizacoes', 'Visualizações', 'int'),
       col('eventos', 'Eventos', 'int'),
       col('eventos_chave', 'Eventos-chave', 'int'),
+      col('cliques_whatsapp', 'Cliques no WhatsApp', 'int'),
       col('tempo_engajamento_s', 'Tempo de engaj. (soma)', 'dur'),
-    ], { hoje, unidade: ['semana', 'semanas'] }),
+    ], { hoje, unidade: ['semana', 'semanas'], nota: 'Cliques e eventos-chave são ações no site. A equipe confirma os contatos e orçamentos no Comercial.' }),
     secaoTabela('dias', 'Por dia', recentesPrimeiro(g.dias, 'data'), [
       col('data', 'Dia', 'dia'),
       col('registrou', 'Teve registro', 'sim', { tom: (l) => (l.registrou === false ? 'warn' : null) }),

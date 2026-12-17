@@ -222,3 +222,6 @@ export const coletarAgoraMarketing = (fonte) =>
 export const listarNewsletter = (tipo, cursor = null) => chamarMarketing('newsletterListar', { tipo, cursor });
 export const salvarNewsletter = (tipo, item, dados) => chamarMarketing('newsletterSalvar', { tipo, id: item.id, versao: item.versao ?? null, dados }).then(r => r.item);
 export const historicoNewsletter = (id) => chamarMarketing('newsletterHistorico', { id });
+
+export const lerEstudio = mes => chamarMarketing('estudio', { mes }).catch(servidorAntigo);
+export const salvarEstudio = (mes, patch, versoes) => chamarMarketing('salvarEstudio', { mes, patch, versoes }).catch(servidorAntigo);

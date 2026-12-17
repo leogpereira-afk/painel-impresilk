@@ -169,7 +169,7 @@
  *              engajamento = reações + comentários + compartilhamentos, cliques = post_clicks.
  *   instagram: mídias do feed e Reels, com números: alcance = reach, impressoes = views,
  *              engajamento = total_interactions, cliques = profile_activity (o que existir
- *              no tipo). Stories vivos entram SÓ com url, data e a legenda como título, sem
+ *              no tipo). Stories preservam o ID e o formato mesmo sem link público, sem
  *              número nenhum: a coleta diária lê o Story num momento qualquer das 24 h em
  *              que ele existe, e esse número ficaria no banco como o final (ninguém regrava
  *              depois que ele some). O número lido fica em dados.instagram.stories.
@@ -402,7 +402,7 @@ export function inteiro(v) {
 /** Id que entra num caminho da URL. Vem da própria Meta, mas um id torto
  *  não pode virar "../" no caminho. */
 export const idMeta = (v) => {
-  const t = typeof v === 'number' ? String(v) : v;
+  const t = Number.isSafeInteger(v) ? String(v) : v;
   return typeof t === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(t) ? t : null;
 };
 
@@ -808,7 +808,7 @@ export function lerMidia(m) {
   const id = idMeta(m?.id);
   if (!id) return null;
   const fora = {
-    id, tipo: texto(m.media_type), produto: texto(m.media_product_type) ?? 'FEED',
+    id, tipo: texto(m.media_type), produto: texto(m.media_product_type),
     data: dataSP(m.timestamp), criado_em: texto(m.timestamp), link: texto(m.permalink),
     titulo: tituloDe(m.caption), miniatura: texto(m.thumbnail_url) ?? texto(m.media_url), ia: booleano(m.is_ai_generated),
   };
@@ -989,12 +989,20 @@ export function lerQualidade(r) {
 /** Linha para painel_mkt_api_publicacoes. Só vai a chave do número que veio
  *  (número ausente não apaga o lançado à mão); link normalizado como o da
  *  tela (normalizarLink), e link que não passa fica de fora. */
-export function linhaPublicacao(canal, link, data, titulo, numeros) {
+export function linhaPublicacao(canal, link, data, titulo, numeros, midia, conta, produto) {
   if (!data) return null;
   let url;
   try { url = normalizarLink(link); } catch { return null; }
-  if (!url) return null;
+  const contaId = idMeta(conta), midiaId = idMeta(midia?.id);
+  if (!url && !(contaId && midiaId && produto === 'STORY')) return null;
   const fora = { canal, url, data, titulo: titulo ?? null };
+  if (contaId && midiaId) {
+    fora.meta_conta_id = contaId;
+    fora.meta_midia_id = midiaId;
+    fora.meta_tipo_midia = idMeta(midia.tipo) ?? null;
+    fora.meta_produto = idMeta(produto) ?? null;
+  }
+  if (produto === 'STORY') return fora;
   for (const [k, v] of Object.entries(numeros)) {
     const n = inteiro(v);
     if (n != null) fora[k] = n;
@@ -1002,13 +1010,13 @@ export function linhaPublicacao(canal, link, data, titulo, numeros) {
   return fora;
 }
 const somaPresentes = (...vs) => (vs.some((v) => typeof v === 'number') ? vs.reduce((s, v) => s + (typeof v === 'number' ? v : 0), 0) : null);
-export const publicacaoDoPost = (p) => linhaPublicacao(CANAL_FACEBOOK, p.link, p.data, p.titulo,
-  { alcance: p.alcance, impressoes: p.visualizacoes, engajamento: p.engajamento, cliques: p.cliques });
+export const publicacaoDoPost = (p, conta) => linhaPublicacao(CANAL_FACEBOOK, p.link, p.data, p.titulo,
+  { alcance: p.alcance, impressoes: p.visualizacoes, engajamento: p.engajamento, cliques: p.cliques }, p, conta, 'FEED');
 // Título só o de verdade (a legenda): o banco só preserva o título digitado
 // à mão quando o da API vem VAZIO, e um "Reel" ou "Story" de enfeite
 // trocaria o que a equipe escreveu (revisão 2).
-export const publicacaoDoReel = (r) => linhaPublicacao(CANAL_FACEBOOK, r.link, r.data, r.titulo ?? null,
-  { impressoes: r.reproducoes_total ?? r.reproducoes, engajamento: typeof r.acoes_sociais === 'number' ? r.acoes_sociais : null });
+export const publicacaoDoReel = (r, conta) => linhaPublicacao(CANAL_FACEBOOK, r.link, r.data, r.titulo ?? null,
+  { impressoes: r.reproducoes_total ?? r.reproducoes, engajamento: typeof r.acoes_sociais === 'number' ? r.acoes_sociais : null }, { id:r.id, tipo:'VIDEO' }, conta, 'REELS');
 /** Mídia do Instagram para as publicações. O Story vai SEM número: ele e as
  *  métricas dele só existem nas 24 h em que está no ar, e a coleta roda uma
  *  vez por dia (a pesquisa pede de 4 em 4 ou de 6 em 6 horas, ou o webhook
@@ -1016,9 +1024,9 @@ export const publicacaoDoReel = (r) => linhaPublicacao(CANAL_FACEBOOK, r.link, r
  *  vezes de minutos depois de publicar, e no banco ele ficaria como o número
  *  final do Story, sem ninguém regravar. A leitura fica em
  *  dados.instagram.stories, com a hora (lido_em) e parcial: true. */
-export const publicacaoDaMidia = (m) => linhaPublicacao(CANAL_INSTAGRAM, m.link, m.data, m.titulo ?? null,
+export const publicacaoDaMidia = (m, conta) => linhaPublicacao(CANAL_INSTAGRAM, m.link, m.data, m.titulo ?? null,
   m.produto === 'STORY' ? {}
-    : { alcance: m.alcance, impressoes: m.visualizacoes, engajamento: m.interacoes, cliques: somaPresentes(m.atividade_perfil, m.cliques_link) });
+    : { alcance: m.alcance, impressoes: m.visualizacoes, engajamento: m.interacoes, cliques: somaPresentes(m.atividade_perfil, m.cliques_link) }, m, conta, m.produto);
 
 /** Linhas para painel_mkt_api_metricas: só o número que veio. */
 function linhaSemana(canal, semana, numeros) {
@@ -1778,23 +1786,26 @@ export async function coletar(ctx) {
     }
     if (pg && canalAtivo(CANAL_FACEBOOK)) {
       semanas.push(...semanasFacebook(pg.por_semana ?? [], pg.seguidores ?? null, hoje, janela));
-      for (const p of pg.posts ?? []) { const l = publicacaoDoPost(p); if (l) publicacoes.push(l); }
-      for (const r of pg.reels ?? []) { const l = publicacaoDoReel(r); if (l) publicacoes.push(l); }
+      // Se o vídeo também aparecer nos posts, a listagem de Reels identifica o produto.
+      for (const r of pg.reels ?? []) { const l = publicacaoDoReel(r, pg.id); if (l) publicacoes.push(l); }
+      for (const p of pg.posts ?? []) { const l = publicacaoDoPost(p, pg.id); if (l) publicacoes.push(l); }
     }
     if (conta && canalAtivo(CANAL_INSTAGRAM)) {
       semanas.push(...semanasInstagram(conta.por_semana ?? [], conta.seguidores ?? null, hoje, janela));
-      for (const m of [...(conta.midias ?? []), ...(conta.stories ?? [])]) { const l = publicacaoDaMidia(m); if (l) publicacoes.push(l); }
+      for (const m of [...(conta.midias ?? []), ...(conta.stories ?? [])]) { const l = publicacaoDaMidia(m, conta.id); if (l) publicacoes.push(l); }
     }
   }
-  // O mesmo link duas vezes no mesmo canal é a mesma publicação.
+  // O link pode mudar ou faltar em mídia temporária. A identidade remota
+  // é específica da conta. Um mesmo link permanece único no canal legado.
   const vistos = new Set();
   const unicas = publicacoes.filter((l) => {
-    const k = `${l.canal}|${l.url}`;
-    if (vistos.has(k)) return false;
-    vistos.add(k);
+    const id = l.meta_midia_id && [l.canal,l.meta_conta_id,l.meta_midia_id].join('|');
+    const link = l.url && [l.canal,l.url].join('|');
+    if ((id && vistos.has(id)) || (link && vistos.has(link))) return false;
+    if (id) vistos.add(id);
+    if (link) vistos.add(link);
     return true;
   });
-
   for (const p of PARTES) {
     const chaves = [...recusadas[p]].map((k) => { const i = k.lastIndexOf('|'); return { grupo: k.slice(0, i), metrica: k.slice(i + 1) }; });
     if (!chaves.length) continue;

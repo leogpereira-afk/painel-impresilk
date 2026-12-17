@@ -103,15 +103,15 @@
  *                conversas, leads}  (ver NÚMEROS DA SEMANA),
  *      impressoes, cliques, interacoes, gasto, conversoes, valorConversoes,
  *      todasConversoes, ctr, cpcMedio, custoPorConversao, parcelaImpressoes,
- *      ligacoes, contatos, cliquesInvalidos, taxaCliquesInvalidos,
+ *      ligacoes, contatos, conversoesDeLead, cliquesInvalidos, taxaCliquesInvalidos,
  *      ligacoesPeloAnuncio, rotas, siteDaLoja}],
  *      As 8 fechadas e a semana corrente (fechada false, até ontem).
  *      ligacoesPeloAnuncio, rotas e siteDaLoja: toques em ligar, em rota e
  *      no site da empresa, em qualquer superfície do local (o Perfil da
  *      Empresa vinculado), depois de um clique OU de uma impressão do
  *      anúncio (métricas location_asset, somadas dos dias da semana).
- *    regras: {leads: 'categorias' | 'total' | null,
- *             conversas: 'ligacoes_e_contato' | 'ligacoes' | 'contato' | null},
+ *    regras: {versao: 2, categoriasLead: boolean, contato: boolean,
+ *             ligacoes: boolean},
  *    totais: {impressoes, cliques, interacoes, gasto, conversoes,
  *             valorConversoes, todasConversoes, ctr, cpcMedio, custoPorConversao}
  *      (o período inteiro, da segunda de 8 semanas atrás até ontem),
@@ -215,13 +215,9 @@
  *  - engajamento: metrics.interactions. Em anúncio de Pesquisa a interação É o
  *    clique; não é engajamento de rede social, e a tela diz isso.
  *  - cliques: metrics.clicks.
- *  - conversas: ligações pelo anúncio (metrics.phone_calls, somado das
- *    campanhas, porque não é aceito com FROM customer) mais as conversões das
- *    ações da categoria CONTACT (clique no WhatsApp, por exemplo). Sem
- *    ligação e sem ação de contato configuradas: null.
- *  - leads: soma das conversões das categorias de lead (CATEGORIAS_LEAD). Se
- *    nenhuma ação ativa tem categoria de lead, vale o total metrics.conversions
- *    (só ações primárias). resumo.regras diz qual régua valeu.
+ *  - conversas e leads: null. Ligações e ações de contato aparecem em
+ *    campos separados. conversoesDeLead conserva as conversões atribuídas
+ *    às categorias de lead, sem recorrer ao total da conta ou contar pessoas.
  *  Semana sem linha do Google (nada rodou): todos null e atividade false.
  */
 import { somarDias, segundaDaSemana, hojeSP } from '../marketing.mjs';
@@ -932,35 +928,31 @@ export function montarSemanas({ per, conta, conversoes = null, acoes = null, lig
   else if (conversoes) cats = new Set(conversoes.map((x) => x.categoria));
   const temLead = cats ? CATEGORIAS_LEAD.some((k) => cats.has(k)) : null;
   const temContato = cats ? CATEGORIAS_CONTATO.some((k) => cats.has(k)) : null;
-  const regraLeads = temLead === null ? null : temLead ? (conversoes ? 'categorias' : null) : 'total';
-  const temLigacao = ligacoes ? ligacoes.temLigacao : null;
-  let regraConversas = null;
-  if (ligacoes && temContato !== null) {
-    if (temLigacao && temContato) regraConversas = conversoes ? 'ligacoes_e_contato' : null;
-    else if (temLigacao) regraConversas = 'ligacoes';
-    else if (temContato) regraConversas = conversoes ? 'contato' : null;
-  }
+  const temLigacao = ligacoes?.temLigacao === true;
+  const regras = {
+    versao: 2, categoriasLead: !!(temLead && conversoes),
+    contato: !!(temContato && conversoes), ligacoes: temLigacao,
+  };
   const somaCat = (s, lista) => arred(conversoes.filter((x) => x.semana === s && lista.includes(x.categoria)).reduce((t, x) => t + (x.conversoes ?? 0), 0), 2);
   const semanas = [...per.semanas, per.semanaAtual].map((s) => {
     const l = conta.get(s) ?? null;
     const ativa = !!l;
     const ligSemana = ativa && ligacoes && temLigacao ? ligacoes.porSemana.get(s) ?? 0 : null;
     const contatos = ativa && conversoes && temContato ? somaCat(s, CATEGORIAS_CONTATO) : null;
-    const leads = !ativa ? null : regraLeads === 'categorias' ? somaCat(s, CATEGORIAS_LEAD) : regraLeads === 'total' ? l.conversoes : null;
-    const conversas = !ativa || !regraConversas ? null : arred((regraConversas === 'contato' ? 0 : ligSemana) + (regraConversas === 'ligacoes' ? 0 : contatos), 2);
+    const conversoesDeLead = ativa && regras.categoriasLead ? somaCat(s, CATEGORIAS_LEAD) : null;
     const x = extras?.get(s) ?? {};
     return {
       semana: s, fechada: s < per.semanaAtual, atividade: ativa,
-      numeros: { seguidores: null, alcance: null, impressoes: l?.impressoes ?? null, engajamento: l?.interacoes ?? null, cliques: l?.cliques ?? null, conversas, leads },
+      numeros: { seguidores: null, alcance: null, impressoes: l?.impressoes ?? null, engajamento: l?.interacoes ?? null, cliques: l?.cliques ?? null, conversas: null, leads: null },
       impressoes: l?.impressoes ?? null, cliques: l?.cliques ?? null, interacoes: l?.interacoes ?? null, gasto: l?.gasto ?? null,
       conversoes: l?.conversoes ?? null, valorConversoes: l?.valorConversoes ?? null, todasConversoes: l?.todasConversoes ?? null,
       ctr: l?.ctr ?? null, cpcMedio: l?.cpcMedio ?? null, custoPorConversao: l?.custoPorConversao ?? null, parcelaImpressoes: l?.parcelaImpressoes ?? null,
-      ligacoes: ligSemana, contatos,
+      ligacoes: ligSemana, contatos, conversoesDeLead,
       cliquesInvalidos: x.cliquesInvalidos ?? null, taxaCliquesInvalidos: x.taxaCliquesInvalidos ?? null,
       ligacoesPeloAnuncio: x.ligacoesPeloAnuncio ?? null, rotas: x.rotas ?? null, siteDaLoja: x.siteDaLoja ?? null,
     };
   });
-  return { semanas, regras: { leads: regraLeads, conversas: regraConversas } };
+  return { semanas, regras };
 }
 
 /** Totais do período, recalculados das semanas (ctr e custos das somas). */
@@ -1587,7 +1579,7 @@ export async function coletar(ctx) {
   const acoes = acoesL ? lerAcoesConversao(acoesL) : null;
   const convSem = convSemL ? lerConversoesSemana(convSemL) : null;
   const ligacoes = ligL ? lerLigacoes(ligL) : null;
-  if (!ligL && c.status.ligacoes && c.status.ligacoes !== 'ok') c.avisar('Sem a consulta das ligações, as conversas da semana ficaram sem dado.');
+  if (!ligL && c.status.ligacoes && c.status.ligacoes !== 'ok') c.avisar('As ligações da semana estão sem medição. As ações de contato continuam separadas.');
 
   let resumo = null;
   if (semanasL) {

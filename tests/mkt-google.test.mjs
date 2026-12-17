@@ -616,8 +616,9 @@ test('o caso ruim: um clique no WhatsApp na semana aberta não põe "0 conversas
   // Primeiro clique em 09/09: a semana de 07/09 em diante tem número (zero
   // é zero de verdade); antes dela, nada.
   const desde = G.semanasDoSite({ semanas, whatsapp_medido: true, cliques_saida: [clique('2026-09-09', 2), clique('2026-09-30', 1), clique('2026-10-13', 4)] }, null, j);
-  const conversas = Object.fromEntries(simples(desde).map((l) => [l.semana, l.numeros.conversas]));
-  assert.deepEqual(conversas, { '2026-08-17': undefined, '2026-08-24': undefined, '2026-08-31': undefined, '2026-09-07': 2, '2026-09-14': 0, '2026-09-21': 0, '2026-09-28': 1, '2026-10-05': 0 });
+  assert.ok(desde.every(l => !('conversas' in l.numeros) && !('leads' in l.numeros)));
+  const sinais = G.semanasGa4(semanas, [clique('2026-09-09', 2), clique('2026-09-30', 1), clique('2026-10-13', 4)]);
+  assert.deepEqual(simples(sinais).map(l => l.cliques_whatsapp), [null,null,null,2,0,0,1,0]);
   // Clique que não é do WhatsApp não liga a medição.
   const outro = G.semanasDoSite({ semanas, whatsapp_medido: true, cliques_saida: [{ data: '2026-08-20', dominio: 'instagram.com', link: 'https://instagram.com/x', cliques: 3 }] }, null, j);
   assert.ok(outro.every((l) => !('conversas' in l.numeros)));
@@ -806,12 +807,15 @@ test('caminho bom: as três partes, os números da semana do site e do google e 
   assert.equal(n('2026-08-31').alcance, v('activeUsers', '2026-08-31'));
   assert.equal(n('2026-08-31').impressoes, v('screenPageViews', '2026-08-31'));
   assert.equal(n('2026-08-31').engajamento, v('engagedSessions', '2026-08-31'));
-  assert.equal(n('2026-08-31').leads, v('keyEvents', '2026-08-31'));
+  const semanaGA = sem => r.dados.ga4.semanas.find(x => x.semana === sem);
+  assert.equal(semanaGA('2026-08-31').eventos_chave, v('keyEvents', '2026-08-31'));
+  assert.equal(r.dados.ga4.versao_medicao, 2);
+  assert.ok(site.every(s => !('leads' in s.numeros) && !('conversas' in s.numeros)));
   // generate_lead foi marcado em 26/08: as semanas de 17/08 e 24/08 não têm lead medido.
   assert.ok(!('leads' in n('2026-08-17')) && !('leads' in n('2026-08-24')));
   // WhatsApp: soma dos cliques em wa.me nos dias da semana (02/09 sem registro).
   const zap = dias('2026-08-31', '2026-09-06').filter((d) => !DIAS_MORTOS.has(d)).reduce((a, d) => a + v('eventCount', `${d}|wa.me|https://wa.me/5531900000000`), 0);
-  assert.equal(n('2026-08-31').conversas, zap);
+  assert.equal(semanaGA('2026-08-31').cliques_whatsapp, zap);
   // Semana sem registro no GA4: só os cliques do Search Console, nada de zero inventado.
   assert.deepEqual(simples(n(SEMANA_MORTA)), { cliques: valorSc('c', SEMANA_MORTA) });
   for (const s of SEGUNDAS) assert.equal(n(s).cliques, valorSc('c', s));

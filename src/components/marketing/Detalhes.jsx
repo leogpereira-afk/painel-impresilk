@@ -12,7 +12,7 @@ import Gaveta from '../Gaveta.jsx';
 import { useMarketing, mudouNoServidor } from './contexto.js';
 import { opcoesDeCanal } from './FormAcao.jsx';
 import { nomeDoResponsavel, semanasRecentes } from './derivar.js';
-import { CAMPOS_METRICAS, fonteDoNumero, somarDias } from '../../lib/calc/marketing-canais.js';
+import { CAMPOS_METRICAS, fonteDoNumero, formatoMeta, rotuloDaMetrica, somarDias } from '../../lib/calc/marketing-canais.js';
 import { NUMEROS_PUBLICACAO, lerInteiro } from '../../lib/calc/marketing-csv.js';
 import { dataCurta, dataLonga, numero } from '../../lib/format.js';
 import { concluirPlaybook, salvarPublicacao, retirarPublicacao, salvarMetricas } from '../../services/marketing.js';
@@ -305,6 +305,13 @@ export function FormPublicacao({ publicacao, canalId = '', onFechar }) {
     <Gaveta aberta titulo={nova ? 'Lançar publicação' : 'Publicação'} onFechar={onFechar} rodape={rodape} ocupado={salvando}>
       <form id={ID_FORM_PUB} onSubmit={salvar} className="space-y-4">
         {!nova && <p className="text-sm text-slate-500">{fonteDoNumero(publicacao, hoje)}.</p>}
+        {publicacao?.midiaId && (
+          <div className="break-words rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+            <strong>{formatoMeta(publicacao)}</strong>
+            <p>ID da mídia {publicacao.midiaId} · Conta {publicacao.contaMetaId}</p>
+            {publicacao.produtoMidia === 'STORY' && <p>Os números parciais do Story ficam em Dados até a conferência.</p>}
+          </div>
+        )}
         {erro && (
           <p role="alert" className="rounded-lg bg-bad-50 p-3 text-sm text-bad-700">
             {erro}
@@ -314,7 +321,7 @@ export function FormPublicacao({ publicacao, canalId = '', onFechar }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="label">
               Canal
-              <select className="input" required value={form.canalId} onChange={campo('canalId')}>
+              <select className="input" required disabled={!!publicacao?.midiaId} value={form.canalId} onChange={campo('canalId')}>
                 <option value="">Escolha o canal</option>
                 {canais.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -330,9 +337,9 @@ export function FormPublicacao({ publicacao, canalId = '', onFechar }) {
           </div>
           <label className="label">
             Link da publicação
-            <input className="input" type="url" maxLength={500} placeholder="https://" value={form.url} onChange={campo('url')} />
+            <input className="input" type="url" maxLength={500} placeholder="https://" readOnly={!!publicacao?.midiaId} value={form.url} onChange={campo('url')} />
             <small className="mt-1 block font-normal normal-case tracking-normal text-slate-500">
-              Cole o link do post. O mesmo link não entra duas vezes no mesmo canal.
+              {publicacao?.midiaId ? 'O canal e o link vêm da Meta.' : 'Cole o link do post. O mesmo link não entra duas vezes no mesmo canal.'}
             </small>
           </label>
           <label className="label">
@@ -462,7 +469,7 @@ export function FormMetricas({ canalId, semana: semanaInicial, onFechar }) {
         <fieldset disabled={!podeGravar || salvando} className="grid min-w-0 grid-cols-2 gap-3 border-0 p-0 sm:grid-cols-3">
           {CAMPOS_METRICAS.map(({ campo, rotulo }) => (
             <label key={campo} className="text-sm text-slate-600">
-              {rotulo}
+              {valores[campo] === inicial.valores[campo] ? rotuloDaMetrica(inicial.linha, campo, canal?.codigo, rotulo) : rotulo}
               <input
                 className="input tnum mt-1"
                 inputMode="numeric"
@@ -470,6 +477,9 @@ export function FormMetricas({ canalId, semana: semanaInicial, onFechar }) {
                 onChange={(e) => setValores((v) => ({ ...v, [campo]: e.target.value }))}
                 title={inicial.valores[campo] ? `Lançado: ${numero(Number(inicial.valores[campo]))}` : undefined}
               />
+              {canal?.codigo === 'site' && ['leads','conversas'].includes(campo) && (
+                <small className="mt-1 block">Ao alterar, informe {campo === 'leads' ? 'leads registrados' : 'conversas recebidas'} pela equipe.</small>
+              )}
             </label>
           ))}
         </fieldset>

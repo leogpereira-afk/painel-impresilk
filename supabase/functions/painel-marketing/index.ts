@@ -1,3 +1,4 @@
+import { atenderEstudio } from '../_shared/mkt-estudio-handler.ts';
 import { atenderNewsletter } from '../_shared/newsletter-handler.mjs';
 import { ErroNewsletter } from '../_shared/newsletter.mjs';
 /* PORTA DO CENTRO DE COMANDO DO MARKETING.
@@ -256,6 +257,10 @@ Deno.serve(async (req: Request) => {
 
     if (typeof b.action === 'string' && b.action.startsWith('newsletter')) return json(await atenderNewsletter(sb, b, { papel, quem }));
 
+    if (b.action === 'estudio' || b.action === 'salvarEstudio') {
+      return await atenderEstudio(sb, b, {sessao:s, papel, identificado:direcao || !!idPessoaLogin}, json);
+    }
+
     switch (b.action) {
       case "painel": {
         const hoje = hojeSP();
@@ -397,6 +402,9 @@ Deno.serve(async (req: Request) => {
           const atual = await lerUm('painel_mkt_publicacoes', id);
           if (!atual || atual.retirada_em) return json({ erro: 'Esta publicação não existe mais. Recarregue a página.' }, 404);
           dados = prepararPublicacao({ ...publicacaoParaTela(atual), ...b.publicacao });
+          if (atual.meta_midia_id && (dados.canal_id !== atual.canal_id || (dados.url ?? '') !== (atual.url ?? ''))) {
+            return json({erro:'A publicação da Meta mantém a rede e o link de origem.'},422);
+          }
         } else {
           dados = prepararPublicacao(b.publicacao);
         }

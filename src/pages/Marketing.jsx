@@ -52,6 +52,7 @@ import {
   trocarPorId,
 } from '../components/marketing/derivar.js';
 import Fileira from '../components/marketing/Fileira.jsx';
+import Estudio from '../components/marketing/estudio/Estudio.jsx';
 import VisaoGeral from '../components/marketing/VisaoGeral.jsx';
 import CanalAberto from '../components/marketing/CanalAberto.jsx';
 import MateriaisDrive from '../components/marketing/MateriaisDrive.jsx';
@@ -63,7 +64,7 @@ const LISTAS = ['canais', 'playbook', 'acoes', 'publicacoes', 'metricas'];
 // A frase de apoio do topo: à vista do sm para cima (com reticências, se
 // faltar lugar, e por isso também no title), e no celular só para o leitor
 // de tela.
-const FRASE_DO_TOPO = 'O que fazer, os números e os materiais de cada canal.';
+const FRASE_DO_TOPO = 'Planeje as publicações e acompanhe os pedidos até a venda.';
 
 /* A resposta do "painel" no formato que as vistas usam. Lista que faltou
    NÃO vira lista vazia: zero publicações é uma medida, e a tela não pode
@@ -401,6 +402,18 @@ export default function Marketing() {
     [painel, hoje, pessoas, erroPessoas, carregarPessoas, canaisPorId, idsDaFileira, trocar, tirar, carregar, avisar, abrir, sairLinha, concluirLinha, mantidos, celular]
   );
 
+  const atalhos = {
+    instagram:[['catalogo','Catálogo do Instagram'],['plano','Plano mensal'],['respostas','Respostas']],
+    facebook:[['catalogo','Republicações'],['respostas','Respostas'],['resultados','Resultados comerciais']],
+    site:[['ads','Google Ads'],['resultados','Resultados comerciais']],
+    whatsapp:[['comercial','Vincular ao Comercial'],['respostas','Respostas']],
+  };
+  function irPara(area){
+    const q=new URLSearchParams(params);
+    for(const k of ['aba','v','sub','mes'])q.delete(k);
+    q.set('area',area);
+    setParams(q);
+  }
   let conteudo;
   // Os materiais abrem mesmo sem o painel (papel ainda desconhecido): aí
   // os botões aparecem, e a painel-ativos é quem recusa a visualização.
@@ -409,7 +422,7 @@ export default function Marketing() {
   else if (!painel) conteudo = <Carregando />;
   else if (canal?.codigo === 'newsletter') conteudo = <><Newsletter /><details className="card" style={{marginTop:16}}><summary>Publicações e acompanhamento anteriores</summary><CanalAberto key={canal.id} canal={canal} /></details></>;
   else if (canal) conteudo = <CanalAberto key={canal.id} canal={canal} />;
-  else conteudo = <VisaoGeral />;
+  else conteudo = <Estudio><VisaoGeral /></Estudio>;
 
   return (
     <MarketingCtx.Provider value={ctx}>
@@ -428,6 +441,8 @@ export default function Marketing() {
             Materiais e Drive
           </button>}/></div>
 
+        <details className="mk-canais" key={geralAceso?'geral':'canal'} open={!geralAceso}>
+          <summary><b>{fileira.length || ''} canais</b> <span>{canal?.nome||'Instagram, Facebook, Site e demais rotinas'}</span></summary>
         <Fileira rotulo="Canais do Marketing" escolhido={geralAceso ? 'geral' : vista} quantos={fileira.length}>
           <ChipCanal
             canal={{ nome: 'Visão geral' }}
@@ -462,6 +477,10 @@ export default function Marketing() {
               ))
             : !erro && [0, 1, 2].map((n) => <Skeleton key={n} className="h-9 w-24 shrink-0 rounded-full" />)}
         </Fileira>
+        </details>
+        {canal && Array.isArray(atalhos[canal.codigo]) && <nav className="mk27" aria-label="Atalhos do canal">
+          <div className="mk-row">{atalhos[canal.codigo].map(([id,titulo],i)=><button key={id} className={i?'mk-quiet':'mk-primary'} onClick={()=>irPara(id)}>{titulo}</button>)}</div>
+        </nav>}
 
         {painel && erro && vista !== 'materiais' && <AvisoAtualizacao erro={erro} aoTentar={carregar} />}
         {/* Login sem pessoa do RH, numa linha discreta, para quem o servidor

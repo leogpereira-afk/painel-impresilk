@@ -19,7 +19,7 @@ import { Bloco, TopoBloco } from './Bloco.jsx';
 import { SetaVariacao } from '../ChipCanal.jsx';
 import { useMarketing } from './contexto.js';
 import { semanaParaComparar, semanaParaLancar, semanasDoCanal, ultimasPublicacoes } from './derivar.js';
-import { compararSemanas, fonteDoNumero, somarDias, topPublicacoes } from '../../lib/calc/marketing-canais.js';
+import { compararSemanas, fonteDoNumero, formatoMeta, somarDias, topPublicacoes, ultimosFormatosMeta } from '../../lib/calc/marketing-canais.js';
 import { dataCurta, dataLonga, numero, numeroCompacto } from '../../lib/format.js';
 
 const ROTULO_TOP = { engajamento: 'Engajamento', leads: 'Leads' };
@@ -48,7 +48,7 @@ function CelulaSemana({ n }) {
           'sem número na semana anterior'
         ) : (
           <>
-            antes: <Numero valor={n.anterior} />
+            {n.rotuloAnterior ? 'Anterior · ' + n.rotuloAnterior : 'antes'} <Numero valor={n.anterior} />
             {n.diferenca != null && n.diferenca !== 0 && (
               <span className="inline-flex items-center gap-0.5">
                 <SetaVariacao variacao={n.diferenca} subirE="bom" size={13} />
@@ -67,9 +67,9 @@ function LinhaPublicacao({ p, hoje, direita, onAbrir }) {
   return (
     <button type="button" className="mkt-linha" onClick={onAbrir}>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-slate-800">{p.titulo || p.url || 'Publicação sem título'}</span>
+        <span className="block truncate text-sm text-slate-800">{p.titulo || formatoMeta(p) || p.url || 'Publicação sem título'}</span>
         <span className="block truncate text-xs text-slate-500">
-          {dataLonga(p.data)} · {fonteDoNumero(p, hoje)}
+          {p.titulo && p.midiaId && formatoMeta(p) + ' · '}{dataLonga(p.data)} · {fonteDoNumero(p, hoje)}
         </span>
       </span>
       {direita}
@@ -96,7 +96,7 @@ export default function Resultados({ canal }) {
   const semanas = useMemo(() => semanasDoCanal(painel.metricas, canal.id, hoje), [painel.metricas, canal.id, hoje]);
   const escolheu = !!escolhida && semanas.includes(escolhida);
   const semana = escolheu ? escolhida : semanaParaComparar(painel.metricas, canal.id, hoje);
-  const cmp = useMemo(() => compararSemanas(metricas, semana), [metricas, semana]);
+  const cmp = useMemo(() => compararSemanas(metricas, semana, canal.codigo), [metricas, semana, canal.codigo]);
   const tops = useMemo(() => ({ engajamento: topPublicacoes(pubs, 'engajamento'), leads: topPublicacoes(pubs, 'leads') }), [pubs]);
   const ultimas = useMemo(() => ultimasPublicacoes(painel.publicacoes, canal.id, 5), [painel.publicacoes, canal.id]);
   const nadaLancado = metricas.length === 0;
@@ -131,7 +131,7 @@ export default function Resultados({ canal }) {
         <TopoBloco
           titulo="Números da semana"
           subSempre
-          sub={cmp?.atual ? fonteDoNumero(cmp.atual, hoje) : 'Nada lançado nesta semana.'}
+          sub={cmp?.atual ? 'Última atualização · ' + fonteDoNumero(cmp.atual, hoje) : 'Nada lançado nesta semana.'}
           acao={
             semanas.length > 1 && (
               <label className="flex items-center gap-2">
@@ -162,6 +162,7 @@ export default function Resultados({ canal }) {
               Semana de {dataCurta(cmp.semana)} a {dataCurta(somarDias(cmp.semana, 6))}, comparada com a de {dataCurta(cmp.semanaAnterior)}.
               {cmp.anterior ? ` Anterior: ${fonteDoNumero(cmp.anterior, hoje).toLocaleLowerCase('pt-BR')}.` : ''}
             </p>
+            {canal.codigo === 'site' && <p className="mb-3 text-sm text-slate-600">Os cliques no WhatsApp e os eventos-chave ficam nos dados do GA4. O Comercial confirma mensagens, pedidos e vendas. Valores históricos com outra origem aparecem sem comparação.</p>}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {cmp.numeros.map((n) => (
                 <CelulaSemana key={n.campo} n={n} />
@@ -208,6 +209,19 @@ export default function Resultados({ canal }) {
           {/* subSempre: é instrução de uso, e o celular (onde o title não
               abre) é justamente o aparelho de toque. */}
           <TopoBloco subSempre titulo="Últimas publicações" sub="Toque para lançar ou corrigir os números." />
+          {['instagram', 'facebook'].includes(canal.codigo) && (
+            <div className="mt-2">
+              <p className="text-xs text-slate-500">Última data identificada por formato no período disponível</p>
+              <dl className="my-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                {ultimosFormatosMeta(pubs, hoje).map(({ codigo, nome, data }) => (
+                  <div key={codigo} className="flex gap-1.5">
+                    <dt className="font-semibold">{nome}</dt>
+                    <dd>{data ? dataLonga(data) : 'Sem confirmação'}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
           <div>
             {ultimas.map((p) => (
               <LinhaPublicacao

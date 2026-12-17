@@ -180,8 +180,8 @@ test('o caso ruim: consulta opcional recusada vira aviso e null; o resto segue e
  assert.ok(t.logs.some((l)=>/PROHIBITED_SEGMENT_WITH_METRIC_IN_SELECT_OR_WHERE_CLAUSE/.test(l)),t.logs.join(' | '));
  assert.equal(tudo(t,r).includes('Cannot select'),false,'mensagem do provedor não vai para o aviso');
  const s=r.dados.resumo;
- assert.equal(s.regras.conversas,null);assert.ok(s.semanas.every((x)=>x.numeros.conversas===null&&x.ligacoes===null));
- assert.equal(s.semanas[0].numeros.leads,3,'leads não dependem das ligações');
+ assert.equal(s.regras.ligacoes,false);assert.ok(s.semanas.every((x)=>x.numeros.conversas===null&&x.ligacoes===null));
+ assert.equal(s.semanas[0].conversoesDeLead,3,'conversões de captação independem das ligações');
  assert.equal(r.dados.campanhas.lista.find((c)=>c.id==='501').totais.ligacoes,null);
 });
 
@@ -370,16 +370,18 @@ test('descoberta pela agência: a conta filha vai com login-customer-id da admin
  assert.equal(r3.estado,'falta_configurar');assert.equal(r3.partes.conta.codigo,'id_cliente_invalido');
 });
 
-test('números da semana: 8 fechadas e a corrente; leads pelas categorias; conversas = ligações + contato', async()=>{
+test('números da semana mantêm ligações, contato e conversões de captação separados', async()=>{
  const r=await montar().rodar(),s=r.dados.resumo;
  assert.deepEqual(s.semanas.map((x)=>x.semana),['2026-08-10','2026-08-17','2026-08-24','2026-08-31','2026-09-07','2026-09-14','2026-09-21','2026-09-28','2026-10-05']);
  assert.deepEqual(s.semanas.map((x)=>x.fechada),[true,true,true,true,true,true,true,true,false]);
- assert.deepEqual(s.regras,{leads:'categorias',conversas:'ligacoes_e_contato'});
+ assert.deepEqual(s.regras,{versao:2,categoriasLead:true,contato:true,ligacoes:true});
  const col=(k)=>s.semanas.map((x)=>x.numeros[k]);
  assert.deepEqual(col('impressoes'),[1000,1200,null,900,1100,1300,1000,1150,700]);
  assert.deepEqual(col('engajamento'),[50,60,null,45,55,70,52,61,30]);
- assert.deepEqual(col('leads'),[3,4,null,0,2.33,5,3,4,1],'a ação de Visita (não primária) não conta');
- assert.deepEqual(col('conversas'),[3,1.5,null,4,0,3,0,1,1]);
+ assert.deepEqual(s.semanas.map(x=>x.conversoesDeLead),[3,4,null,0,2.33,5,3,4,1],'a ação de Visita (não primária) não conta');
+ assert.deepEqual(s.semanas.map(x=>x.contatos),[2,1.5,null,2,0,2,0,1,0]);
+ assert.deepEqual(col('conversas'),Array(9).fill(null));
+ assert.deepEqual(col('leads'),Array(9).fill(null));
  assert.deepEqual(col('seguidores'),Array(9).fill(null));assert.deepEqual(col('alcance'),Array(9).fill(null));
  assert.deepEqual(s.semanas.map((x)=>x.gasto),[100,120.5,null,90,110,140,104,122,60]);
  assert.deepEqual(s.semanas.map((x)=>x.ligacoes),[1,0,null,2,0,1,0,0,1]);
@@ -389,20 +391,21 @@ test('números da semana: 8 fechadas e a corrente; leads pelas categorias; conve
  assert.equal(s.aparelhos[0].aparelho,'MOBILE');assert.equal(s.aparelhos[0].rede,'SEARCH');
 });
 
-test('números da semana: sem ação de lead vale o total; sem ligação e sem contato, conversas null', ()=>{
+test('sem categoria de captação o total de conversões continua disponível apenas como conversões', ()=>{
  const per=G.periodo(HOJE);
  const conta=G.lerSemanasConta(fx('semanas').results);
  const acoes=[{id:'9',categoria:'PAGE_VIEW',status:'ENABLED',contaNasConversoes:true}];
  const m=G.montarSemanas({per,conta,conversoes:[],acoes,ligacoes:{porCampanha:new Map(),porSemana:new Map(),temLigacao:false}});
- assert.deepEqual(m.regras,{leads:'total',conversas:null});
- assert.deepEqual(m.semanas.map((x)=>x.numeros.leads),[5,6,null,3,4,7,5,6,2]);
+ assert.deepEqual(m.regras,{versao:2,categoriasLead:false,contato:false,ligacoes:false});
+ assert.deepEqual(m.semanas.map((x)=>x.conversoes),[5,6,null,3,4,7,5,6,2]);
+ assert.ok(m.semanas.every(x=>x.numeros.leads===null && x.conversoesDeLead===null));
  assert.ok(m.semanas.every((x)=>x.numeros.conversas===null));
  // Ação de lead existe, mas a consulta de conversões falhou: null, não o total.
  const m2=G.montarSemanas({per,conta,conversoes:null,acoes:[{id:'1',categoria:'SUBMIT_LEAD_FORM',status:'ENABLED',contaNasConversoes:true}],ligacoes:null});
- assert.equal(m2.regras.leads,null);assert.ok(m2.semanas.every((x)=>x.numeros.leads===null));
+ assert.equal(m2.regras.categoriasLead,false);assert.ok(m2.semanas.every((x)=>x.numeros.leads===null));
  // Ação de lead PAUSADA não conta como configurada.
  const m3=G.montarSemanas({per,conta,conversoes:[],acoes:[{id:'1',categoria:'SUBMIT_LEAD_FORM',status:'PAUSED',contaNasConversoes:true}],ligacoes:null});
- assert.equal(m3.regras.leads,'total');
+ assert.equal(m3.regras.categoriasLead,false);
 });
 
 test('parcela de impressões: 0,0999 é "menos de 10%"; 0,9001 perdida é "mais de 90%"', async()=>{

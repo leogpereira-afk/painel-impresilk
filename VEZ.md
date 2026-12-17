@@ -1,3 +1,7 @@
+## Marketing e Comercial · codex · 17/12/2026
+
+Ramo isolado de implementação para prévia. Origem de pedidos, O.S., calendário, catálogo, atendimento e leitura do Google Ads. Sem publicação ou transmissão às redes.
+
 ## E-commerce · pacote independente · codex · 17/12/2026
 
 Publicação da versão aprovada. Entrada separada no Pages, arquivos privados no Supabase, sessão da Direção. Manter as edições locais do aplicativo e preservar os demais sistemas.

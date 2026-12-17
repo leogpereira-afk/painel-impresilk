@@ -192,6 +192,23 @@ export function ultimaPublicacao(publicacoes, hoje) {
   return ultima;
 }
 
+const produtosMeta = { REELS: 'Reel', FEED: 'Feed', STORY: 'Story' };
+const tiposMeta = { IMAGE: 'foto', VIDEO: 'vídeo', CAROUSEL_ALBUM: 'carrossel', added_photos: 'foto', added_video: 'vídeo' };
+
+/** O título e o endereço não são evidência de formato. */
+export function formatoMeta(p) {
+  if (!p?.midiaId) return '';
+  const produto = Object.hasOwn(produtosMeta, p.produtoMidia) ? produtosMeta[p.produtoMidia] : 'Formato não identificado';
+  return Object.hasOwn(tiposMeta, p.tipoMidia) ? produto + ' · ' + tiposMeta[p.tipoMidia] : produto;
+}
+
+export function ultimosFormatosMeta(pubs, hoje) {
+  return Object.entries(produtosMeta).map(([codigo, nome]) => ({
+    codigo, nome,
+    data: ultimaPublicacao(pubs?.filter((p) => p?.midiaId && p.produtoMidia === codigo), hoje),
+  }));
+}
+
 /** O semáforo do chip. Sempre devolve texto junto da cor (a tela nunca
  *  mostra só a cor). Ordem, do mais grave para o mais leve:
  *  1. atrasada: vermelho, "2 atrasadas". Vence até a implantação: canal em
@@ -305,6 +322,25 @@ export const CAMPOS_METRICAS = [
   { campo: 'leads', rotulo: 'Leads' },
 ];
 
+// A fonte da linha é a última edição. A origem pode variar em cada célula.
+// O histórico do site segue legível, sem regravar nem somar os sinais do
+// GA4 às conversas ou aos leads lançados pela equipe.
+function tipoDaMetrica(linha, campo, canal) {
+  if (canal !== 'site' || !['leads','conversas'].includes(campo) || linha?.[campo] == null) return null;
+  if (Array.isArray(linha.numerosApi)) return linha.numerosApi.includes(campo) ? 'ga4' : 'manual';
+  return linha.fonte === 'manual' ? 'manual' : 'incerta';
+}
+
+export function rotuloDaMetrica(linha, campo, canal, rotulo) {
+  const tipo = tipoDaMetrica(linha,campo,canal);
+  if (!tipo) return rotulo;
+  if (tipo === 'ga4') {
+    return campo === 'leads' ? 'Eventos-chave do GA4 (histórico)' : 'Cliques no WhatsApp (histórico)';
+  }
+  if (tipo === 'incerta') return 'Histórico de ' + rotulo.toLowerCase() + ' · origem incerta';
+  return rotulo + ' · manual';
+}
+
 /** A semana pedida contra a anterior, número a número.
  *  `metricas` são as linhas de UM canal; `semana` pode ser qualquer dia (vira
  *  a segunda-feira dele). Para cada campo:
@@ -313,7 +349,7 @@ export const CAMPOS_METRICAS = [
  *  - variacao: a fração (0,25 = subiu 25%), só quando os dois existem e o
  *    anterior não é zero (de 0 para 10 não é "infinito por cento").
  *  Lista que não chegou ou semana inválida devolvem null. */
-export function compararSemanas(metricas, semana) {
+export function compararSemanas(metricas, semana, canal) {
   if (!Array.isArray(metricas)) return null;
   const s = semanaDe(semana);
   if (!s) return null;
@@ -329,9 +365,15 @@ export function compararSemanas(metricas, semana) {
   const numeros = CAMPOS_METRICAS.map(({ campo, rotulo }) => {
     const x = numeroOuNulo(atual?.[campo]);
     const y = numeroOuNulo(anterior?.[campo]);
+    const nome = rotuloDaMetrica(atual, campo, canal, rotulo);
+    const antes = rotuloDaMetrica(anterior, campo, canal, rotulo);
+    const origemAnterior = tipoDaMetrica(anterior,campo,canal);
+    if (y !== null && (origemAnterior !== tipoDaMetrica(atual,campo,canal) || origemAnterior === 'incerta')) {
+      return { campo, rotulo:nome, atual:x, anterior:y, rotuloAnterior:antes, diferenca:null, variacao:null };
+    }
     const diferenca = x !== null && y !== null ? x - y : null;
     const variacao = diferenca !== null && y !== 0 ? diferenca / y : null;
-    return { campo, rotulo, atual: x, anterior: y, diferenca, variacao };
+    return { campo, rotulo:nome, atual:x, anterior:y, diferenca, variacao };
   });
   return { semana: s, semanaAnterior: a, atual, anterior, numeros };
 }

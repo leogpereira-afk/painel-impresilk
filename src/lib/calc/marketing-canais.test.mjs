@@ -13,6 +13,8 @@ import {
   compararSemanas,
   prazoCurto,
   ultimaPublicacao,
+  formatoMeta,
+  ultimosFormatosMeta,
   fonteDoNumero,
   paraDia,
   diaValido,
@@ -227,6 +229,20 @@ test('semáforo: atrasada vence o parado (o texto mais acionável primeiro)', ()
 
 /* ------------------------------------------------------------ última publicação */
 
+test('Story de hoje não muda a data do Reel ou do feed e o título não define o formato', () => {
+  const story = { midiaId: '2', produtoMidia: 'STORY', tipoMidia: 'IMAGE', data: HOJE };
+  const pubs = [
+    story, { midiaId: '1', produtoMidia: 'REELS', data: '2026-10-06' },
+    { midiaId: '3', produtoMidia: 'FEED', data: HOJE, retiradaEm: HOJE },
+    { midiaId: '4', produtoMidia: 'FEED', data: '2026-10-12' },
+    { titulo: 'Reel de hoje', url: 'https://example.org/reel/a', data: HOJE },
+  ];
+  assert.equal(formatoMeta(story), 'Story · foto');
+  assert.equal(formatoMeta(pubs[4]), '');
+  assert.deepEqual(ultimosFormatosMeta(pubs, HOJE).map(({ nome, data }) => [nome, data]),
+    [['Reel', '2026-10-06'], ['Feed', null], ['Story', HOJE]]);
+});
+
 test('ultimaPublicacao: retirada e agendada para depois não contam; sem lista é "não sei"', () => {
   const pubs = [
     { id: '1', data: '2026-10-01' },
@@ -312,6 +328,24 @@ test('semanaDe: segunda é a própria, domingo volta seis dias', () => {
 });
 
 /* ------------------------------------------------------------ compararSemanas */
+
+test('site mantém os valores brutos e separa GA4 dos campos manuais mesmo após edição de outra coluna', () => {
+  const linhas = [
+    { semana:'2027-01-04', fonte:'manual', numerosApi:['leads'], leads:10, conversas:1 },
+    { semana:'2027-01-11', fonte:'api', numerosApi:['conversas'], leads:3, conversas:11 },
+  ];
+  const r = compararSemanas(linhas, '2027-01-11','site');
+  const [conversas,leads] = r.numeros.slice(-2);
+  assert.match(leads.rotulo,/manual/);
+  assert.match(leads.rotuloAnterior,/Eventos-chave/);
+  assert.match(conversas.rotulo,/Cliques no WhatsApp/);
+  assert.match(conversas.rotuloAnterior,/manual/);
+  assert.equal(conversas.diferenca,null);
+  assert.equal(leads.variacao,null);
+  assert.equal(conversas.atual,11);
+  assert.equal(leads.anterior,10);
+  assert.equal(compararSemanas(linhas,'2027-01-11','instagram').numeros.at(-1).diferenca,-7);
+});
 
 test('O CASO RUIM: número não informado continua null, sem diferença e sem variação inventadas', () => {
   const metricas = [

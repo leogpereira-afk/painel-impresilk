@@ -186,6 +186,14 @@ test('o caso ruim: semana que não é segunda, semana que ainda não começou, n
  assert.equal(hojeSP(new Date('2026-10-12T02:00:00Z')),'2026-10-11'); // 23h de domingo em São Paulo
  const t=metricasParaTela({id:'m',canal_id:CANAL,semana:'2026-10-05',seguidores:5230,alcance:null,fonte:'manual',versao:1});
  assert.equal(t.seguidores,5230);assert.equal(t.alcance,null);assert.equal(t.canalId,CANAL);
+ assert.equal(t.numerosApi,null,'sem marcador não inventa a origem');
+});
+
+test('origem por campo em semana que mistura números automáticos e manuais', ()=>{
+ const m=metricasParaTela({semana:'2026-10-05',fonte:'manual',numeros_api:['conversas','ignorado','conversas'],conversas:3,leads:5});
+ assert.deepEqual(m.numerosApi,['conversas']);
+ assert.equal(m.conversas,3);
+ assert.equal(m.leads,5);
 });
 
 test('CSV: a linha é uma publicação sem ação; aceita "link" no lugar de "url"', ()=>{

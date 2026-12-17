@@ -458,6 +458,12 @@ export function publicacaoParaTela(linha) {
     criadoPor: linha.criado_por ?? null,
     atualizadoEm: linha.atualizado_em ?? null,
   };
+  if (linha.meta_midia_id && linha.meta_conta_id) {
+    fora.midiaId = linha.meta_midia_id;
+    fora.contaMetaId = linha.meta_conta_id;
+    fora.tipoMidia = linha.meta_tipo_midia ?? null;
+    fora.produtoMidia = linha.meta_produto ?? null;
+  }
   for (const k of NUMEROS_PUBLICACAO) fora[k] = linha[k] == null ? null : Number(linha[k]);
   return fora;
 }
@@ -488,6 +494,10 @@ export function metricasParaTela(linha) {
     id: linha.id,
     canalId: linha.canal_id,
     semana: linha.semana,
+    // A linha inteira pode ter sido editada à mão depois da coleta.
+    // Somente o marcador por campo identifica o que veio do conector.
+    numerosApi: Array.isArray(linha.numeros_api)
+      ? NUMEROS_SEMANA.filter(k => linha.numeros_api.includes(k)) : null,
     fonte: linha.fonte,
     coletadoEm: linha.coletado_em ?? null,
     versao: linha.versao,

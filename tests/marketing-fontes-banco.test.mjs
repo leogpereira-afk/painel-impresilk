@@ -383,6 +383,61 @@ test('publicações: nova entra com fonte api; número da API manda sobre o manu
  assert.equal((await uma(db,sel,['https://example.com/p/7'])).titulo.length,200);
 });
 
+test('mídia Meta preserva Story sem link, deduplica por conta, recupera o backup do Estúdio e dados anteriores', pular, async(t)=>{
+ const db=await banco();t.after(()=>db.close());
+ const canal=await criarCanal(db,'instagram');
+ const url='https://www.instagram.com/p/abc';
+ const data='2026-10-12';
+ const manual=await pubManual(db,{canal_id:canal.id,data,url,titulo:'Título manual',cliques:6});
+ const exportar=()=>fn(db,'painel_mkt_exportar','',[]);
+ const restaurar=c=>fn(db,'painel_mkt_restaurar','$1::jsonb',[JSON.stringify({...c,quem:'leo'})]);
+ const antigo=await exportar();
+ for(const arquivo of ['20261217134500_marketing_estudio.sql','20261217134600_marketing_midia_meta.sql']){
+  const sql=await readFile(new URL('../supabase/migrations/'+arquivo,import.meta.url),'utf8');
+  await db.exec(sql);await db.exec(sql);
+ }
+ for(const papel of ['anon','authenticated','service_role','qualquer']){
+  for(const funcao of ['painel_mkt_restaurar_anterior_meta(jsonb)','painel_mkt_restaurar_anterior_estudio(jsonb)','painel_mkt_api_publicacoes(jsonb,text)']){
+   assert.equal((await uma(db,'select has_function_privilege($1,$2,\'execute\') as ok',[papel,funcao])).ok,
+     papel==='service_role'&&funcao.startsWith('painel_mkt_api_'));
+  }
+ }
+ const story={canal:'instagram',url:null,data,meta_conta_id:'17841400000000001',meta_midia_id:'18000000000000001',
+  meta_tipo_midia:'IMAGE',meta_produto:'STORY',alcance:100,leads:1};
+ const outraConta={...story,meta_conta_id:'17841400000000002'};
+ const feed={...story,meta_midia_id:'18000000000000002',url,meta_produto:'FEED'};
+ const registro=()=>uma(db,'select * from painel_mkt_publicacoes where meta_conta_id=$1 and meta_midia_id=$2',[story.meta_conta_id,story.meta_midia_id]);
+ assert.deepEqual(await pubsApi(db,[story,outraConta,feed]),{inseridas:2,atualizadas:1,iguais:0,retiradas:0,ignoradas:[]});
+ assert.equal((await pubsApi(db,[story,outraConta,feed])).iguais,3);
+ const anterior=await registro();
+ assert.deepEqual([anterior.alcance,anterior.leads,anterior.url,anterior.meta_tipo_midia],[null,null,null,'IMAGE']);
+ const original=await uma(db,'select * from painel_mkt_publicacoes where id=$1',[manual.id]);
+ assert.deepEqual([original.titulo,original.cliques,original.alcance,original.meta_midia_id],['Título manual',6,100,feed.meta_midia_id]);
+ for(const link of ['https://www.instagram.com/stories/a','https://www.instagram.com/stories/b']){
+  assert.equal((await pubsApi(db,[{...story,url:link}])).atualizadas,1);
+  assert.equal((await registro()).id,anterior.id);
+ }
+ const conflitos=await pubsApi(db,[{...story,url},{...feed,meta_conta_id:'999'}, {...story,meta_conta_id:null}, {...feed,url:null}]);
+ assert.deepEqual(conflitos.ignoradas.map(x=>x.motivo),['midia_conflitante','midia_conflitante','midia_invalida','url_invalida']);
+ assert.equal(await conta(db,'painel_mkt_publicacoes'),3);
+ await fn(db,'painel_mkt_estudio_salvar','$1::jsonb,$2::jsonb,$3',[JSON.stringify({pecas:[{id:'teste'}]}),'{"pecas":0}','leo']);
+ const copia=await exportar();
+ assert.equal(copia.painel_mkt_estudio[0].conteudo[0].id,'teste');
+ assert.equal(copia.painel_mkt_publicacoes.find(x=>x.id===anterior.id).meta_midia_id,story.meta_midia_id);
+ await db.query("update painel_mkt_publicacoes set meta_tipo_midia='VIDEO' where id=$1",[anterior.id]);
+ await db.query('delete from painel_mkt_publicacoes where id=$1',[manual.id]);
+ await db.query('delete from painel_mkt_estudio');
+ for(let i=0;i<2;i++){
+  await restaurar(copia);
+  assert.equal((await registro()).meta_tipo_midia,'IMAGE');
+  assert.equal(await conta(db,'painel_mkt_estudio'),1);
+  assert.equal((await pubsApi(db,[story,outraConta,feed])).iguais,3);
+ }
+ await restaurar(antigo);
+ assert.equal((await uma(db,'select meta_midia_id from painel_mkt_publicacoes where id=$1',[manual.id])).meta_midia_id,feed.meta_midia_id);
+ assert.equal(await conta(db,'painel_mkt_estudio'),1);
+});
+
 test('o caso ruim: faxina com dias zero, negativo ou absurdo é recusada; canal que não existe não é erro', pular, async()=>{
  const db=await banco();await criarCanal(db,'linkedin');
  for(const [dn,dt] of [[0,180],[365,0],[-1,180],[365,-30],[3651,180]])

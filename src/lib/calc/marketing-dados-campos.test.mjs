@@ -178,7 +178,9 @@ test('Google Ads: a configuração e o dia a dia de cada campanha, e os campos q
   assert.ok(['Relevância do anúncio', 'Experiência na página', 'CTR esperado'].every((r) => palavras.colunas.some((x) => x.rotulo === r)));
   // A régua da semana (leads e conversas) e a tag da conta.
   const [semanas] = tabelasDa(q, 'semanas');
-  assert.ok(semanas.colunas.some((x) => x.rotulo === 'Leads da semana'));
+  assert.ok(semanas.colunas.some((x) => x.rotulo === 'Conversões de captação'));
+  assert.ok(semanas.colunas.some((x) => x.rotulo === 'Ações de contato'));
+  assert.ok(semanas.colunas.every(x => !['Leads da semana','Conversas da semana'].includes(x.rotulo)));
   const conta = q.secoes.find((s) => s.id === 'conta').blocos[0].itens;
   assert.match(conta.find((p) => p.rotulo === 'Tag de conversão').texto, /^AW-\d+$/);
 });

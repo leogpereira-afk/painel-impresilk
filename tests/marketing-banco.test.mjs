@@ -496,6 +496,7 @@ test('ninguém de fora lê nem grava as tabelas novas: só a service_role chama 
 
 test('a lista do backup cobre todas as tabelas painel_mkt_* que as migrações criam', pular, async()=>{
  const db=await banco();
+ await db.exec(await readFile(new URL('../supabase/migrations/20261217134500_marketing_estudio.sql',import.meta.url),'utf8'));
  const noBanco=(await exportar(db)).tabelas;
  const fonte=readFileSync(new URL('../supabase/functions/painel-backup/index.ts',import.meta.url),'utf8');
  const lista=[...fonte.match(/const TABELAS_MARKETING = \[([\s\S]*?)\];/)[1].matchAll(/"([^"]+)"/g)].map(m=>m[1]);
@@ -560,4 +561,30 @@ test('o caso ruim: canal com código "geral" ou "materiais" não entra nem pelo 
  for(const codigo of ['geral','materiais'])
   await assert.rejects(salvarCanal(db,{...IG,codigo,nome:codigo}),e=>e.code==='23514');
  assert.equal(await conta(db,'painel_mkt_canais'),0);
+});
+
+test('estúdio preserva histórico na concorrência e recupera backup sem copiar conteúdo para o log',pular,async()=>{
+ const db=await banco();
+ try{
+  const sql=await readFile(new URL('../supabase/migrations/20261217134500_marketing_estudio.sql',import.meta.url),'utf8');
+  await db.exec(sql); await db.exec(sql);
+  const gravar=(patch,v)=>uma(db,'select painel_mkt_estudio_salvar($1::jsonb,$2::jsonb,$3) as versoes',[JSON.stringify(patch),JSON.stringify(v),'equipe']);
+  const original=[{id:'entrada-1',texto:'marcador-interno'}];
+  assert.deepEqual((await gravar({respostas:original},{respostas:0})).versoes,{respostas:1});
+  const copia=await exportar(db);
+  assert.equal(copia.painel_mkt_estudio.length,1);
+  await assert.rejects(gravar({oportunidades:[],respostas:[]},{oportunidades:0,respostas:0}),/versao_estudio/);
+  assert.equal(await conta(db,'painel_mkt_estudio'),1);
+  await gravar({respostas:[]},{respostas:1});
+  await voltarTudo(db,copia);
+  const resta=(await exportar(db)).painel_mkt_estudio[0];
+  assert.equal(resta.versao,3);
+  assert.deepEqual(resta.conteudo,original);
+  await assert.rejects(gravar({respostas:[]},{respostas:2}),/versao_estudio/);
+  assert.equal(await conta(db,'painel_mkt_log',"depois::text like '%marcador-interno%'"),0);
+  for(const papel of ['anon','authenticated','service_role']){
+   const r=await uma(db,"select has_table_privilege($1,'painel_mkt_estudio','select') pode_ler,has_table_privilege($1,'painel_mkt_estudio','update') pode_alterar,has_function_privilege($1,'painel_mkt_estudio_salvar(jsonb,jsonb,text)','execute') pode_gravar",[papel]);
+   assert.deepEqual(r,{pode_ler:papel==='service_role',pode_alterar:false,pode_gravar:papel==='service_role'});
+  }
+ }finally{await db.close();}
 });

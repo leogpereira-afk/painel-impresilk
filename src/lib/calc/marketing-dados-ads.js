@@ -414,15 +414,18 @@ function corpoAds(d, l, hoje) {
       col('todasConversoes', 'Todas as conversões', 'num2'),
       col('parcelaImpressoes', 'Parcela de impressões', 'parcela'),
       col('ligacoes', 'Ligações', 'int'),
-      col('contatos', 'Contatos', 'num2'),
-      col('leadsSemana', 'Leads da semana', 'num2', { valor: (s) => s.numeros?.leads }),
-      col('conversasSemana', 'Conversas da semana', 'num2', { valor: (s) => s.numeros?.conversas }),
+      col('contatos', 'Ações de contato', 'num2'),
+      col('conversoesDeLead', 'Conversões de captação', 'num2', {
+        // Em retratos antigos o campo podia guardar todas as conversões
+        // primárias. Só uma regra explícita permite exibir o recorte aqui.
+        valor: s => r?.regras?.versao === 2 ? s.conversoesDeLead : r?.regras?.leads === 'categorias' ? s.numeros?.leads : null,
+      }),
       col('ligacoesPeloAnuncio', 'Toques para ligar', 'num2'),
       col('rotas', 'Pedidos de rota', 'num2'),
       col('siteDaLoja', 'Site da loja', 'num2'),
       col('cliquesInvalidos', 'Cliques inválidos', 'int'),
       col('taxaCliquesInvalidos', 'Taxa de cliques inválidos', 'fracao'),
-    ], { unidade: ['semana', 'semanas'], nota: 'As conversões mudam por dias depois do clique: as semanas são refeitas a cada coleta. Leads e conversas da semana seguem a régua de "Sobre a conta". Toques para ligar, pedidos de rota e site da loja contam esses toques no Perfil da Empresa depois de um clique ou de uma exibição do anúncio.' }),
+    ], { unidade: ['semana', 'semanas'], nota: 'As conversões de captação são ações atribuídas pelo Google e podem ser fracionárias. Ligações e ações de contato, como toques no WhatsApp, precisam de confirmação no Comercial. As semanas são recalculadas em cada coleta.' }),
     tabelaDaParte('grupos', 'grupos', 'Grupos de anúncios', objeto(d.grupos) ? ordenar(d.grupos.lista, 'gasto') : null, [
       col('nome', 'Grupo', 'texto', { max: 100 }),
       col('campanha', 'Campanha', 'texto', { max: 80 }),
@@ -681,8 +684,10 @@ function corpoAds(d, l, hoje) {
         { rotulo: 'A tag do site é desta conta', valor: conta.tagConfere, tipo: 'sim' },
         { rotulo: 'Via conta de administrador', valor: conta.viaGerente ?? 'não' },
         { rotulo: 'Relatório de chamadas', valor: conta.relatorioChamadas === true ? 'ligado' : conta.relatorioChamadas === false ? 'desligado' : null },
-        { rotulo: 'Regra dos leads da semana', valor: traduzir({ categorias: 'conversões das categorias de lead', total: 'todas as conversões principais' }, r?.regras?.leads, 'outra regra') },
-        { rotulo: 'Regra das conversas da semana', valor: traduzir({ ligacoes_e_contato: 'ligações e ações de contato', ligacoes: 'ligações', contato: 'ações de contato' }, r?.regras?.conversas, 'outra regra') },
+        { rotulo: 'Captação no Google Ads', valor: r?.regras?.versao === 2
+          ? (r.regras.categoriasLead ? 'Categorias de captação com medição' : 'Sem medição específica')
+          : traduzir({ categorias: 'Histórico de categorias de captação', total: 'Histórico agregado em Conversões' }, r?.regras?.leads, 'Regra anterior sem identificação') },
+        { rotulo: 'Confirmação comercial', valor: 'Confira mensagens recebidas e pedidos aceitos em Comercial.' },
         { rotulo: 'Versão da API', valor: conta.versaoApi },
         { rotulo: 'Consultas nesta coleta', valor: conta.consultas, tipo: 'int' },
       ]),

@@ -2560,7 +2560,8 @@
        "visualizacoes": 125,
        "eventos": 90,
        "eventos_chave": null,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1322
       },
       {
        "semana": "2026-08-24",
@@ -2573,7 +2574,8 @@
        "visualizacoes": 123,
        "eventos": 88,
        "eventos_chave": null,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1335
       },
       {
        "semana": "2026-08-31",
@@ -2586,7 +2588,8 @@
        "visualizacoes": 121,
        "eventos": 86,
        "eventos_chave": 79,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1126
       },
       {
        "semana": "2026-09-07",
@@ -2599,7 +2602,8 @@
        "visualizacoes": 125,
        "eventos": 90,
        "eventos_chave": 83,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1322
       },
       {
        "semana": "2026-09-21",
@@ -2612,7 +2616,8 @@
        "visualizacoes": 121,
        "eventos": 86,
        "eventos_chave": 79,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1330
       },
       {
        "semana": "2026-09-28",
@@ -2625,7 +2630,8 @@
        "visualizacoes": 128,
        "eventos": 93,
        "eventos_chave": 86,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1290
       },
       {
        "semana": "2026-10-05",
@@ -2638,9 +2644,11 @@
        "visualizacoes": 115,
        "eventos": 80,
        "eventos_chave": 73,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1270
       }
      ],
+     "versao_medicao": 2,
      "dias": [
       {
        "data": "2026-08-17",

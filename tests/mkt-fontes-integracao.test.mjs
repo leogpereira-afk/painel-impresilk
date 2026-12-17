@@ -564,7 +564,8 @@ async function bancoDeVerdade(agora = AGORA) {
     create table public.painel_contas(usuario text primary key,nome text,permissoes jsonb,vendedor_id text,hash text,salt text,iter int,atualizado_em timestamptz);
     create table public.painel_cache(chave text primary key,valor jsonb not null,atualizado_em timestamptz not null default now());`);
   await pg.exec(STUBS);
-  for (const arquivo of ['20261010a_marketing_base.sql', '20261011a_marketing_canais.sql', '20261012a_marketing_fontes.sql']) {
+  for (const arquivo of ['20261010a_marketing_base.sql', '20261011a_marketing_canais.sql', '20261012a_marketing_fontes.sql',
+    '20261217134500_marketing_estudio.sql', '20261217134600_marketing_midia_meta.sql']) {
     const sql = readFileSync(new URL(`../supabase/migrations/${arquivo}`, import.meta.url), 'utf8');
     await pg.exec(sql.replace(/\bnow\(\)/gi, RELOGIO_DO_BANCO));
   }
@@ -977,7 +978,12 @@ test('ponta a ponta: as seis fontes com os conectores de verdade gravam o retrat
   }
   assert.ok(pubs.filter((p) => p.canal === 'linkedin').every((p) => !('titulo' in p)), 'LinkedIn: só url e data, sem título');
   for (const p of pubs.filter((x) => x.canal === 'pinterest')) assert.match(p.url, /^https:\/\/www\.pinterest\.com\/pin\/\d+\/?$/);
-  if (banco.deVerdade) assert.equal((await banco.pg.query("select count(*)::int n from public.painel_mkt_publicacoes where fonte = 'api'")).rows[0].n, pubs.length);
+  if (banco.deVerdade) {
+    assert.equal((await banco.pg.query("select count(*)::int n from public.painel_mkt_publicacoes where fonte = 'api'")).rows[0].n, pubs.length);
+    const meta = (await banco.pg.query('select meta_conta_id,meta_midia_id,meta_tipo_midia,meta_produto from public.painel_mkt_publicacoes where meta_midia_id is not null')).rows;
+    assert.equal(meta.length, pubs.filter((p) => ['instagram', 'facebook'].includes(p.canal)).length);
+    assert.ok(meta.some((p) => p.meta_produto === 'STORY' && p.meta_tipo_midia === 'IMAGE' && p.meta_midia_id === '18000000000000009'));
+  }
 
   // ---- a faxina do LinkedIn, com o canal que ele achou e os prazos fixos ----
   const faxina = rpcsDe(t, 'painel_mkt_api_faxina');

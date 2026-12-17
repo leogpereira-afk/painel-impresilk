@@ -62,7 +62,7 @@ const contarRegistros = (chave: string, v: unknown) =>
    Etapa a2 (11/10/2026): canais, playbook, publicações, números da semana e
    papéis (20261011a_marketing_canais.sql). */
 const TABELAS_MARKETING = [
-  "painel_mkt_canais", "painel_mkt_playbook", "painel_mkt_acoes", "painel_mkt_orcamento_vinculo",
+  "painel_mkt_estudio", "painel_mkt_canais", "painel_mkt_playbook", "painel_mkt_acoes", "painel_mkt_orcamento_vinculo",
   "painel_mkt_publicacoes", "painel_mkt_metricas_canal", "painel_mkt_papeis", "painel_mkt_log",
 ];
 

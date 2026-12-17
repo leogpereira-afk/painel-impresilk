@@ -9,6 +9,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as meta from '../supabase/functions/_shared/mkt-fontes/meta.mjs';
+import { prepararPublicacoes } from '../supabase/functions/_shared/mkt-fontes/coletora.mjs';
+import { normalizarLink, publicacaoParaTela, prepararPublicacao } from '../supabase/functions/_shared/marketing.mjs';
 
 const fx = (nome) => JSON.parse(readFileSync(new URL(`./fixtures/mkt-meta/${nome}.json`, import.meta.url), 'utf8'));
 const TOKEN = 'TOKEN-DO-USUARIO-DO-SISTEMA-FICTICIO';
@@ -160,7 +162,8 @@ test('o caso ruim: Story lido minutos depois de publicado não vai para o banco 
   const antes = Date.now();
   const r = await meta.coletar(ctx);
   const pub = r.publicacoes.find((p) => p.url.includes('/stories/'));
-  assert.deepEqual(pub, { canal: 'instagram', url: 'https://www.instagram.com/stories/impresilk_exemplo/18000000000000077', data: '2026-10-12', titulo: null });
+  assert.deepEqual(pub, { canal: 'instagram', url: 'https://www.instagram.com/stories/impresilk_exemplo/18000000000000077', data: '2026-10-12', titulo: null,
+    meta_conta_id: IG, meta_midia_id: '18000000000000077', meta_tipo_midia: 'IMAGE', meta_produto: 'STORY' });
   for (const k of ['alcance', 'impressoes', 'engajamento', 'cliques']) assert.equal(k in pub, false, `${k} do Story foi para o banco`);
   // A leitura fica nos dados, com a hora e marcada como parcial.
   const s = r.dados.instagram.stories[0];
@@ -687,6 +690,7 @@ test('publicações: links normalizados, últimos 90 dias, só os números que v
   // Post com foto: utm sai do link; título é a 1ª linha; engajamento = 30 + 5 + 2.
   assert.deepEqual(por['https://www.facebook.com/impresilk.exemplo/posts/pfbid0Exemplo1'], {
     canal: 'facebook', url: 'https://www.facebook.com/impresilk.exemplo/posts/pfbid0Exemplo1', data: '2026-10-08',
+    meta_conta_id: PAGE, meta_midia_id: '100000000000001_9001', meta_tipo_midia: 'added_photos', meta_produto: 'FEED',
     titulo: 'Fachada nova em ACM para cliente de BH', alcance: 800, impressoes: 1200, engajamento: 37, cliques: 35,
   });
   // Vídeo sem texto: título null (não apaga o que existe); sem "shares" com as contagens presentes é 0.
@@ -696,6 +700,7 @@ test('publicações: links normalizados, últimos 90 dias, só os números que v
   // Instagram: igsh sai do link; cliques = profile_activity.
   assert.deepEqual(por['https://www.instagram.com/p/AbCdEf1'], {
     canal: 'instagram', url: 'https://www.instagram.com/p/AbCdEf1', data: '2026-10-09',
+    meta_conta_id: IG, meta_midia_id: '18000000000000001', meta_tipo_midia: 'IMAGE', meta_produto: 'FEED',
     titulo: 'Letreiro em LED pronto para instalar', alcance: 700, impressoes: 900, engajamento: 51, cliques: 4,
   });
   const reel = por['https://www.instagram.com/reel/AbCdEf2'];
@@ -703,7 +708,9 @@ test('publicações: links normalizados, últimos 90 dias, só os números que v
   // Story: entra com link e data, sem número nenhum e sem o título de enfeite
   // (sem legenda, título null: o banco mantém o que a equipe digitou).
   const story = r.publicacoes.find((p) => p.url.includes('/stories/'));
-  assert.deepEqual(Object.keys(story).sort(), ['canal', 'data', 'titulo', 'url']);
+  assert.deepEqual([reel.meta_produto, reel.meta_tipo_midia, reel.meta_midia_id], ['REELS', 'VIDEO', '18000000000000002']);
+  assert.deepEqual([story.meta_produto, story.meta_tipo_midia, story.meta_midia_id], ['STORY', 'IMAGE', '18000000000000009']);
+  assert.equal('alcance' in story, false);
   assert.equal(story.titulo, null);
   for (const p of r.publicacoes) {
     assert.equal(meta.tituloDe(p.titulo ?? '') === (p.titulo ?? null) || p.titulo === null, true);
@@ -711,6 +718,30 @@ test('publicações: links normalizados, últimos 90 dias, só os números que v
     assert.equal('leads' in p, false);
   }
   assert.equal(new Set(r.publicacoes.map((p) => `${p.canal}|${p.url}`)).size, r.publicacoes.length);
+});
+
+test('Story sem link conserva identidade até a tela, sem métricas parciais ou IDs injetados pelo formulário', async () => {
+  const ids = ['18000000000000099', '18000000000000098'];
+  const { ctx } = montar({ rota: (u) => {
+    if (caminho(u.href) === `/${IG}/stories`) return { data: ids.map((id) => ({
+      id, media_type: 'VIDEO', timestamp: '2026-10-12T08:50:00+0000'
+    })) };
+  } });
+  const r = await meta.coletar(ctx);
+  const stories = r.publicacoes.filter((p) => p.meta_produto === 'STORY');
+  assert.deepEqual(stories.map((p) => p.meta_midia_id), ids);
+  const [s] = stories;
+  const { linhas, descartadas } = prepararPublicacoes([...stories, { ...s, alcance: 3, leads: 1 },
+    { ...s, meta_conta_id: null }, { ...s, meta_produto: 'FEED' }, { ...s, canal: 'site' },
+    { ...s, meta_midia_id: Number(s.meta_midia_id) }], normalizarLink);
+  assert.equal(descartadas, 4);
+  assert.equal(linhas.length, 2);
+  assert.equal('alcance' in linhas[0] || 'leads' in linhas[0], false);
+  const paraTela = publicacaoParaTela({ ...linhas[0], canal_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' });
+  assert.deepEqual([paraTela.contaMetaId, paraTela.midiaId, paraTela.produtoMidia, paraTela.tipoMidia, paraTela.url],
+    [IG, ids[0], 'STORY', 'VIDEO', '']);
+  const manual = prepararPublicacao({ ...paraTela, ...s, meta_midia_id: 'falso' });
+  assert.equal('meta_midia_id' in manual || 'midiaId' in manual, false);
 });
 
 test('mídias do Instagram: cruzadas com o Facebook em chamada separada, erro só daquela mídia', async () => {

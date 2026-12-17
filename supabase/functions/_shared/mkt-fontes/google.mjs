@@ -39,7 +39,7 @@
  *     eventos_chave_desde: null | 'AAAA-MM-DD',   // o mais antigo configurado
  *     vinculo_ads: null | boolean,
  *     semanas: [{ semana, usuarios, novos, usuarios_totais, sessoes, sessoes_engajadas,
- *                 taxa_engajamento, visualizacoes, eventos, eventos_chave, tempo_engajamento_s }],
+ *                 taxa_engajamento, visualizacoes, eventos, eventos_chave, tempo_engajamento_s, cliques_whatsapp }],
  *         usuarios contados SEM repetição dentro da semana (pedido próprio, nunca soma de dias).
  *     dias: [{ data, registrou, usuarios, novos, sessoes, sessoes_engajadas, taxa_engajamento,
  *              duracao_media_s, taxa_rejeicao, visualizacoes, eventos, eventos_chave }],
@@ -135,10 +135,8 @@
  *     alcance     = usuários ativos da semana (GA4, sem repetição)
  *     impressoes  = visualizações de página (GA4)
  *     engajamento = sessões engajadas (GA4)
- *     leads       = eventos-chave (GA4), só se havia evento-chave configurado desde a segunda
- *     conversas   = cliques em link do WhatsApp (GA4, evento click), só da semana do PRIMEIRO
- *                   clique desses visto no período em diante (antes dela o zero seria "não
- *                   medido": a medição otimizada pode ter sido ligada depois)
+ *     Os eventos-chave e os cliques de WhatsApp ficam no GA4, sem escrever
+ *     nas colunas comerciais de leads ou conversas, reservadas à equipe.
  *     cliques     = cliques no Google (Search Console, tipo web), só com a semana fechada
  *                   pela regra do first_incomplete_date
  *   canal "google" (Perfil da Empresa), só com a semana fechada (3 dias depois do domingo)
@@ -725,9 +723,7 @@ export const lerEventosChave = (resp) => lista(resp?.keyEvents).map((k) => ({
   evento: k?.eventName ?? null, contagem: k?.countingMethod ?? null, desde: diaDeIso(k?.createTime),
   personalizado: k?.custom ?? null, apagavel: k?.deletable ?? null,
 }));
-// O "purchase" que o GA4 cria sozinho não se apaga e não é personalizado: ele
-// não prova que alguém configurou lead, e contar com ele daria "0 leads" onde
-// a verdade é "lead não configurado".
+// O "purchase" padrão, sozinho, não comprova que a medição foi configurada.
 export const eventoChaveConfigurado = (k) => !(k.personalizado === false && k.apagavel === false);
 
 export function diasGa4(rel, inicio, fim, { criadaEm = null, desdeEventosChave } = {}) {
@@ -878,8 +874,8 @@ async function coletarGa4(ctx, chamar, j, { medicoes, host, anterior }) {
   // undefined = não sabemos; null = nenhum configurado; data = desde quando conta.
   const desdeEventosChave = configurados == null ? undefined
     : configurados.length ? configurados.map((k) => k.desde).filter(Boolean).sort()[0] ?? null : null;
-  if (rChave.falha) avisos.push('GA4: não deu para ler os eventos-chave; leads ficam sem número nesta coleta.');
-  else if (!configurados.length) avisos.push('GA4: nenhum evento-chave configurado; leads ficam "não configurado", não zero.');
+  if (rChave.falha) avisos.push('GA4 não informou a configuração dos eventos-chave nesta coleta.');
+  else if (!configurados.length) avisos.push('GA4 sem medição, nenhum evento-chave configurado.');
 
   const rAds = await paginar(chamar, (t) => comPagina(`${ADMIN}/${prop}/googleAdsLinks?pageSize=200`, t), 'googleAdsLinks', { maxPaginas: LIMITES.ADMIN_PAGINAS, rotulo: 'ga4 vinculo ads' });
   if (rAds.falha && parar(rAds.falha)) return { ...classificarErro('ga4', rAds.falha), dados: null, avisos };
@@ -945,7 +941,8 @@ async function coletarGa4(ctx, chamar, j, { medicoes, host, anterior }) {
     eventos_chave: eventosChave,
     eventos_chave_desde: desdeEventosChave ?? null,
     vinculo_ads: vinculoAds,
-    semanas: linhas('semanas')?.filter((l) => l.semana) ?? null,
+    semanas: semanasGa4(linhas('semanas'), cliquesSaida),
+    versao_medicao: 2,
     dias: resultado.dias ? diasGa4(resultado.dias, j.inicio, j.ontem, { criadaEm: cadastro?.criada_em ?? null, desdeEventosChave }) : null,
     canais: linhas('canais'), origens: linhas('origens'), campanhas: linhas('campanhas'),
     novos_recorrentes: linhas('novos_recorrentes'), aparelhos: linhas('aparelhos'),
@@ -957,9 +954,7 @@ async function coletarGa4(ctx, chamar, j, { medicoes, host, anterior }) {
     recusados: recusados.map((r) => r.chave), cortados,
     qualidade, cota,
   };
-  // O que serve para os números da semana e não é para a tela.
-  const interno = { desdeEventosChave };
-  return { estado, motivo, dados, avisos, interno };
+  return { estado, motivo, dados, avisos };
 }
 
 // ====================================================== SEARCH CONSOLE ==
@@ -1714,25 +1709,26 @@ async function coletarPerfil(ctx, chamar, j, { host, urlCanal, anterior }) {
 
 const comNumero = (numeros, chave, valor) => { const v = paraBanco(valor); if (v != null) numeros[chave] = v; };
 
-/** Canal "site": GA4 (alcance, impressões, engajamento, leads, conversas) +
- *  Search Console (cliques). Chave sem número fica de fora, nunca null. */
-export function semanasDoSite(ga4, sc, j, { desdeEventosChave } = {}) {
+/** Conserva a cobertura de cada sinal. Sem registro semanal de GA4, ou
+ * antes do primeiro clique de WhatsApp observado, inexiste base para zero. */
+export function semanasGa4(semanas, saidas) {
+  if (!Array.isArray(semanas)) return null;
+  const porSemana = new Map();
+  for (const c of lista(saidas)) {
+    if (!ehWhatsapp(c) || !/^\d{4}-\d{2}-\d{2}$/.test(c.data) || !Number.isFinite(c.cliques)) continue;
+    const segunda = segundaDaSemana(c.data);
+    porSemana.set(segunda, (porSemana.get(segunda) || 0) + c.cliques);
+  }
+  const desde = [...porSemana.keys()].sort()[0];
+  return semanas.filter(l => l?.semana).map(l => ({
+    ...l, cliques_whatsapp: desde && l.semana >= desde ? porSemana.get(l.semana) ?? 0 : null,
+  }));
+}
+
+/** Canal site. As ações de navegação ficam nos detalhes do GA4. */
+export function semanasDoSite(ga4, sc, j) {
   const porSemanaGa4 = new Map(lista(ga4?.semanas).map((l) => [l.semana, l]));
   const porSemanaSc = new Map(lista(sc?.semanas).filter((l) => l.fechada).map((l) => [l.semana, l]));
-  // A base zero começa na semana do PRIMEIRO clique de WhatsApp visto: um
-  // clique só prova que a medição existe dali em diante (a medição otimizada
-  // pode ter sido ligada ontem). Semana anterior fica sem a chave, e um
-  // zero ali passaria por cima das conversas lançadas à mão.
-  const whatsapp = new Map();
-  const cliquesWa = lista(ga4?.cliques_saida).filter((c) => ehWhatsapp(c) && typeof c.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.data));
-  if (ga4?.whatsapp_medido && cliquesWa.length) {
-    const desde = segundaDaSemana(cliquesWa.map((c) => c.data).sort()[0]);
-    for (const s of j.semanas) if (s.segunda >= desde) whatsapp.set(s.segunda, 0);
-    for (const c of cliquesWa) {
-      const seg = segundaDaSemana(c.data);
-      if (whatsapp.has(seg)) whatsapp.set(seg, whatsapp.get(seg) + (c.cliques ?? 0));
-    }
-  }
   const fora = [];
   for (const s of j.semanas) {
     const numeros = {};
@@ -1741,12 +1737,6 @@ export function semanasDoSite(ga4, sc, j, { desdeEventosChave } = {}) {
       comNumero(numeros, 'alcance', g.usuarios);
       comNumero(numeros, 'impressoes', g.visualizacoes);
       comNumero(numeros, 'engajamento', g.sessoes_engajadas);
-      // Evento-chave só conta da data em que foi marcado: semana anterior a
-      // isso teria "0 leads" que na verdade é "não medido".
-      if (desdeEventosChave && desdeEventosChave <= s.segunda) comNumero(numeros, 'leads', g.eventos_chave);
-      // Semana sem nenhum registro no GA4 (etiqueta fora do ar?) não ganha
-      // "0 conversas": só semana medida tem zero.
-      if (whatsapp.has(s.segunda)) comNumero(numeros, 'conversas', whatsapp.get(s.segunda));
     }
     const c = porSemanaSc.get(s.segunda);
     if (c) comNumero(numeros, 'cliques', c.cliques);
@@ -1919,7 +1909,7 @@ export async function coletar(ctx) {
 
   // 5. Números da semana e publicações, só para os canais ativos.
   const ativo = (cod) => !Array.isArray(ctx.canais) || !!canal(cod);
-  if (ativo('site')) semanas.push(...semanasDoSite(dados.ga4, dados.search_console, j, { desdeEventosChave: resultados.ga4?.interno?.desdeEventosChave }));
+  if (ativo('site')) semanas.push(...semanasDoSite(dados.ga4, dados.search_console, j));
   if (ativo('google')) {
     semanas.push(...semanasDoGoogle(dados.perfil, j));
     publicacoes = publicacoesDoPerfil(dados.perfil);

@@ -603,10 +603,10 @@ export function prepararSemanas(linhas) {
   return { linhas: [...porChave.values()], descartadas };
 }
 
-/** As linhas para painel_mkt_api_publicacoes: link normalizado (a chave da
- *  tabela é canal + link, então sem link a linha não entra: entraria de novo
- *  a cada coleta), data AAAA-MM-DD, título só se veio (título vazio não
- *  apaga o que existe), números só os que vieram. */
+/** Um Story pode perder o link público. Nesse caso só entra com a identidade
+ *  da conta e da mídia. Nunca consolidar os números parciais do Story. */
+const codigoMeta = (v) => typeof v === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(v);
+const chavesMeta = ['meta_conta_id', 'meta_midia_id', 'meta_tipo_midia', 'meta_produto'];
 export function prepararPublicacoes(linhas, normalizarLink) {
   const porChave = new Map();
   let descartadas = 0;
@@ -615,16 +615,24 @@ export function prepararPublicacoes(linhas, normalizarLink) {
     const canal = typeof l.canal === 'string' ? l.canal.trim() : '';
     const data = typeof l.data === 'string' ? l.data.slice(0, 10) : '';
     let url = null;
-    try { url = normalizarLink(l.url); } catch { url = null; }
-    if (!CODIGO_CANAL.test(canal) || !dataValida(data) || !url) { descartadas++; continue; }
+    try { url = normalizarLink(l.url); } catch { descartadas++; continue; }
+    const temMeta = chavesMeta.some((k) => l[k] != null);
+    if (temMeta && (!['instagram', 'facebook'].includes(canal)
+      || !codigoMeta(l.meta_conta_id) || !codigoMeta(l.meta_midia_id)
+      || chavesMeta.some((k) => l[k] != null && !codigoMeta(l[k])))) {
+      descartadas++; continue;
+    }
+    const story = temMeta && l.meta_produto === 'STORY';
+    if (!CODIGO_CANAL.test(canal) || !dataValida(data) || (!url && !story)) { descartadas++; continue; }
     const linha = { canal, url, data };
+    if (temMeta) for (const k of chavesMeta) linha[k] = l[k] ?? null;
     const titulo = textoCurto(l.titulo, 200);
     if (titulo) linha.titulo = titulo;
-    for (const k of NUMEROS_PUBLICACAO) {
+    for (const k of story ? [] : NUMEROS_PUBLICACAO) {
       const n = inteiroDaApi(l[k]);
       if (n != null) linha[k] = n;
     }
-    porChave.set(`${canal} ${url}`, linha);
+    porChave.set(temMeta ? [canal, l.meta_conta_id, l.meta_midia_id].join('|') : `${canal} ${url}`, linha);
   }
   return { linhas: [...porChave.values()], descartadas };
 }

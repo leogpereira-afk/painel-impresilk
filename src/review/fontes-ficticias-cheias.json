@@ -2560,7 +2560,8 @@
        "visualizacoes": 125,
        "eventos": 90,
        "eventos_chave": null,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1322
       },
       {
        "semana": "2026-08-24",
@@ -2573,7 +2574,8 @@
        "visualizacoes": 123,
        "eventos": 88,
        "eventos_chave": null,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1335
       },
       {
        "semana": "2026-08-31",
@@ -2586,7 +2588,8 @@
        "visualizacoes": 121,
        "eventos": 86,
        "eventos_chave": 79,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1126
       },
       {
        "semana": "2026-09-07",
@@ -2599,7 +2602,8 @@
        "visualizacoes": 125,
        "eventos": 90,
        "eventos_chave": 83,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1322
       },
       {
        "semana": "2026-09-21",
@@ -2612,7 +2616,8 @@
        "visualizacoes": 121,
        "eventos": 86,
        "eventos_chave": 79,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1330
       },
       {
        "semana": "2026-09-28",
@@ -2625,7 +2630,8 @@
        "visualizacoes": 128,
        "eventos": 93,
        "eventos_chave": 86,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1290
       },
       {
        "semana": "2026-10-05",
@@ -2638,9 +2644,11 @@
        "visualizacoes": 115,
        "eventos": 80,
        "eventos_chave": 73,
-       "tempo_engajamento_s": 75.5
+       "tempo_engajamento_s": 75.5,
+       "cliques_whatsapp": 1270
       }
      ],
+     "versao_medicao": 2,
      "dias": [
       {
        "data": "2026-08-17",
@@ -9275,8 +9283,8 @@
         "impressoes": 1200,
         "engajamento": 60,
         "cliques": 60,
-        "conversas": 1.5,
-        "leads": 4
+        "conversas": null,
+        "leads": null
        },
        "impressoes": 1200,
        "cliques": 60,
@@ -9294,6 +9302,7 @@
        },
        "ligacoes": 0,
        "contatos": 1.5,
+       "conversoesDeLead": 4,
        "cliquesInvalidos": null,
        "taxaCliquesInvalidos": null,
        "ligacoesPeloAnuncio": null,
@@ -9326,6 +9335,7 @@
        "parcelaImpressoes": null,
        "ligacoes": null,
        "contatos": null,
+       "conversoesDeLead": null,
        "cliquesInvalidos": null,
        "taxaCliquesInvalidos": null,
        "ligacoesPeloAnuncio": null,
@@ -9342,8 +9352,8 @@
         "impressoes": 900,
         "engajamento": 45,
         "cliques": 45,
-        "conversas": 4,
-        "leads": 0
+        "conversas": null,
+        "leads": null
        },
        "impressoes": 900,
        "cliques": 45,
@@ -9361,6 +9371,7 @@
        },
        "ligacoes": 2,
        "contatos": 2,
+       "conversoesDeLead": 0,
        "cliquesInvalidos": null,
        "taxaCliquesInvalidos": null,
        "ligacoesPeloAnuncio": null,
@@ -9377,8 +9388,8 @@
         "impressoes": 1100,
         "engajamento": 55,
         "cliques": 55,
-        "conversas": 0,
-        "leads": 2.33
+        "conversas": null,
+        "leads": null
        },
        "impressoes": 1100,
        "cliques": 55,
@@ -9396,6 +9407,7 @@
        },
        "ligacoes": 0,
        "contatos": 0,
+       "conversoesDeLead": 2.33,
        "cliquesInvalidos": null,
        "taxaCliquesInvalidos": null,
        "ligacoesPeloAnuncio": null,
@@ -9412,8 +9424,8 @@
         "impressoes": 1300,
         "engajamento": 70,
         "cliques": 70,
-        "conversas": 3,
-        "leads": 5
+        "conversas": null,
+        "leads": null
        },
        "impressoes": 1300,
        "cliques": 70,
@@ -9431,6 +9443,7 @@
        },
        "ligacoes": 1,
        "contatos": 2,
+       "conversoesDeLead": 5,
        "cliquesInvalidos": null,
        "taxaCliquesInvalidos": null,
        "ligacoesPeloAnuncio": null,
@@ -9447,8 +9460,8 @@
         "impressoes": 1000,
         "engajamento": 52,
         "cliques": 52,
-        "conversas": 0,
-        "leads": 3
+        "conversas": null,
+        "leads": null
        },
        "impressoes": 1000,
        "cliques": 52,
@@ -9466,6 +9479,7 @@
        },
        "ligacoes": 0,
        "contatos": 0,
+       "conversoesDeLead": 3,
        "cliquesInvalidos": null,
        "taxaCliquesInvalidos": null,
        "ligacoesPeloAnuncio": null,
@@ -9482,8 +9496,8 @@
         "impressoes": 1150,
         "engajamento": 61,
         "cliques": 61,
-        "conversas": 1,
-        "leads": 4
+        "conversas": null,
+        "leads": null
        },
        "impressoes": 1150,
        "cliques": 61,
@@ -9501,6 +9515,7 @@
        },
        "ligacoes": 0,
        "contatos": 1,
+       "conversoesDeLead": 4,
        "cliquesInvalidos": null,
        "taxaCliquesInvalidos": null,
        "ligacoesPeloAnuncio": null,
@@ -9517,8 +9532,8 @@
         "impressoes": 700,
         "engajamento": 30,
         "cliques": 30,
-        "conversas": 1,
-        "leads": 1
+        "conversas": null,
+        "leads": null
        },
        "impressoes": 700,
        "cliques": 30,
@@ -9533,6 +9548,7 @@
        "parcelaImpressoes": null,
        "ligacoes": 1,
        "contatos": 0,
+       "conversoesDeLead": 1,
        "cliquesInvalidos": null,
        "taxaCliquesInvalidos": null,
        "ligacoesPeloAnuncio": null,
@@ -9565,6 +9581,7 @@
        "parcelaImpressoes": null,
        "ligacoes": null,
        "contatos": null,
+       "conversoesDeLead": null,
        "cliquesInvalidos": null,
        "taxaCliquesInvalidos": null,
        "ligacoesPeloAnuncio": null,
@@ -9573,8 +9590,10 @@
       }
      ],
      "regras": {
-      "leads": "categorias",
-      "conversas": "ligacoes_e_contato"
+      "versao": 2,
+      "categoriasLead": true,
+      "contato": true,
+      "ligacoes": true
      },
      "totais": {
       "impressoes": 8350,
