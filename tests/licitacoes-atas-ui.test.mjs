@@ -39,6 +39,12 @@ function previa(modo = 'review') {
   };
   runInNewContext(bundle.outputFiles[0].text, {
     module: modulo, require: n => n === 'react' ? hooks : carregar(n), structuredClone, URL, URLSearchParams, crypto, Intl, File,
+    // A disputa desta prévia vence três dias após a data fictícia de referência.
+    // Use o mesmo dia para o relógio da tela, mesmo quando a CI rodar meses depois.
+    Date: class extends Date {
+      constructor(...args) { super(...(args.length ? args : [hoje + 'T12:00:00-03:00'])); }
+      static now() { return Date.parse(hoje + 'T12:00:00-03:00'); }
+    },
     location: { search: '?cenario=licitacoes-workspace' },
   });
   return (props = {}) => {
