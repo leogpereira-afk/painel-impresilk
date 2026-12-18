@@ -77,6 +77,8 @@ Object.assign(configs.patrimonio_controles['controle-ferramentas'], {
 });
 const equipamentosDemo=[
  {id:'car-demo',tipo:'veiculo',nome:'Utilitário de demonstração',categoria:'Utilitário',identificacao:'VEI-01',responsavel:'Ana Exemplo',responsavelId:'rh-demo-ana-1',especificacao:{placa:'EXE1A23',marcaModelo:'Utilitário exemplo',ano:'2024',motorista:'Ana Exemplo',motoristaId:'rh-demo-ana-1'},atualizadoEm:'2026-10-05T12:00:00Z',atualizadoPor:'Conta de demonstração'},
+ {id:'moto-crlv-demo',tipo:'veiculo',nome:'Moto de entregas',categoria:'Moto',identificacao:'EXE2B34',especificacao:{placa:'EXE2B34',marcaModelo:'Moto de exemplo',ano:'2024'}},
+ {id:'van-crlv-demo',tipo:'veiculo',nome:'Van de apoio',categoria:'Van',identificacao:'EXE3C45',especificacao:{placa:'EXE3C45',marcaModelo:'Van de exemplo',ano:'2026'}},
  {id:'maq-demo',tipo:'maquina',nome:'Impressora de demonstração',categoria:'Impressão',responsavel:'Bruno Exemplo',responsavelId:'rh-demo-bruno',setorSigla:'PRO',especificacao:{fabricante:'Roland DG',modelo:'SG-540 · referência visual',numeroSerie:'DEMO-001',setor:'Produção'},atualizadoEm:'2026-10-05T12:00:00Z',atualizadoPor:'Conta de demonstração'}
 ];
 // Máquinas fictícias com documentação pendente para conferir a central Manual.

@@ -117,12 +117,12 @@ function VisoesPatrimonio({abas,aba,aoEscolher}) {
 
 export default function Patrimonio({sessao}={}) {
   const {state}=useLocation();
-  return <PessoasRHProvider><PatrimonioConteudo
+  return <PessoasRHProvider><PatrimonioConteudo sessao={sessao}
     navegacao={<NavegacaoPatrimonio sessao={sessao} compacta/>}
     retornoMaquinas={consultaDeMaquinas(state?.retornoMaquinas)}/>
   </PessoasRHProvider>;
 }
-function PatrimonioConteudo({navegacao,retornoMaquinas}={}) {
+function PatrimonioConteudo({navegacao,retornoMaquinas,sessao}={}) {
   const {pessoas}=usePessoasRH();
   const veInventario=podeAbrir('inventario-valores');
   const permitidas=abasPatrimonio(podeAbrir);
@@ -320,7 +320,7 @@ function PatrimonioConteudo({navegacao,retornoMaquinas}={}) {
     {aba==='estrutura'&&<EstruturaPatrimonio
       bensSemFicha={veInventario&&<BensDaArea area={aba} bens={vm.bens} setores={vm.setores} vinculos={vinculos} erro={erroFichas} aoTentar={carregarFichas} aoVerBem={verDetalhe}/>}
       fichasIniciais={veInventario?fichasIniciais:null} key={`${aba}-${revisaoAbas}`} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos} secaoInicial={secaoEstruturaInicial(abaEscolhida)}/>}
-    {['carros','maquinas'].includes(aba)&&<EquipamentosPatrimonio
+    {['carros','maquinas'].includes(aba)&&<EquipamentosPatrimonio sessao={sessao}
       retornoConsulta={aba==='maquinas'?retornoMaquinas:null} fotos={veInventario?fotos:null} revisaoFotos={revisaoFotos}
       key={`${aba}-${revisaoAbas}`} tipo={aba==='carros'?'veiculo':'maquina'} vinculos={veInventario?vinculos:null} erroVinculos={erroFichas} aoTentarVinculos={carregarFichas} bens={vm.bens} setores={vm.setores} aoVerBem={veInventario?verDetalhe:undefined} aoMudarVinculo={recarregarVinculos}/>}
     {aba==='inventario'&&<>

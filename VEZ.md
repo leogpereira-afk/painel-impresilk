@@ -1,3 +1,7 @@
+## Patrimônio · CRLV de carros e motos · codex · 18/12/2026
+
+Publicação autorizada do indicador de licenciamento em Carros e Veículos. Conferir o vínculo por ID, a placa, o exercício e os avisos de identificação. Verificar os atalhos e a leitura em telas pequenas. Manter as permissões e os dados privados no sistema de origem.
+
 ## Fiscal · codex · 17/12/2026
 
 Publicação autorizada da aba aprovada. Importar NF-e e NFS-e em leitura, separar emissores e restringir a consulta de totais à Direção. Publicar e verificar o servidor antes da interface. Preservar o ERP e demais módulos.

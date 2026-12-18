@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {transformSync} from 'esbuild';
 import {alertasDocumentosLegados,calcDocumentos} from '../src/lib/calc/documentos.js';
+import {conferirCRLV,indicadoresCRLV} from '../src/lib/calc/crlv.js';
 test('Home conserva prazo documental legado sem contar físicos sem data como documentos',()=>{
  const bens=[{id:'carro',tipo:'veiculo',nome:'Carro fictício',documentoLegado:true,validade:'2026-10-05'}, {id:'maquina',tipo:'maquina',nome:'Máquina fictícia'}, {id:'fora',tipo:'veiculo',documentoLegado:true,validade:'2026-10-06',disponivel:false}, {id:'errado',documentoLegado:true,validade:'2026-02-30'}];
  const alertas=alertasDocumentosLegados(bens,'2026-10-11');
@@ -36,12 +37,13 @@ function tela(caminho,extras={}) {
  const contexto={module:{exports:{}},require:()=>({jsx,jsxs:jsx}),useState,useRef,useCallback,useEffect,
   useNavigate:()=>()=>{},getSessao:()=>sessao,podeAbrir,ehDirecao:atual=>(atual??sessao)?.master===true,
   listarDocumentos,api:{listarDocumentos},calcDocumentos,alertasDocumentosLegados,
+  AbortController,conferirCRLV,indicadoresCRLV,hojeBrasilia:()=> '2026-12-17',
   ymdLocal:()=> '2026-10-11',statusBackup:async()=>null,lerCargaAlarme:async()=>null,
   meusSistemas:()=>[],sessionStorage:{getItem:()=>null,setItem:()=>{}},logoColor:'logo',logoWhite:'logo',
   lerCampanhas:async()=>{campanhas.push(1);return {};},lembretesDeCampanha:()=>extras.lembretes||[],dataCurta:(s)=>s};
  for(const nome of ['AlertTriangle','ChevronDown','ChevronRight','Megaphone','Card','MeusSistemas','MissaoValores','Silk','AvisoEmail','FileCheck2','Car','ShieldCheck','Wrench','PessoasRHProvider','CarregandoModulo','ErroModulo'])contexto[nome]=componente(nome);
  vm.runInNewContext(js,contexto);
- return {pedidos,campanhas,render(atual,{efeitos=true}={}){sessao=atual;cursor=0;const arvore=contexto.module.exports.default({sessao});if(efeitos)this.efeitos();return arvore;},efeitos(){for(const fn of pendentes.splice(0))fn();}};
+ return {pedidos,campanhas,render(atual,{efeitos=true}={}){sessao=atual;cursor=0;const arvore=contexto.module.exports.default({sessao,...extras.props});if(efeitos)this.efeitos();return arvore;},efeitos(){for(const fn of pendentes.splice(0))fn();}};
 }
 const pessoal={usuario:'consulta',master:false,permissoes:['documentos','documentos-pessoais']};
 const empresa={...pessoal,permissoes:['documentos']};
@@ -129,4 +131,46 @@ test('Home consulta campanhas só com o módulo e renderiza o cartão do lembret
  assert.equal(semModulo.campanhas.length,0);assert.doesNotMatch(textoTela(semModulo.render({...pessoal,permissoes:[]})),/hora de criar/);
  const quatro=tela('../src/pages/Home.jsx',{lembretes:[1,2,3,4].map(n=>({...lembrete,id:'x'+n}))});quatro.render(comModulo);await aguardar();await aguardar();
  const textoQuatro=textoTela(quatro.render(comModulo));assert.match(textoQuatro,/"e mais ",1," ","campanha espera"/);assert.equal((textoQuatro.match(/Megaphone/g)||[]).length,3,'só três cartões');
+});
+
+const carro = { id: 'carro-ficticio', tipo: 'veiculo', especificacao: { placa: 'EXE1A23' } };
+const respostaCRLV = { bens: [carro], itens: [{
+  id: 'crlv-ficticio', tipo: 'documento', categoria: 'CRLV / licenciamento', estado: 'ativo',
+  nome: 'CRLV 2026', identificacao: 'EXE1A23', ativoIds: [carro.id], temArquivo: true,
+  observacao: 'Consulta de 17/12/2026. CRLV 2026 conferido na Senatran.',
+}] };
+const carros = (tipo = 'veiculo') => tela('../src/hooks/useCRLVPatrimonio.js', { props: { tipo, ativos: [carro] } });
+
+test('Patrimônio só consulta CRLV na aba Carros e com Documentos autorizado', async () => {
+  const maquinas = carros('maquina');
+  maquinas.render(pessoal);
+  assert.equal(maquinas.pedidos.length, 0);
+  const pagina = carros();
+  const semAcesso = { ...empresa, permissoes: ['patrimonio'] };
+  assert.match(pagina.render(semAcesso)(carro).motivo, /Sem acesso a Documentos/);
+  assert.equal(pagina.pedidos.length, 0);
+  pagina.render(pessoal);
+  assert.equal(pagina.pedidos.length, 1);
+  pagina.pedidos[0].resolve(respostaCRLV);
+  await aguardar();
+  assert.equal(pagina.render(pessoal)(carro).nivel, 'conferido');
+  assert.equal(pagina.render(semAcesso, { efeitos: false })(carro).documentoId, undefined);
+  pagina.efeitos();
+  assert.equal(pagina.pedidos.length, 1);
+});
+
+test('Patrimônio descarta resposta atrasada de CRLV e não expõe mensagens privadas na falha', async () => {
+  const pagina = carros();
+  pagina.render(pessoal);
+  pagina.render(empresa);
+  assert.equal(pagina.pedidos.length, 2);
+  pagina.pedidos[1].reject(new Error('Mensagem privada'));
+  await aguardar();
+  pagina.pedidos[0].resolve(respostaCRLV);
+  await aguardar();
+  const sinal = pagina.render(empresa)(carro);
+  assert.match(sinal.motivo, /Falha ao consultar/);
+  assert.doesNotMatch(sinal.motivo, /privada/);
+  assert.equal(sinal.nivel, 'conferir');
+  assert.equal(sinal.documentoId, undefined);
 });

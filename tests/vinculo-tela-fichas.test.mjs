@@ -278,6 +278,7 @@ test('Carros e Máquinas: salvar o cadastro avisa o Patrimônio, que relê bens 
   let mudou = 0;
   const a = ambiente(['../src/components/patrimonio/Equipamentos.jsx'], {
     useSearchParams: () => [new URLSearchParams(''), () => {}], listarEquipamentosPatrimonio: async () => [ficha('car-1', 'veiculo', '', { nome: 'Carro exemplo' })], listarAtivos: async () => [],
+    useCRLVPatrimonio: () => () => ({nivel:'conferir'}), IndicadorCRLV: 'IndicadorCRLV',
     textoAtualizacao: () => '', CadastroEquipamento: 'CadastroEquipamento', Car: 'Car', Cog: 'Cog',
   });
   await a.iniciar('EquipamentosPatrimonio', { tipo: 'veiculo', bens: BENS, setores: [], aoVerBem() {}, aoMudarVinculo: () => { mudou++; } });

@@ -12,6 +12,8 @@ import { projetarEquipamentos, filtrarEquipamentos, vinculoDoEquipamento, bensPa
 import { textoAtualizacao } from '../../lib/calc/controles-patrimonio.js';
 import {caminhoManutencao} from '../../lib/calc/navegacao-patrimonio.js';
 import CadastroEquipamento from './CadastroEquipamento.jsx';
+import useCRLVPatrimonio from '../../hooks/useCRLVPatrimonio.js';
+import IndicadorCRLV from '../documentos/IndicadorCRLV.jsx';
 import './equipamentos.css';
 import ManuaisMaquinas from './ManuaisMaquinas.jsx';
 import {caminhoManualMaquina} from '../../lib/calc/manuais-maquinas.js';
@@ -103,7 +105,7 @@ function CartaoMaquina({item, consulta, fotos, revisaoFotos, aoVerBem, aoEditar,
   </article>;
 }
 
-export default function EquipamentosPatrimonio({ tipo, bens = [], setores = [], aoVerBem, aoMudarVinculo, vinculos=null, erroVinculos, aoTentarVinculos, retornoConsulta=null, fotos, revisaoFotos=0 }) {
+export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setores = [], aoVerBem, aoMudarVinculo, vinculos=null, erroVinculos, aoTentarVinculos, retornoConsulta=null, fotos, revisaoFotos=0 }) {
   const [params,setParams]=useSearchParams();
   const [form,setForm]=useState(null);
   const meta = TIPOS[tipo], Icone = meta.icone;
@@ -118,6 +120,7 @@ export default function EquipamentosPatrimonio({ tipo, bens = [], setores = [], 
   const [ativos, setAtivos] = useState(null), [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false), [busca, setBusca] = useState(inicial?.busca || ''), [mensagem, setMensagem] = useState('');
   const [vinculo, setVinculo] = useState(podeVerBem && inicial?.vinculo || 'todos'), [pagina, setPagina] = useState(inicial?.pagina || 1), [relatorio, setRelatorio] = useState(null);
+  const crlvDoVeiculo = useCRLVPatrimonio({ tipo, ativos, sessao, carregando, erro });
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   // O retorno já inicializou a lista e o foco. Descartar o estado dessa entrada
   // impede que um recarregamento recupere uma busca que o usuário já limpou.
@@ -209,7 +212,9 @@ export default function EquipamentosPatrimonio({ tipo, bens = [], setores = [], 
     </div>
     <header className="pat-report-title"><span>IMPRESILK · PATRIMÔNIO</span><h1>{meta.titulo}</h1><p>Base compartilhada com Manutenções · {relatorio.itens.length} {relatorio.itens.length === 1 ? 'registro' : 'registros'}</p><p>Emitido em {relatorio.em} · Filtro: {relatorio.filtro}{relatorio.busca ? ` · Busca: ${relatorio.busca}` : ''}</p></header>
     <div className="pat-table-wrap"><table className="pat-table pat-equip-table"><thead><tr><th>Equipamento / atualização</th><th>{meta.identificacao} / modelo</th><th>Setor</th><th>Responsável</th><th>Inventário</th></tr></thead>
-      <tbody>{relatorio.itens.map(item => <tr key={item.id}><td><strong>{item.nome || 'Sem nome'}</strong><small>{textoAtualizacao(item)}</small></td><td>{item.identificacao || 'Não informado'}<small>{[item.modelo, item.ano].filter(Boolean).join(' · ') || 'Modelo não informado'}</small></td><td>{item.setor || 'Não informado'}</td><td>{item.responsavel || 'Não informado'}</td><td>{rotuloVinculo(item)}{item.bem?.situacao === 'baixado' && <small>Baixado no inventário</small>}</td></tr>)}</tbody>
+      <tbody>{relatorio.itens.map(item => <tr key={item.id}><td><strong>{item.nome || 'Sem nome'}</strong>
+        {!maquinas && <IndicadorCRLV situacao={crlvDoVeiculo(item)} impressao/>}
+        <small>{textoAtualizacao(item)}</small></td><td>{item.identificacao || 'Não informado'}<small>{[item.modelo, item.ano].filter(Boolean).join(' · ') || 'Modelo não informado'}</small></td><td>{item.setor || 'Não informado'}</td><td>{item.responsavel || 'Não informado'}</td><td>{rotuloVinculo(item)}{item.bem?.situacao === 'baixado' && <small>Baixado no inventário</small>}</td></tr>)}</tbody>
     </table></div>
   </div>;
 
@@ -243,7 +248,9 @@ export default function EquipamentosPatrimonio({ tipo, bens = [], setores = [], 
           aoVerBem={podeVerBem ? aoVerBem : null} aoEditar={gerenciar ? editar : null} carregando={carregando} aoAbrirManual={guardarPosicao}/>
       )}</div> : <div className="pat-table-wrap"><table className="pat-table pat-equip-table"><thead><tr><th>Equipamento</th><th>{meta.identificacao} / modelo</th><th>Setor</th><th>Responsável</th><th>Inventário</th>{gerenciar && <th>Manutenção</th>}</tr></thead>
         <tbody>{recorte.map(item => <tr key={item.id}>
-          <td data-label="Equipamento"><strong className="pat-equip-name">{item.nome || 'Sem nome'}</strong><small className="pat-updated">{item.somenteBem?"Bem do inventário · dados técnicos opcionais":textoAtualizacao(item)}</small></td>
+          <td data-label="Equipamento"><strong className="pat-equip-name">{item.nome || 'Sem nome'}</strong>
+            <IndicadorCRLV situacao={crlvDoVeiculo(item)}/>
+            <small className="pat-updated">{item.somenteBem?"Bem do inventário · dados técnicos opcionais":textoAtualizacao(item)}</small></td>
           <td data-label={`${meta.identificacao} / modelo`}><strong>{item.identificacao || 'Não informado'}</strong><small>{[item.modelo, item.ano].filter(Boolean).join(' · ') || 'Modelo não informado'}</small></td>
           <td data-label="Setor">{item.setor || 'Não informado'}</td><td data-label="Responsável">{item.responsavel || 'Não informado'}</td>
           <td data-label="Inventário">{item.bem && aoVerBem ? <button className="pat-equip-inventory" onClick={() => aoVerBem(item.bem)} aria-label={`Ver ficha de ${item.nome} no inventário`}><Link2 size={14}/>{rotuloVinculo(item)}</button> : <span className={item.vinculo === 'conflito' ? 'pat-equip-conflict' : 'pat-equip-unlinked'}>{rotuloVinculo(item)}</span>}{item.bem?.situacao === 'baixado' && <small>Baixado no inventário</small>}</td>
