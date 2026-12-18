@@ -1,3 +1,7 @@
+## Patrimônio · CRLV do Portal MG · codex · 18/12/2026
+
+Complemento do indicador de licenciamento em Carros e Veículos. Reconhecer a conferência pelo Portal MG e mostrar a origem e a data da consulta. Preservar as validações de identificação, arquivo e exercício e a leitura da Senatran. Testar com dados fictícios e verificar a publicação em tela pequena.
+
 ## Patrimônio · CRLV de carros e motos · codex · 18/12/2026
 
 Publicação autorizada do indicador de licenciamento em Carros e Veículos. Conferir o vínculo por ID, a placa, o exercício e os avisos de identificação. Fixar Carros na barra de Patrimônio, conferir as demais áreas e testar a leitura em telas pequenas. Manter as permissões e os dados privados no sistema de origem.

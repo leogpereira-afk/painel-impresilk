@@ -108,3 +108,31 @@ test('a conferência física acompanha o CRLV sem expor texto livre nem esconder
     assert.ok(!situacaoCRLV(ficha, [original], hoje).conferirIdentificacao);
   }
 });
+
+test('CRLV conferido no Portal MG exibe origem e data nas duas telas e preserva o alerta físico', () => {
+  for (const [data, ano, referencia] of [['18/12/2026', '2026', '2026-12-18'], ['05/02/2027', '2027', '2027-02-06']]) {
+    const item = { ...crlv, nome: `CRLV ${ano}`,
+      observacao: `Consulta de ${data}. CRLV ${ano} conferido no Portal MG.\nConferir placa e chassi antes da viagem.` };
+    const esperado = { nivel: 'conferido', ano, documentoId: crlv.id, motivo: `Portal MG · ${data}`, conferirIdentificacao: true };
+    assert.deepEqual(situacaoCRLV(ficha, [item], referencia), esperado);
+    assert.deepEqual(indicadoresCRLV([ficha], { itens: [item], bens: [ficha] }, referencia).get(ficha.id), esperado);
+  }
+});
+
+test('Portal MG exige a redação confirmada, data, exercício, vínculo, placa e arquivo válidos', () => {
+  const observacao = 'Consulta de 18/12/2026. CRLV 2026 conferido no Portal MG.';
+  for (const alteracao of [
+    { observacao: observacao.replace('conferido', 'não conferido') },
+    { observacao: observacao.replace('conferido', 'verificado') },
+    { observacao: observacao.replace('Portal MG', 'Portal MG auxiliar') },
+    { observacao: observacao.replace('Consulta de', 'Consulta em') },
+    { observacao: observacao.replace('CRLV 2026', 'CRLV 2025') },
+    { observacao: observacao.replace('18/12', '19/12') },
+    { observacao: observacao + '\nLicenciamento 2026 pendente.' },
+    { ativoIds: ['outra-ficha'] }, { identificacao: 'EXE1B23' }, { linkOficial: '' }, { estado: 'cancelado' },
+  ]) {
+    const sinal = situacaoCRLV(ficha, [{ ...crlv, observacao, ...alteracao }], '2026-12-18');
+    assert.equal(sinal.nivel, 'conferir', JSON.stringify(alteracao));
+    assert.doesNotMatch(sinal.motivo, /Portal MG/);
+  }
+});

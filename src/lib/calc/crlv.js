@@ -64,13 +64,16 @@ export function situacaoCRLV(ficha, itens, hoje = hojeBrasilia()) {
     const motivo = multas ? `Licenciamento ${atual} · Multas pendentes` : `Licenciamento ${atual} pendente`;
     return { nivel: 'pendente', ano, documentoId, motivo, ...alerta };
   }
-  const confirmado = /^CRLV(?:-e)? (20\d{2}) (?:conferido|verificado) na Senatran\.?$/i.exec(resultado);
-  if (item.estado !== 'ativo' || ano !== atual || confirmado?.[1] !== atual
+  const senatran = /^CRLV(?:-e)? (20\d{2}) (?:conferido|verificado) na Senatran\.?$/i.exec(resultado);
+  const dataConsulta = `${dia}/${mes}/${anoConsulta}`;
+  const portalMG = nota === `Consulta de ${dataConsulta}. CRLV ${atual} conferido no Portal MG.`;
+  const origem = portalMG ? 'Portal MG' : senatran?.[1] === atual ? 'Senatran' : '';
+  if (item.estado !== 'ativo' || ano !== atual || !origem
     || /\bpendentes?\b/i.test(item.nome) || /\b(?:licenciamento|crlv(?:-e)?)\s+20\d{2}\s+pendente\b/i.test(observacao)) return conferir(`CRLV ${atual} sem confirmação.`);
   if (item.temArquivo !== true && !(Array.isArray(item.anexos) && item.anexos.length) && !arquivoCRLVNoDrive(item)) return conferir('Sem arquivo do CRLV.');
   if ((item.validade && (!dataValida(item.validade) || item.validade < hoje)) ||
     (item.emissao && (!dataValida(item.emissao) || item.emissao > hoje))) return conferir('Confira as datas do CRLV.');
-  return { nivel: 'conferido', ano, documentoId, ...alerta, motivo: `Senatran · ${dia}/${mes}/${anoConsulta}` };
+  return { nivel: 'conferido', ano, documentoId, ...alerta, motivo: `${origem} · ${dataConsulta}` };
 }
 
 // Patrimônio só guarda o resultado por ficha, sem documentos, observações,
