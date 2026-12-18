@@ -16,6 +16,8 @@
 .pat-visoes button{display:flex;align-items:center;gap:7px;padding:9px 12px;font-size:13px;font-weight:600;min-height:45px;color:var(--pat-muted);border-bottom:3px solid transparent;text-align:left;overflow-wrap:anywhere}
 .pat-visoes button svg{flex:none}
 .pat-visoes button[aria-expanded]{margin-left:auto}
+.pat-visoes button[aria-expanded=false] svg{transform:rotate(90deg)}
+.pat-visoes button[aria-expanded=true] svg{transform:rotate(-90deg)}
 .pat-visoes button:is([aria-current],.pat-outra-ativa,[aria-expanded=true]){color:var(--pat-blue);border-bottom-color:currentColor}
 .pat-visoes button:hover{background:var(--pat-soft);color:var(--pat-blue)}
 .pat-visoes button:focus-visible{outline:2px solid var(--pat-blue);outline-offset:-2px;border-radius:6px}
@@ -54,9 +56,11 @@
   .pat-cabecalho .pat-actions button{padding:8px;font-size:12px;min-width:42px}
   .pat-visoes{padding:0 6px}
   .pat-visoes-linha{gap:0;justify-content:space-between}
-  .pat-visoes-linha button{font-size:12px;padding:8px 4px}
-  .pat-visoes-linha button[aria-expanded]{margin-left:0}
-  .pat-visoes-linha button svg{display:none}
+  .pat-visoes-linha button{font-size:12px;padding:8px 4px;min-width:44px;justify-content:center}
+  .pat-visoes-linha button[aria-expanded]{margin-left:0;gap:2px}
+  .pat-visoes-linha button:not([aria-expanded]) svg{display:none}
+  #pat-demais-areas:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #pat-demais-areas button{padding:8px 4px;font-size:12px;gap:5px}
   .patrimonio-page .pat-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .patrimonio-page .pat-metric{padding:8px;gap:2px;min-height:0}
   .patrimonio-page .pat-metric strong{font-size:16px}
@@ -72,6 +76,9 @@
   .pat-selection.pat-lote>span{flex-basis:100%;order:-1}
   .pat-lote .btn-outline{padding:8px 10px;font-size:12px}
   .patrimonio-page .pat-asset-meta{gap:4px}
+}
+@media(max-width:400px){
+  .pat-areas-legenda{display:none}
 }
 @media(max-width:380px){
   .pat-cabecalho .pat-modulos a svg,.pat-cabecalho .pat-actions .btn-primary svg{display:none}

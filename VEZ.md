@@ -1,6 +1,6 @@
 ## Patrimônio · CRLV de carros e motos · codex · 18/12/2026
 
-Publicação autorizada do indicador de licenciamento em Carros e Veículos. Conferir o vínculo por ID, a placa, o exercício e os avisos de identificação. Verificar os atalhos e a leitura em telas pequenas. Manter as permissões e os dados privados no sistema de origem.
+Publicação autorizada do indicador de licenciamento em Carros e Veículos. Conferir o vínculo por ID, a placa, o exercício e os avisos de identificação. Fixar Carros na barra de Patrimônio, conferir as demais áreas e testar a leitura em telas pequenas. Manter as permissões e os dados privados no sistema de origem.
 
 ## Fiscal · codex · 17/12/2026
 

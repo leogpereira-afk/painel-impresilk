@@ -70,6 +70,14 @@ function pagina({ aba = 'estrutura', bens = BENS, confirmar = true, remover, sal
     chamadas, raf,
     async iniciar() { render(); await new Promise(setImmediate); render(); return api; },
     todos: () => todos(render()),
+    visoes() {
+      const menu = todos(render()).find(n => n.type?.name === 'VisoesPatrimonio');
+      const nav = menu.type(menu.props);
+      const linha = todos(nav).find(n => n.props.className === 'pat-visoes-linha');
+      const demais = todos(nav).find(n => n.props.id === 'pat-demais-areas');
+      const botoes = grupo => todos(grupo).filter(n => n.type === 'button');
+      return { principais: botoes(linha), outras: botoes(demais), recolhidas: demais?.props.hidden };
+    },
     tipo: nome => todos(render()).find(n => n.type === nome),
     abrirBem(id, componente = 'EstruturaPatrimonio') { api.tipo(componente).props.aoVerBem({ id }); return api.tipo('VinculoDoBem'); },
     async clicar(rotulo) { const b = todos(render()).find(n => n.type === 'button' && texto(n).trim() === rotulo); assert.ok(b, 'Botão esperado: ' + rotulo); await b.props.onClick(); await new Promise(setImmediate); render(); },
@@ -79,6 +87,37 @@ function pagina({ aba = 'estrutura', bens = BENS, confirmar = true, remover, sal
 }
 
 const ABAS = [['estrutura', 'EstruturaPatrimonio'], ['telefonia', 'Telefonia'], ['seguranca', 'SegurancaPatrimonio'], ['incendio', 'Incendio'], ['carros', 'EquipamentosPatrimonio'], ['maquinas', 'EquipamentosPatrimonio']];
+
+test('Carros abre direto da barra e as demais áreas continuam acessíveis uma vez cada', async () => {
+  const p = await pagina().iniciar();
+  const { principais, recolhidas } = p.visoes();
+  assert.equal(recolhidas, true);
+  const carros = principais.find(b => texto(b) === 'Carros');
+  assert.ok(carros, 'Carros deve ficar visível com o menu fechado');
+  carros.props.onClick();
+  assert.equal(p.tipo('EquipamentosPatrimonio').props.tipo, 'veiculo');
+  assert.equal(p.visoes().principais.find(b => b.props['aria-current'] === 'page').props.key, 'carros');
+  principais.find(b => b.props['aria-controls'] === 'pat-demais-areas').props.onClick();
+  const aberto = p.visoes();
+  assert.equal(aberto.recolhidas, false);
+  assert.equal(aberto.outras.length, 8);
+  const ids = [...aberto.principais, ...aberto.outras].map(b => b.props.key).filter(Boolean);
+  assert.deepEqual(ids.sort(), abasPatrimonio(() => true).sort());
+  aberto.outras.find(b => b.props.key === 'telefonia').props.onClick();
+  assert.ok(p.tipo('Telefonia'));
+  assert.equal(p.visoes().recolhidas, true);
+});
+
+test('a barra de Patrimônio respeita as permissões de Carros e Inventário', async () => {
+  for (const modulo of ['seguranca', 'inventario-valores', 'patrimonio']) {
+    const permissao = nome => nome === modulo;
+    const p = await pagina({ aba: abasPatrimonio(permissao)[0], permissao }).iniciar();
+    const { principais, outras } = p.visoes();
+    assert.equal(principais.some(b => b.props.key === 'carros'), modulo === 'patrimonio');
+    const ids = [...principais, ...outras].map(b => b.props.key).filter(Boolean);
+    assert.deepEqual(ids.sort(), abasPatrimonio(permissao).sort());
+  }
+});
 
 test('vínculo feito pelo bloco Ligado a remonta a aba de fichas aberta atrás; o salvar da própria aba não', async () => {
   for (const [aba, componente] of ABAS) {

@@ -89,8 +89,8 @@ function VisoesPatrimonio({abas,aba,aoEscolher}) {
   const [aberta,setAberta]=useState(false);
   const botao=useRef(null);
   const atual=aba==='pendencias'?'inventario':aba;
-  const fixas=['estrutura','maquinas','inventario'];
-  const principais=abas.length<=3 ? abas : fixas.map(id=>abas.find(a=>a[0]===id)).filter(Boolean);
+  const fixas=['estrutura','maquinas','carros','inventario'];
+  const principais=abas.length<=fixas.length ? abas : fixas.map(id=>abas.find(a=>a[0]===id)).filter(Boolean);
   const outras=abas.filter(a=>!principais.includes(a));
   const selecionada=outras.find(([id])=>id===atual);
   function fechar() {
@@ -106,8 +106,9 @@ function VisoesPatrimonio({abas,aba,aoEscolher}) {
     <div className="pat-visoes-linha">
       {principais.map(opcao)}
       {!!outras.length&&<button type="button" ref={botao} aria-expanded={aberta} aria-controls="pat-demais-areas"
-        aria-label="Todas as áreas" className={selecionada?'pat-outra-ativa':''} onClick={()=>setAberta(v=>!v)}>
-        <LayoutGrid size={16} aria-hidden="true"/>Áreas
+        aria-label={`Mais áreas (${outras.length})`} className={selecionada?'pat-outra-ativa':''} onClick={()=>setAberta(v=>!v)}>
+        <span>Mais<span className="pat-areas-legenda"> áreas</span></span>
+        <ChevronRight size={15} aria-hidden="true"/>
       </button>}
     </div>
     {selecionada&&!aberta&&<p className="pat-area-atual">Patrimônio <ChevronRight size={14} aria-hidden="true"/>{selecionada[1]}</p>}
