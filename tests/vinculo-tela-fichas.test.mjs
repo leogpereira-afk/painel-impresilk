@@ -276,7 +276,7 @@ test('serviços das fichas repassam a marca recusaVinculo do servidor', async ()
 
 test('Carros e Máquinas: salvar o cadastro avisa o Patrimônio, que relê bens e fichas', async () => {
   let mudou = 0;
-  const a = ambiente(['../src/components/patrimonio/Equipamentos.jsx'], {
+  const a = ambiente(['../src/components/patrimonio/AnoVeiculo.jsx', '../src/components/patrimonio/Equipamentos.jsx'], {
     useSearchParams: () => [new URLSearchParams(''), () => {}], listarEquipamentosPatrimonio: async () => [ficha('car-1', 'veiculo', '', { nome: 'Carro exemplo' })], listarAtivos: async () => [],
     useCRLVPatrimonio: () => () => ({nivel:'conferir'}), IndicadorCRLV: 'IndicadorCRLV',
     textoAtualizacao: () => '', CadastroEquipamento: 'CadastroEquipamento', Car: 'Car', Cog: 'Cog',
