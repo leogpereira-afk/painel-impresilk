@@ -1,3 +1,7 @@
+## Patrimônio · Ano dos veículos · codex · 19/12/2026
+
+Exibir o ano cadastrado junto ao nome em Carros, no relatório de impressão e no cabeçalho de Veículos em Documentos & Seguros. Mostrar fabricação/modelo quando houver o par e indicar “Ano a confirmar” quando estiver vazio, sem inferir o ano pelo nome ou pelo licenciamento. Preservar placas, CRLV, permissões e os cadastros. Validar a interface local antes da publicação.
+
 ## Patrimônio · CRLV do Portal MG · codex · 18/12/2026
 
 Complemento do indicador de licenciamento em Carros e Veículos. Reconhecer a conferência pelo Portal MG e mostrar a origem e a data da consulta. Preservar as validações de identificação, arquivo e exercício e a leitura da Senatran. Testar com dados fictícios e verificar a publicação em tela pequena.

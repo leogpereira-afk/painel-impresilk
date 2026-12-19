@@ -6,6 +6,7 @@ import { ESTADOS_CONTROLE, ESTADOS_ACIONAMENTO, PAGAMENTOS, nomeTitular } from '
 import { dataLonga, moeda } from '../../lib/format.js';
 import { arquivoCRLVNoDrive, arquivoMultasNoDrive, conferirCRLV, ehControleCRLV, situacaoCRLV } from '../../lib/calc/crlv.js';
 import IndicadorCRLV from './IndicadorCRLV.jsx';
+import AnoVeiculo from '../patrimonio/AnoVeiculo.jsx';
 
 const TONS = { vencido:'chip-bad', urgente:'chip-warn', ok:'chip-ok', futuro:'chip', semVencimento:'chip', encerrado:'chip', sem:'chip-warn', faltante:'chip-warn', 'nao-se-aplica':'chip' };
 export function ChipPrazo({sit}) { return <span className={`chip ${TONS[sit?.nivel] || 'chip'}`}>{sit?.rotulo || 'Prazo não informado'}</span>; }
@@ -96,7 +97,7 @@ export function ListaVeiculos({bens,itens,todosControles=itens,erroConsulta,titu
     // Filtrar a tabela por seguro, por exemplo, não muda o CRLV da ficha.
     const situacao = erroConsulta ? conferirCRLV('Atualize os documentos.') : situacaoCRLV(bem, todosControles);
     return <article className="doc-vehicle" key={bem.id}>
-      <header><div><strong>{bem.nome || bem.identificacao || 'Veículo'}</strong><p>{[bem.especificacao?.placa,bem.especificacao?.marcaModelo,bem.especificacao?.ano].filter(Boolean).join(' · ') || 'Dados físicos do cadastro patrimonial'}</p><small>ID {bem.id}</small></div>
+      <header><div><strong>{bem.nome || bem.identificacao || 'Veículo'}</strong><AnoVeiculo ano={bem.especificacao?.ano}/><p>{[bem.especificacao?.placa,bem.especificacao?.marcaModelo].filter(Boolean).join(' · ') || 'Dados físicos do cadastro patrimonial'}</p><small>ID {bem.id}</small></div>
         {(!impressao || controles.some(ehControleCRLV)) && <IndicadorCRLV situacao={situacao} impressao={impressao}/>}
         <span className="chip">{bem.disponivel === false ? 'Retirado · ' : ''}{controles.length} controles</span>
       </header>

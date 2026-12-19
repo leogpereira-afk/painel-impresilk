@@ -1,0 +1,2 @@
+.veiculo-ano{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 7px;width:fit-content;max-width:100%;margin-top:6px;padding:4px 7px;border:1px solid var(--pat-line,var(--doc-line,#e2e7ef));border-radius:6px;background:var(--pat-soft,var(--doc-soft,#f4f6fa));color:var(--pat-ink,var(--doc-ink,#233047));font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.veiculo-ano-valor{font-weight:700;font-variant-numeric:tabular-nums}

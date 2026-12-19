@@ -14,6 +14,7 @@ import {caminhoManutencao} from '../../lib/calc/navegacao-patrimonio.js';
 import CadastroEquipamento from './CadastroEquipamento.jsx';
 import useCRLVPatrimonio from '../../hooks/useCRLVPatrimonio.js';
 import IndicadorCRLV from '../documentos/IndicadorCRLV.jsx';
+import AnoVeiculo from './AnoVeiculo.jsx';
 import './equipamentos.css';
 import ManuaisMaquinas from './ManuaisMaquinas.jsx';
 import {caminhoManualMaquina} from '../../lib/calc/manuais-maquinas.js';
@@ -213,8 +214,9 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
     <header className="pat-report-title"><span>IMPRESILK · PATRIMÔNIO</span><h1>{meta.titulo}</h1><p>Base compartilhada com Manutenções · {relatorio.itens.length} {relatorio.itens.length === 1 ? 'registro' : 'registros'}</p><p>Emitido em {relatorio.em} · Filtro: {relatorio.filtro}{relatorio.busca ? ` · Busca: ${relatorio.busca}` : ''}</p></header>
     <div className="pat-table-wrap"><table className="pat-table pat-equip-table"><thead><tr><th>Equipamento / atualização</th><th>{meta.identificacao} / modelo</th><th>Setor</th><th>Responsável</th><th>Inventário</th></tr></thead>
       <tbody>{relatorio.itens.map(item => <tr key={item.id}><td><strong>{item.nome || 'Sem nome'}</strong>
+        {!maquinas && <AnoVeiculo ano={item.especificacao?.ano}/>}
         {!maquinas && <IndicadorCRLV situacao={crlvDoVeiculo(item)} impressao/>}
-        <small>{textoAtualizacao(item)}</small></td><td>{item.identificacao || 'Não informado'}<small>{[item.modelo, item.ano].filter(Boolean).join(' · ') || 'Modelo não informado'}</small></td><td>{item.setor || 'Não informado'}</td><td>{item.responsavel || 'Não informado'}</td><td>{rotuloVinculo(item)}{item.bem?.situacao === 'baixado' && <small>Baixado no inventário</small>}</td></tr>)}</tbody>
+        <small>{textoAtualizacao(item)}</small></td><td>{item.identificacao || 'Não informado'}<small>{[item.modelo, maquinas && item.ano].filter(Boolean).join(' · ') || 'Modelo não informado'}</small></td><td>{item.setor || 'Não informado'}</td><td>{item.responsavel || 'Não informado'}</td><td>{rotuloVinculo(item)}{item.bem?.situacao === 'baixado' && <small>Baixado no inventário</small>}</td></tr>)}</tbody>
     </table></div>
   </div>;
 
@@ -249,9 +251,10 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
       )}</div> : <div className="pat-table-wrap"><table className="pat-table pat-equip-table"><thead><tr><th>Equipamento</th><th>{meta.identificacao} / modelo</th><th>Setor</th><th>Responsável</th><th>Inventário</th>{gerenciar && <th>Manutenção</th>}</tr></thead>
         <tbody>{recorte.map(item => <tr key={item.id}>
           <td data-label="Equipamento"><strong className="pat-equip-name">{item.nome || 'Sem nome'}</strong>
+            <AnoVeiculo ano={item.especificacao?.ano}/>
             <IndicadorCRLV situacao={crlvDoVeiculo(item)}/>
             <small className="pat-updated">{item.somenteBem?"Bem do inventário · dados técnicos opcionais":textoAtualizacao(item)}</small></td>
-          <td data-label={`${meta.identificacao} / modelo`}><strong>{item.identificacao || 'Não informado'}</strong><small>{[item.modelo, item.ano].filter(Boolean).join(' · ') || 'Modelo não informado'}</small></td>
+          <td data-label={`${meta.identificacao} / modelo`}><strong>{item.identificacao || 'Não informado'}</strong><small>{item.modelo || 'Modelo não informado'}</small></td>
           <td data-label="Setor">{item.setor || 'Não informado'}</td><td data-label="Responsável">{item.responsavel || 'Não informado'}</td>
           <td data-label="Inventário">{item.bem && aoVerBem ? <button className="pat-equip-inventory" onClick={() => aoVerBem(item.bem)} aria-label={`Ver ficha de ${item.nome} no inventário`}><Link2 size={14}/>{rotuloVinculo(item)}</button> : <span className={item.vinculo === 'conflito' ? 'pat-equip-conflict' : 'pat-equip-unlinked'}>{rotuloVinculo(item)}</span>}{item.bem?.situacao === 'baixado' && <small>Baixado no inventário</small>}</td>
           {gerenciar && <td data-label="Manutenção">{item.somenteBem?<button className="btn-outline" onClick={()=>aoVerBem?.(item.bem)}>Completar dados técnicos</button>:<><button className="btn-ghost" aria-label={`Editar cadastro de ${item.nome}`} onClick={()=>editar(item.id)} disabled={carregando}><Pencil size={14}/>Editar</button><Link className="pat-equip-manage" to={caminhoManutencao({item:item.id})} aria-label={`Abrir ${item.nome} em Manutenções`}>Abrir ficha<ArrowUpRight size={15}/></Link></>}</td>}
