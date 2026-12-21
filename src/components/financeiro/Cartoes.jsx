@@ -71,22 +71,31 @@ function Detalhe({l,abrirArquivo}) {
   </div>;
 }
 
+function TotalTaxas({taxas,revisao,periodo}) {
+  const validas = taxas.filter(t=>periodo && entre(t.data,periodo));
+  const aConferir = revisao.filter(t=>periodo && entre(t.data,periodo));
+  const baixas = [...validas,...aConferir];
+  return <td className="fin-money">
+    {brl(somar(baixas,'valor',true))}<small>{baixas.length} baixas</small>
+    {aConferir.length > 0 && <small>{brl(somar(aConferir,'valor'))} a conferir</small>}
+  </td>;
+}
+
 function TaxasMubisys({dados,periodo,empresa}) {
-  const {corte,taxasCartao=[]} = dados;
+  const {corte,taxasCartao=[],taxasCartaoEmRevisao=[]} = dados;
   const mes = corte ? {inicio:corte.slice(0,7)+'-01',fim:corte} : null;
   const empresas = empresa==='todas' ? ['impresilk','universo'] : [empresa];
   return <section className="fin-box space-y-3">
     <h2>Taxas baixadas no Mubisys</h2>
-    <p className="fin-muted">Conta 2.10.5 · Juros de cartão de crédito · Baixas com histórico confirmado.</p>
+    <p className="fin-muted">Conta 2.10.5 · Juros de cartão de crédito · Valores pela data da baixa.</p>
     {mes ? <div className="fin-scroll"><table>
       <thead><tr><th>Empresa</th><th className="fin-money">Período selecionado</th><th className="fin-money">Mês da coleta até {dataLonga(corte)}</th></tr></thead>
       <tbody>{empresas.map(e=>{
         const taxas=taxasCartao.filter(t=>t.empresa===e);
-        const selecionadas=taxas.filter(t=>periodo && entre(t.data,periodo));
-        const mensais=taxas.filter(t=>entre(t.data,mes));
+        const revisao=taxasCartaoEmRevisao.filter(t=>t.empresa===e);
         return <tr key={e}><td>{em(e)}</td>
-          <td className="fin-money">{brl(somar(selecionadas,'valor',true))}<small>{selecionadas.length} baixas</small></td>
-          <td className="fin-money">{brl(somar(mensais,'valor',true))}<small>{mensais.length} baixas</small></td></tr>;
+          <TotalTaxas taxas={taxas} revisao={revisao} periodo={periodo}/>
+          <TotalTaxas taxas={taxas} revisao={revisao} periodo={mes}/></tr>;
       })}</tbody>
     </table></div> : <p className="fin-note">Aguardando a posição diária do Mubisys para consultar as taxas baixadas.</p>}
   </section>;

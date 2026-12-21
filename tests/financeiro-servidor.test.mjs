@@ -236,11 +236,13 @@ test('taxas do ERP usam a baixa confirmada da conta original e respeitam empresa
   assert.equal(resp.status,200);
   const dados = await resp.json();
   assert.deepEqual(dados.taxasCartao.map(t=>[t.empresa,t.valor]),[['impresilk',6.28],['universo',14.59]]);
+  assert.deepEqual(dados.taxasCartaoEmRevisao.map(t=>t.tituloId),['incerta','sem-historico']);
   assert.deepEqual(dados.cartoes,[]);
   const recorte = await (await e.chamar(consulta)).json();
   assert.deepEqual(recorte.taxasCartao.map(t=>t.empresa),['impresilk']);
   const restrito = await (await e.chamar(consulta,{perms:['financeiro']})).json();
   assert.deepEqual(restrito.taxasCartao,[]);
+  assert.deepEqual(restrito.taxasCartaoEmRevisao,[]);
 });
 
 test('Gestão exige lotação financeira ativa por ID e cargo cadastrado no RH. Gestores e RH isolados ficam de fora',async()=>{
