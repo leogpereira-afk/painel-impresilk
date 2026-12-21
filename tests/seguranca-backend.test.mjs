@@ -49,7 +49,9 @@ test('matriz de permissões confirma direção, vendas, cobrança e Glossário',
  for(const perfil of ['direcao','vendas','cobranca','glossario']){
   const f=await funcao('painel-config');
   for(const chave of ['ov_rec','ov_orc'])for(const action of ['get','merge']){
-   const permitido=perfil==='direcao'||(perfil==='vendas'&&chave==='ov_orc')||(perfil==='cobranca'&&chave==='ov_rec');
+   // O perfil cobrança sem vínculo não ganha acesso a todas as marcações.
+   // Os casos com carteira vinculada ficam em escopo-cobranca-auxiliares.
+   const permitido=perfil==='direcao'||(perfil==='vendas'&&chave==='ov_orc');
    const r=await f.chamar(perfil,{action,chave,patch:{ficticio:{motivo:'exemplo'}}});
    assert.equal(r.status,permitido?200:403,`${perfil}: ${action} ${chave}`);
   }

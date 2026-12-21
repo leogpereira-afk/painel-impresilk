@@ -1,6 +1,7 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import {verificarJwt,crachaRevogado} from '../_shared/cripto.ts';
 import {pedidoCrm,codigo} from './contrato.ts';
+import {acessoAItensCobranca} from '../_shared/cobranca-acesso.ts';
 const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
 const SECRET=Deno.env.get('PAINEL_JWT_SECRET')||'';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
@@ -36,8 +37,11 @@ Deno.serve(async(req:Request)=>{
  if(action==='tarefa'&&!pode('compromissos'))return json({erro:'Criar tarefa exige acesso a Compromissos.'},403);
  try{
   if(action==='contatoCobranca'){
-   if(!/^[1-9]\d{0,12}$/.test(String(b.tituloId||'')))return json({erro:'Título inválido.'},400);
-   const {data,error}=await sb.rpc('painel_crm_contato_cobranca',{p_titulo:String(b.tituloId)});if(error)throw error;return json(data||{estado:'indisponivel'});
+   const id=String(b.tituloId||'');
+   if(!/^[1-9]\d{0,12}$/.test(id))return json({erro:'Título inválido.'},400);
+   const acesso=await acessoAItensCobranca(sb,sessao);
+   if(!acesso.permiteTitulo(id))return json({erro:'Título fora da sua carteira de cobranças.'},403);
+   const {data,error}=await sb.rpc('painel_crm_contato_cobranca',{p_titulo:id});if(error)throw error;return json(data||{estado:'indisponivel'});
   }
   if(action==='resolver'){
    if(!sessao.master&&!(sessao.perms||[]).includes('*'))return json({erro:'A direção precisa conferir este envio no Mubisys.'},403);
@@ -105,5 +109,11 @@ Deno.serve(async(req:Request)=>{
   if(compromisso&&externo)(compromisso as any).crmTarefaId=String(externo);
   const final=await finalizar(id,'concluido',{idExterno:externo?String(externo):null,mensagem:'Mubisys confirmou o envio.'},compromisso);
   return json({operacao:resumo(final,id)});
- }catch{return json({erro:enviado?'Não foi possível concluir. Consulte o histórico antes de repetir um envio.':'A conexão com o Mubisys está indisponível. Nenhuma ação foi enviada.',enviado},503);}
+ }catch(e){
+  if(action==='contatoCobranca'){
+   if((e as any)?.status===403)return json({erro:'Você não tem acesso a esta carteira de cobranças.'},403);
+   return json({erro:'Não foi possível consultar o contato de cobrança.'},503);
+  }
+  return json({erro:enviado?'Não foi possível concluir. Consulte o histórico antes de repetir um envio.':'A conexão com o Mubisys está indisponível. Nenhuma ação foi enviada.',enviado},503);
+ }
 });

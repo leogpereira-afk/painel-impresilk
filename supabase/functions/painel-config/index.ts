@@ -3,6 +3,7 @@ import {lerEquipeCompromissos, enriquecerCompromissosRH, prepararCompromissoRH, 
 import {inventarioPermitido,rotuloFichaVinculo,erroVinculo} from '../_shared/patrimonio-acesso.mjs';
 import {lerPessoasPatrimonio, validarVinculoPessoa, prepararPessoasControle} from '../_shared/patrimonio-pessoas.mjs';
 import {contextoComercial} from '../_shared/comercial-contexto.ts';
+import {acessoAItensCobranca} from '../_shared/cobranca-acesso.ts';
 import {gestorComercial} from '../_shared/comercial.mjs';
 import {atenderManuaisMaquinas} from '../_shared/manuais-maquinas-handler.mjs';
 // ============================================================================
@@ -16,11 +17,10 @@ import {atenderManuaisMaquinas} from '../_shared/manuais-maquinas-handler.mjs';
 // painel_registros: gravar uma nao toca nas outras, e o merge por campo
 // acontece linha a linha. A classe do problema deixa de existir.
 //
-// O get de ov_rec/ov_orc continua devolvendo o MAPA {id: campos} inteiro,
-// remontado das linhas -- o cliente nao sabe que o formato interno mudou.
+// O get de ov_rec/ov_orc devolve o mapa {id: campos} no escopo da sessão.
 //
 // Permissoes preservadas do original:
-//   - marcar titulo (ov_*): qualquer pessoa logada;
+//   - marcar titulo (ov_*): permissão do módulo e acesso ao item;
 //   - mudar as REGRAS (config): so quem tem o modulo "configuracoes" (vale
 //     para todo mundo, entao nao e para qualquer um);
 //   - ler cache_* (diagnostico): so o x-token do servidor.
@@ -169,7 +169,16 @@ const MASTER_USUARIO = (Deno.env.get("PAINEL_AUTH_MASTER_USUARIO") || "leonardo"
    Entao a defesa e em tempo de execucao: quem chamar sem crivo recebe 500 na
    primeira vez que o ramo rodar, alto e claro, em vez de devolver a lista
    inteira para quem nao devia. */
-const PODADAS = new Set(["planilhas"]);
+const DA_COBRANCA = new Set(["cobrancas", "ov_rec"]);
+const PODADAS = new Set(["planilhas", ...DA_COBRANCA]);
+type AcessoCobranca = Awaited<ReturnType<typeof acessoAItensCobranca>>;
+function permiteItem(acesso: AcessoCobranca, chave: string, id: string) {
+  return chave === "cobrancas" ? acesso.permiteCliente(id) : chave === "ov_rec" && acesso.permiteTitulo(id);
+}
+// O diário é indexado pelo nome normalizado, não pelo agrupamento por documento.
+function chaveDiario(nome: string) {
+  return nome.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase();
+}
 
 // Mapa {id: campos} remontado das linhas — o formato que o cliente espera.
 // `crivo` recebe o registro e devolve o que pode sair (ou null para esconder a
@@ -180,7 +189,7 @@ async function lerOverlay(
   crivo?: ((reg: unknown, id: string) => unknown | null) | null,
 ): Promise<Record<string, unknown>> {
   if (PODADAS.has(colecao) && typeof crivo !== "function") {
-    throw new Error(`lerOverlay("${colecao}") sem crivo: colecao podada por setor.`);
+    throw new Error(`lerOverlay("${colecao}") sem crivo de acesso.`);
   }
   const out: Record<string, unknown> = {};
   const PASSO = 1000;
@@ -335,10 +344,18 @@ Deno.serve(async (req: Request) => {
     return Array.isArray(lista) ? lista.map(String) : [];
   };
 
+  // Limite por requisição. A resposta de uma escrita tem a mesma restrição que o GET.
+  let consultaCobranca: Promise<AcessoCobranca> | undefined;
+  const carteira = () => consultaCobranca ??= acessoAItensCobranca(sb, sessao);
+  const foraDaCarteira = () => resposta({ erro: "Item fora da sua carteira de cobranças." }, 403);
   /* O crivo de `planilhas`. Devolve o registro que pode sair, ou null para a
      linha nem existir para quem esta perguntando -- e nao basta esconder o
      `docId`: o nome da planilha ja conta o que a casa tem. */
   const crivoDe = async (chave: string) => {
+    if (DA_COBRANCA.has(chave)) {
+      const acesso = await carteira();
+      return (reg: unknown, id: string) => permiteItem(acesso, chave, id) ? reg : null;
+    }
     if (chave !== "planilhas") return null;
     // O master ve tudo -- mas passa pelo crivo do mesmo jeito, para o
     // `lerOverlay` nunca ser chamado sem ele nesta colecao.
@@ -638,6 +655,21 @@ Deno.serve(async (req: Request) => {
         if (!sessao) return resposta({ erro: "Entre no sistema.", semSessao: true }, 401);
         const patch = corpo.patch && typeof corpo.patch === "object" ? corpo.patch : {};
 
+        // Validar o lote inteiro antes de alterar a primeira linha. Uma nota
+        // compartilhada não tem dono exclusivo, mesmo se um título tiver.
+        if (DA_COBRANCA.has(chave)) {
+          const barrado = barraChave(chave);
+          if (barrado) return barrado;
+          const acesso = await carteira();
+          for (const [id, campos] of Object.entries(patch)) {
+            if (!permiteItem(acesso, chave, id)) return foraDaCarteira();
+            if (!acesso.geral && chave === "cobrancas") {
+              const nome = (campos as any)?.cliente ?? id;
+              if (typeof nome !== "string" || chaveDiario(nome) !== id) return foraDaCarteira();
+            }
+          }
+        }
+
         if (chave === "config") {
           if (!podeConfigurar) return resposta({ erro: "Voce nao tem acesso as Configuracoes." }, 403);
           const { data: merged, error } = await sb.rpc("painel_config_mesclar", {
@@ -668,8 +700,6 @@ Deno.serve(async (req: Request) => {
            aconteceu é pior que perder um número: ninguém liga de novo para
            conferir se anotou. */
         if (chave === "cobrancas") {
-          const barrado = barraChave(chave);
-          if (barrado) return barrado;
           const quem = String(sessao?.sub ?? "");
           const quemNome = String(sessao?.nome || quem);
           for (const [id, campos] of Object.entries(patch)) {
@@ -1276,14 +1306,24 @@ Deno.serve(async (req: Request) => {
         for(let de=0;;de+=1000){
           const {data,error}=await sb.from("painel_registros").select("id,registro").eq("colecao","registro_lixeira").order("atualizado_em",{ascending:false}).range(de,de+999);
           if(error)throw error;
-          itens.push(...(data || []).map((x:any)=>({id:x.id,colecao:x.registro.colecao,nome:x.registro.registro?.nome || x.registro.registro?.titulo || x.registro.id,retiradoEm:x.registro.retiradoEm})));
+          // Uma indisponibilidade no Comercial não esconde a lixeira dos demais módulos.
+          const acesso = data?.some((x:any)=>DA_COBRANCA.has(x.registro.colecao))
+            ? await carteira().catch(()=>null) : null;
+          for (const x of data || []) {
+            const {colecao,id,registro,retiradoEm} = x.registro;
+            if (DA_COBRANCA.has(colecao) && (!acesso || !permiteItem(acesso,colecao,id))) continue;
+            itens.push({id:x.id,colecao,nome:registro?.nome || registro?.titulo || id,retiradoEm});
+          }
           if(!data || data.length<1000)break;
         }
         return resposta({ok:true,itens});
       }
       case "recuperarRegistro": {
         if(!sessao || !ehDirecao) return resposta({erro:"Só a Direção pode recuperar registros."},403);
-        const {error}=await sb.rpc("painel_registro_recuperar",{p_lixeira_id:String(corpo.id || "")});
+        const idLixeira = String(corpo.id || "");
+        const colecao = idLixeira.split(":",1)[0];
+        if (DA_COBRANCA.has(colecao) && !permiteItem(await carteira(),colecao,idLixeira.slice(colecao.length+1))) return foraDaCarteira();
+        const {error}=await sb.rpc("painel_registro_recuperar",{p_lixeira_id:idLixeira});
         if(error)throw error;
         return resposta({ok:true});
       }
@@ -1324,6 +1364,7 @@ Deno.serve(async (req: Request) => {
           if (barrado2) return barrado2;
         }
         if (!id) return resposta({ erro: "informe o id" }, 400);
+        if (DA_COBRANCA.has(chave) && !permiteItem(await carteira(),chave,id)) return foraDaCarteira();
         const barradoDono = await barraDono(chave, id);
         if (barradoDono) return barradoDono;
         // A retirada copia o registro para a lixeira na mesma transação.

@@ -34,3 +34,13 @@ test('rota Dashboard inclui aprovação atual de cadastro antigo e não confunde
  const r=await t.call({filtro:{modo:'mes',mes:hoje.slice(0,7)}});
  assert.equal(r.resumo.centavos,10000);assert.equal(r.resumo.pedidos,1);assert.equal(r.resumo.completo,true);assert.equal(t.writes,0);
 });
+
+test('acesso total aos módulos não equivale à supervisão de cobrança',async()=>{
+ const t=setup();t.session({sub:'gerente',perms:['*']});
+ const r=await t.call();
+ assert.equal(r.httpStatus,200);
+ assert.equal(r.resumo.centavos,20000);
+ assert.equal(r.financeiro.estado,'sem_permissao');
+ assert.equal(t.queries.some(q=>q.table==='painel_cache'&&q.filters.some(([k,v])=>k==='chave'&&v.includes('recebiveis'))),false);
+ assert.equal((await t.call({action:'dashboardDetalhe',dimensao:'atraso',faixa:'1_7'})).httpStatus,403);
+});

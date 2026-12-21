@@ -4,6 +4,7 @@ import {contatosCarteira} from '../_shared/comercial-contatos-email.mjs';
 import {consultarClientes} from '../_shared/consulta-clientes.mjs';
 import {clienteBasico,vendedorOriginalPosVenda} from '../_shared/relacionamento-comercial.mjs';
 import {contextoComercial} from '../_shared/comercial-contexto.ts';
+import {escopoCobranca} from '../_shared/cobranca-acesso.ts';
 import {consultarDashboard} from '../_shared/comercial-dashboard-consulta.ts';
 import {consultarApoioComercial} from '../_shared/comercial-apoio.mjs';
 import {consultarOrdensInstalacao} from '../_shared/acm-installation-orders.mjs';
@@ -77,7 +78,17 @@ Deno.serve(async(req:Request)=>{
     return json(data.registro);
   }
   if(b.action==='atalhosNf')return json(await consultarAtalhosNf());
-  if(b.action==='dashboard'||b.action==='dashboardDetalhe')return json(await consultarDashboard(sb,sessao,b,hoje));
+  // O curinga dá acesso a relatórios comerciais de toda a equipe. Só a
+  // supervisão confirmada pode acrescentar dados financeiros a esses relatórios.
+  const financeiroAmplo = async () => {
+    if (sessao.master===true || !(sessao.perms||[]).includes('*')) return true;
+    try { return (await escopoCobranca(sb,sessao)).tipo==='geral'; }
+    catch { return false; }
+  };
+  if(b.action==='dashboard'||b.action==='dashboardDetalhe'){
+    const acesso = {...sessao, bloquearFinanceiro:!(await financeiroAmplo())};
+    return json(await consultarDashboard(sb,acesso,b,hoje));
+  }
   if(b.action==='apoioComercial')return json(await consultarApoioComercial(sb,sessao,filtro));
   if(b.action==='consultarOrdensInstalacao')return json(await consultarOrdensInstalacao(sb,sessao,b));
   const periodo=validarPeriodo(filtro,hoje);
@@ -158,7 +169,7 @@ Deno.serve(async(req:Request)=>{
    const detalhadas=await detalharVendasCliente(sb,[autorizada],fontes.ordens?.valor||[],escopo,String(autorizada.clienteId),hoje);
    if(!detalhadas.length)return json({erro:'Este pedido não possui identificação comercial verificável.'},422);
    const operacoes=await consultarOperacoesComerciais(sb,detalhadas,consultadoEm),pedido=enriquecerVendasOperacao(detalhadas,operacoes)[0];
-   return json({pedido:projetarVendaCliente(pedido),operacao:operacoes.get(b.ordemId),financeiro:await consultarFinanceiroComercial(sb,[pedido],consultadoEm),fontes:{comercial:{fonte:'Histórico comercial do Painel',atualizadoEm:pedido.atualizado_em||null},operacao:{fonte:'PCP',consultadoEm}},consultadoEm});
+   return json({pedido:projetarVendaCliente(pedido),operacao:operacoes.get(b.ordemId),financeiro:await consultarFinanceiroComercial(sb,await financeiroAmplo()?[pedido]:[],consultadoEm),fontes:{comercial:{fonte:'Histórico comercial do Painel',atualizadoEm:pedido.atualizado_em||null},operacao:{fonte:'PCP',consultadoEm}},consultadoEm});
   }
   if(b.action==='salvarAcao'){
    const anterior=anteriorAcao;if(anterior && !escopo.gestor&&!escopo.ids.includes(anterior.registro.vendedorId))return json({erro:'Esta ação pertence a outra vendedora.'},403);
@@ -226,7 +237,7 @@ Deno.serve(async(req:Request)=>{
   const bases={criterioVendas:'aprovacao',ordens,orcamentos:orcamentos.map(conferirValorComercial),clientes,acoes,meta,config:configPublica,cobertura,coberturaHistorica,coberturaOrcamentos};
   const relatorio=apurarComercial(bases,filtro,hoje);
   const inicioFinanceiro=Date.now();
-  const financeiro=await consultarFinanceiroComercial(sb,relatorio.vendas);
+  const financeiro=await consultarFinanceiroComercial(sb,await financeiroAmplo()?relatorio.vendas:[]);
   const inicioResposta=Date.now();
   // Só a Central pede esta projeção. A importação de Indústrias e clientes
   // anteriores ainda recebem o histórico completo. A apuração é sempre igual.

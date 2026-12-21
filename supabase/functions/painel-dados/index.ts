@@ -1,8 +1,17 @@
+import { escopoCobranca, escopoPublico } from '../_shared/cobranca-acesso.ts';
+import { recortarCobrancas } from '../_shared/cobranca-escopo.mjs';
 import { projetarCobranca } from "../_shared/cobranca-projecao.mjs";
 import {escopoLegado, contextoComercial} from '../_shared/comercial-contexto.ts';
 import {pertence,gestorComercial} from '../_shared/comercial.mjs';
 import { financeiroDasOS as financeiroDasOSCompartilhado } from "../_shared/financeiro-os.ts";
-const financeiroDasOS = (pedidos: Set<string>, ids: string[]) => financeiroDasOSCompartilhado(pedidos, ids, { sb, lerCacheComData });
+// A mesma leitura sustenta a conciliação e a escolha das linhas autorizadas.
+async function conciliar(pedidos:Set<string>, ids:string[], sinalizarRevisao:boolean) {
+  const [rec,pag] = await Promise.all([lerCacheComData('recebiveis'),lerCacheComData('recebidos_os')]);
+  const f = await financeiroDasOSCompartilhado(pedidos,ids,{sb,sinalizarRevisao,
+    lerCacheComData: async chave => chave==='recebiveis' ? rec : pag,
+  });
+  return {f, recebiveis:rec.valor, recebidos:pag.valor.titulos};
+}
 // ============================================================================
 // painel-dados — leituras do Painel (substitui contas-atrasadas.js,
 // fluxo-caixa.js, produtos.js e orcamentos.js)
@@ -194,14 +203,21 @@ Deno.serve(async (req: Request) => {
       }
 
       case "contas-atrasadas": {
-        const g = await exigirSessao(req, "contas-atrasadas");
+        const g = await exigirSessao(req, "contas-atrasadas", true);
         if (g.resposta) return g.resposta;
+        const acesso = await escopoCobranca(sb,g.sessao);
+        if (acesso.tipo==='individual') {
+          const [rec,os] = await Promise.all([lerCacheComData("recebiveis"),lerCache("ordens")]);
+          if (!Array.isArray(rec.valor)||!Array.isArray(os)) return json(PRECISA_AQUECER,503);
+          const propria = recortarCobrancas({...acesso,ordens:os,recebiveis:rec.valor});
+          return json({itens:propria.recebiveis,atualizadoEm:rec.em,dsoHist:[],escopoCobranca:escopoPublico(acesso)});
+        }
         const [rec, dsoHist] = await Promise.all([
           lerCacheComData("recebiveis"), lerCache("dso_hist"),
         ]);
         if (!Array.isArray(rec.valor)) return json(PRECISA_AQUECER, 503);
         // Em carga parcial status.em pode ser de outra fonte.
-        return json({ itens: rec.valor, atualizadoEm: rec.em, dsoHist: dsoHist ?? [] });
+        return json({ itens: rec.valor, atualizadoEm: rec.em, dsoHist: dsoHist ?? [], escopoCobranca:escopoPublico(acesso) });
       }
 
       case "fluxo-caixa": {
@@ -231,11 +247,13 @@ Deno.serve(async (req: Request) => {
         // "produtos" e modulo APOSENTADO (ver APOSENTADOS em src/lib/modulos.js):
         // ninguem consegue mais receber esse id, entao na pratica so master/`*`
         // carregava as ordens. "permutas" e o modulo vivo que precisa delas.
-        const g = await exigirSessao(req, ["produtos", "permutas", "campanhas"]);
+        const g = await exigirSessao(req, ["produtos", "permutas", "campanhas"],true);
         if (g.resposta) return g.resposta;
+        const acesso = await escopoCobranca(sb,g.sessao);
         const os = await lerCacheComData("ordens");
         if (!Array.isArray(os.valor)) return json(PRECISA_AQUECER, 503);
-        return json({ itens: os.valor, atualizadoEm: os.em });
+        const itens = acesso.tipo==='geral' ? os.valor : recortarCobrancas({...acesso,ordens:os.valor,recebiveis:[]}).ordens;
+        return json({ itens, atualizadoEm: os.em, escopoCobranca:escopoPublico(acesso) });
       }
 
       /* A BUSCA DE O.S. DA TELA DE PERMUTAS.
@@ -616,8 +634,9 @@ Deno.serve(async (req: Request) => {
          A CONTA (juntar título a título, estorno, tolerância) mora em
          src/lib/calc/financeiroOS.js, onde tem teste — aqui é só o recorte. */
       case "osFinanceiro": {
-        const g = await exigirSessao(req, "campanhas");
+        const g = await exigirSessao(req, "campanhas",true);
         if (g.resposta) return g.resposta;
+        const acesso = await escopoCobranca(sb,g.sessao);
         const todos = String(url.searchParams.get("numeros") ?? "")
           .split("|").map((x) => x.trim()).filter((x) => /^\d{1,12}$/.test(x));
         if (!todos.length) return json({ erro: "Sem numeros de O.S." }, 400);
@@ -628,7 +647,14 @@ Deno.serve(async (req: Request) => {
         // Corte declarado, nunca mudo: a tela avisa quantas ficaram de fora.
         const TETO = 600;
         const pedidos = new Set(todos.slice(0, TETO));
-        const f = await financeiroDasOS(pedidos, ids);
+        const {f,recebiveis,recebidos} = await conciliar(pedidos,ids,acesso.tipo==='individual');
+        if (acesso.tipo==='individual') {
+          const ordens = await lerCache("ordens");
+          if (!Array.isArray(ordens)) return json(PRECISA_AQUECER,503);
+          const recorte = recortarCobrancas({...acesso,ordens,recebiveis,recebidos,pagos:f.pagos,
+            resposta:{...f,semRateio:[...f.semRateio],consultadas:[...pedidos]}});
+          return json({...recorte.resposta,cortados:Math.max(0,todos.length-TETO)});
+        }
         const { abertos, pagos, permutaDaOS, incertos } = f;
         return json({
           abertos, pagos, permutaDaOS,
@@ -665,10 +691,11 @@ Deno.serve(async (req: Request) => {
          (valor por venda é dado do nível de Campanhas/Permutas). Quem não tem
          a segunda leva 403 -- e a tela diz por quê. */
       case "vendasEmAberto": {
-        const g = await exigirSessao(req, "contas-atrasadas");
+        const g = await exigirSessao(req, "contas-atrasadas",true);
         if (g.resposta) return g.resposta;
         const g2 = await exigirSessao(req, ["produtos", "permutas", "campanhas"]);
         if (g2.resposta) return g2.resposta;
+        const acesso = await escopoCobranca(sb,g.sessao);
         const os = await lerCacheComData("ordens");
         if (!os.valor) return json(PRECISA_AQUECER, 503);
         const pedidos = new Set<string>();
@@ -682,8 +709,8 @@ Deno.serve(async (req: Request) => {
         if (!pedidos.size) return json(PRECISA_AQUECER, 503);
         // O enriquecimento é opcional e privado. A consulta acontece somente
         // depois das duas permissões e uma falha não apaga os valores da aba.
-        const [f, cobranca] = await Promise.all([
-          financeiroDasOSCompartilhado(pedidos, ids, {sb, lerCacheComData, sinalizarRevisao:true}),
+        const [{f,recebiveis,recebidos}, cobranca] = await Promise.all([
+          conciliar(pedidos,ids,true),
           lerCacheComData("cobranca").then(({ valor }) => projetarCobranca(valor, os.valor)).catch(() => null),
         ]);
         const idsAbertos = new Set(f.abertos.map((t: any) => String(t.id)));
@@ -712,7 +739,7 @@ Deno.serve(async (req: Request) => {
             cobranca.recuperacoesParciais = true;
           }
         }
-        return json({
+        const completa = {
           abertos: f.abertos, pagosPorOS, permutaDaOS: f.permutaDaOS,
           ...(f.semRateio.size ? { semRateio: [...f.semRateio] } : {}),
           // Quais O.S. esta resposta cobre: a tela não afirma nada sobre as outras.
@@ -720,7 +747,10 @@ Deno.serve(async (req: Request) => {
           temPagos: f.temPagos, desdeDados: f.desdeDados, incertos: f.incertos,
           atualizadoEm: f.atualizadoEm, pagosEm: f.pagosEm, ordensEm: os.em ?? null,
           cobranca,
-        });
+        };
+        const resposta = acesso.tipo==='geral' ? completa :
+          recortarCobrancas({...acesso,ordens:os.valor,recebiveis,recebidos,pagos:f.pagos,resposta:completa}).resposta;
+        return json({...resposta,escopoCobranca:escopoPublico(acesso)});
       }
 
       default:

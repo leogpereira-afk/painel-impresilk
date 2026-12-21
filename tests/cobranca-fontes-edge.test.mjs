@@ -18,7 +18,7 @@ const baixa = {id:'t1', os:'101,102', em:'2026-12-13', vencimento:'2026-12-10', 
 const entrega = {numero:'101', entregueEm:'2026-12-05', statusOS:'Entregue', statusFinanceiro:'Não faturada', conferidaEm:ontem};
 const dupla = ['contas-atrasadas','permutas'];
 
-function porta() {
+function porta({conta='supervisora',vinculo='Ana Exemplo',ativo=true}={}) {
   const leituras = [];
   const cache = {
     status: {em:hoje},
@@ -43,10 +43,14 @@ function porta() {
     return {
       select(){ return this; },
       order(){ return this; },
-      eq(_, v){ chave=v; return this; },
+      eq(c, v){ if(c!=='id')chave=v; return this; },
       in(){ assert.equal(tabela,'painel_ordens'); return {data:cache.ordens}; },
       range(){ assert.equal(tabela,'painel_registros'); return {data:[]}; },
       maybeSingle(){
+        if(tabela==='acesso_conta')return {data:{id:conta,ativo}};
+        if(tabela==='painel_contas')return {data:{vendedor_id:vinculo,permissoes:dupla}};
+        if(tabela==='painel_registros')return {data:chave==='cobranca_supervisao'?{registro:{contaId:'supervisora'}}:null};
+        if(chave==='comercial_catalogo')return {data:{valor:cache.comercial_catalogo??{completo:true,vendedores:[{id:'1',nome:'Ana Exemplo'},{id:'2',nome:'Bia Exemplo'}]}}};
         assert.equal(tabela,'painel_cache'); leituras.push(chave);
         if (falhas.has(chave)) throw new Error('simulação de falha');
         return {data:chave in cache ? {valor:cache[chave], atualizado_em:datas[chave]??null} : null};
@@ -58,8 +62,8 @@ function porta() {
     Deno:{env:{get:()=>'teste'}, serve:f=>{handler=f;}}, Request, Response, URL,
   });
   return {cache, datas, leituras, falhas, revogar(){ revogada=true; },
-    async chamar(perms=dupla, modulo='vendasEmAberto'){
-      sessao = {sub:'perfil-teste',perms};
+    async chamar(perms=dupla, modulo='vendasEmAberto',extra={}){
+      sessao = {sub:'perfil-teste',perms,...extra};
       const res = await handler(new Request('https://teste.invalid/?modulo='+modulo,{headers:{authorization:'Bearer teste'}}));
       return {status:res.status, body:await res.json(), cache:res.headers.get('cache-control')};
     },
@@ -318,4 +322,40 @@ test('lista longa em duas baixas vai uma única vez à revisão e preserva os cr
   assert.deepEqual(body.cobranca.recuperacoes,[outra]);
   assert.ok(body.cobranca.recuperacoesParciais);
   assert.equal(Object.values(body.pagosPorOS).reduce((sum,r)=>sum+r[0],0),0);
+});
+
+test('a identidade no servidor prevalece sobre filtros, nome do perfil, curinga e vendedor antigo do crachá',async()=>{
+  const t=porta({conta:'outra'});
+  t.cache.ordens[0]={...t.cache.ordens[0],vendedor:'Ana Exemplo',tipo:'Normal'};
+  t.cache.ordens[1]={...t.cache.ordens[1],vendedor:'Bia Exemplo',tipo:'Normal',cliente:'SEGREDO'};
+  t.cache.recebiveis.push({id:'nao-autorizado',os:'102',valor:88,cliente:'SEGREDO'});
+  t.cache.dso_hist=[{nome:'SEGREDO'}];
+  t.cache.recebidos_os.titulos={};
+  const ler=async modulo=>{
+    const {status,body}=await t.chamar(['*'],modulo+'&vendedor=2&geral=true',{nome:'Supervisão',vend:'Bia Exemplo'});
+    assert.equal(status,200);assert.doesNotMatch(JSON.stringify(body),/SEGREDO|nao-autorizado|Bia Exemplo/);
+    if(!modulo.startsWith('osFinanceiro'))assert.deepEqual(body.escopoCobranca,{tipo:'individual',vendedor:'Ana Exemplo'});
+    return body;
+  };
+  const titulos=await ler('contas-atrasadas');
+  assert.deepEqual(titulos.itens.map(t=>t.id),['t2']);assert.deepEqual(titulos.dsoHist,[]);
+  assert.deepEqual((await ler('produtos')).itens.map(o=>o.numero),['101']);
+  const abertas=await ler('vendasEmAberto');
+  assert.deepEqual(abertas.consultadas,['101']);assert.deepEqual(abertas.abertos.map(a=>a.id),['t2']);
+  assert.deepEqual((await ler('osFinanceiro&numeros=101|102&ids=a|b')).consultadas,['101']);
+  const diretor=await t.chamar(['*'],'contas-atrasadas',{master:true});
+  assert.equal(diretor.body.itens.length,2);assert.equal(diretor.body.escopoCobranca.tipo,'geral');
+  assert.equal((await porta().chamar()).body.escopoCobranca.tipo,'geral');
+});
+
+test('vínculo ausente, ambíguo ou desativado não fornece dados nem mesmo com acesso geral de módulos',async()=>{
+  const ambiguo=porta({conta:'outra'});
+  ambiguo.cache.comercial_catalogo={completo:true,vendedores:[{id:'1',nome:'Ana Exemplo'},{id:'2',nome:'ANA EXEMPLO'}]};
+  for(const t of [ambiguo,porta({conta:'outra',vinculo:''}),porta({ativo:false})]){
+    for(const rota of ['contas-atrasadas','produtos','osFinanceiro&numeros=101','vendasEmAberto']){
+      const {status,body}=await t.chamar(['*'],rota);
+      assert.equal(status,403);assert.deepEqual(Object.keys(body).filter(k=>!['erro','codigo'].includes(k)),[]);
+    }
+    assert.deepEqual(t.leituras,[]);
+  }
 });

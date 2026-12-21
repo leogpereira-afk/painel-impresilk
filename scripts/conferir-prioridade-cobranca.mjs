@@ -8,6 +8,9 @@ const query=new Proxy({}, {get(_,k){if(k==='then')return (ok,no)=>Promise.resolv
 globalThis.__cobBanco={from:()=>query,rpc:async (name,args)=>{calls.push({name,args});return {error:falha?{message:'falha simulada'}:null};}};
 globalThis.Deno={env:{get:()=> 'teste'},serve:fn=>{handler=fn;}};
 let source=await readFile(new URL('../supabase/functions/painel-config/index.ts',import.meta.url),'utf8');
+// A conta deste cenário atende somente o cliente EXEMPLO. O vínculo com
+// catálogo e O.S. é exercitado em tests/escopo-cobranca-auxiliares.test.mjs.
+source=source.replace(/import \{acessoAItensCobranca\} from [^;]+;/,`const acessoAItensCobranca=async(_sb,s)=>({geral:s.master===true,permiteCliente:id=>s.master===true||id==='EXEMPLO'});`);
 source=source.replace(/import \{ createClient \} from [^;]+;/,'const createClient=()=>globalThis.__cobBanco;');
 source=source.replace(/import \{ verificarJwt, crachaRevogado \} from [^;]+;/,`const verificarJwt=async token=>token==='direcao'?{master:true,sub:'direcao',nome:'Direção'}:token==='cobrador'?{sub:'cobrador',perms:['contas-atrasadas']}:token==='vendedor'?{sub:'vendedor',perms:['orcamentos']}:null; const crachaRevogado=async()=>false;`);
 const bundle=await build({stdin:{contents:source,loader:'ts',resolveDir:fileURLToPath(new URL('../supabase/functions/painel-config/',import.meta.url))},bundle:true,format:'esm',platform:'neutral',target:'es2022',write:false});

@@ -238,7 +238,7 @@ function serieMeta(ctx,metas) {
  return {...vazio,estado:metas.cobertura?.completa?'disponivel':'parcial',metaCentavos,pontos};
 }
 
-const podeConsultarFinanceiro=sessao=>sessao.master===true||(sessao.perms||[]).some(p=>p==='*'||p==='contas-atrasadas');
+const podeConsultarFinanceiro=sessao=>!sessao.bloquearFinanceiro&&(sessao.master===true||(sessao.perms||[]).some(p=>p==='*'||p==='contas-atrasadas'));
 const FAIXAS_ATRASO=['1_7','8_30','31_60','61_90','90_mais'];
 
 // Both the chart and its drill-down run this same attribution pipeline. Raw
