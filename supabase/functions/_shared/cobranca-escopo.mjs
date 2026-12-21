@@ -42,14 +42,17 @@ function ordensProprias(ordens, vendedor, vendedorId, entregas) {
     return valido(chave) && ids.get(chave)?.length === 1 &&
       normal(texto(o.vendedor)) === nome && [o.vendedorErpId,o.responsavelId]
         .every(v => v == null || v === '' || (id && texto(v) === id)) &&
-      normal(o.tipo) === 'normal' && !o.cancelada && !/cancel/i.test(o.status || '') &&
+      ['normal','parcial'].includes(normal(o.tipo)) && !o.cancelada && !/cancel/i.test(o.status || '') &&
       !/cancel/i.test(entrega?.statusOS || '');
   }
   for (const [n, grupo] of agrupar(ordens,'numero')) {
     if (!/^\d{1,12}$/.test(n) || !grupo.every(pertence)) continue;
     const docs = new Set(grupo.map(documento).filter(Boolean));
     const clientes = new Set(grupo.map(o => texto(o.clienteId)).filter(Boolean));
-    if (docs.size <= 1 && clientes.size <= 1) proprias.set(n,grupo);
+    // Uma parcela do mesmo vendedor não é uma segunda venda. Exigir o
+    // vínculo de todas as partes antes de manter só a O.S. principal.
+    const principais = grupo.filter(o=>normal(o.tipo)==='normal');
+    if (principais.length && docs.size <= 1 && clientes.size <= 1) proprias.set(n,principais);
   }
   return proprias;
 }

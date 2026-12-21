@@ -69,7 +69,8 @@ export async function acessoAItensCobranca(sb:any,sessao:any) {
     if (permitido) clientes.add(nome);
   };
   for (const t of recebiveis) registrar(t,titulos.has(String(t.id)));
-  for (const o of ordens) registrar(o,minhas.has(String(o.id)));
+  for (const o of ordens) registrar(o,minhas.has(String(o.id)) ||
+    (normal(o.tipo)==='parcial' && chaves.has('conferencia-baixa:'+o.numero)));
   return {
     geral:false,
     permiteTitulo:(id:unknown)=>titulos.has(String(id)) || chaves.has(String(id)),

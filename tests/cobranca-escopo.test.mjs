@@ -176,3 +176,15 @@ test('a carteira conferida coincide em centavos com a seleção do gestor nas qu
   }
   assert.deepEqual(individual.vendedores,['Agata Teste']);
 });
+
+test('parciais do mesmo cliente e vendedor não escondem a ordem principal nem dobram o saldo',()=>{
+  const principal=os('900',{clienteId:'1'});
+  const parcela=os('900',{clienteId:'1',id:'p1',tipo:'Parcial',valor:25});
+  const carteira=recortarCobrancas(montar([principal,parcela]));
+  assert.deepEqual(carteira.ordens.map(o=>o.id),[principal.id]);
+  assert.equal(relatorioCobrancas({...carteira,hoje}).os.centavos,10000);
+  for (const extra of [outro,{clienteId:'2'},{tipo:'Retrabalho'}]){
+    assert.deepEqual(recortarCobrancas(montar([principal,{...parcela,...extra}])).ordens,[]);
+  }
+  assert.deepEqual(recortarCobrancas(montar([parcela])).ordens,[]);
+});
