@@ -1,11 +1,12 @@
 import {lazy,Suspense,useState} from 'react';
 import {Link} from 'react-router-dom';
-import {ArrowUpRight,Network,Mail,MessageCircle} from 'lucide-react';
+import {ArrowUpRight,Network,ReceiptText,Mail,MessageCircle} from 'lucide-react';
+import {SECAO_COBRANCAS} from '../../lib/calc/navegacao-comercial.js';
 import Silk from '../Silk.jsx';
 
 const MapasMentais=lazy(()=>import('./mapas/MapasMentais.jsx'));
 
-export default function CanaisComerciais({emailAtivo,rascunho,usuario,retomar}) {
+export default function CanaisComerciais({podeCobrancas,cobrancasAtivas,emailAtivo,rascunho,usuario,retomar}) {
   const [abrir,setAbrir]=useState(false);
   const podeRetomar=rascunho&&(!emailAtivo||!!retomar);
   function abrirEmail(e){
@@ -14,9 +15,12 @@ export default function CanaisComerciais({emailAtivo,rascunho,usuario,retomar}) 
     retomar();
   }
   return <section aria-label="Atendimento comercial" className="atend sem-impressao">
-    <div className="atend-barra">
+    <div className="atend-barra" data-cobrancas={podeCobrancas||undefined}>
       <div className="atend-marca"><Silk portrait decorative/><div><span>IMPRESILK</span><strong>Central Comercial</strong></div></div>
       <div className="atend-canais">
+        {podeCobrancas&&<Link className="atend-canal atend-cobrancas" to={SECAO_COBRANCAS.caminho} aria-current={cobrancasAtivas?'page':undefined}>
+          <ReceiptText size={19} aria-hidden="true"/><span>{SECAO_COBRANCAS.nome}</span>
+        </Link>}
         <button type="button" className="atend-canal atend-mapas" aria-haspopup="dialog" onClick={()=>setAbrir(true)}><Network size={19} aria-hidden="true"/>Mapas Mentais</button>
         <a className="atend-canal atend-whatsapp" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer"
           title="Abrir WhatsApp Web em outra aba"><MessageCircle size={20} aria-hidden="true"/>WhatsApp Web<ArrowUpRight aria-hidden="true" size={14}/></a>

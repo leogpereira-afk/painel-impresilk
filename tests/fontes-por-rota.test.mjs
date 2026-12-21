@@ -5,6 +5,7 @@ test('início, conta e central não dependem de cargas financeiras',()=>{
   for(const rota of ['/','/acessos','/minha-conta','/backups','/configuracoes']) assert.deepEqual(fontesDaRota(rota),[]);
 });
 test('cobrança carrega títulos e suas ordens; vendas compartilham somente orçamentos',()=>{
+  assert.deepEqual(fontesDaRota('/comercial/cobrancas'),['recebiveis','ordens']);
   assert.deepEqual(fontesDaRota('/comercial/contas-atrasadas'),['recebiveis','ordens']);
   assert.deepEqual(fontesDaRota('/orcamentos/mesa'),['orcamentos']);
   assert.deepEqual(fontesDaRota('/marketing'),['orcamentos']);

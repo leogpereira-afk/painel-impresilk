@@ -7,7 +7,7 @@ import {ENDERECO_DIRETO} from '../src/lib/sistemas.js';
 const require=createRequire(import.meta.url);
 const {build}=createRequire(require.resolve('vite'))('esbuild');
 const SRC=fileURLToPath(new URL('../src/',import.meta.url));
-const paginas=['Comercial','Compromissos','Bancos','GlossarioComercial','ContasAtrasadas','FerramentaBrief','DashboardComercial'];
+const paginas=['Comercial','CobrancasComercial','Compromissos','Bancos','GlossarioComercial','ContasAtrasadas','FerramentaBrief','DashboardComercial'];
 let tela;
 async function renderizar(permissoes,caminho){
   if(!tela){
@@ -58,7 +58,7 @@ test('acesso direto a Dashboard, cobranças ou e-mail comercial sem permissão n
 
 test('navegação completa conserva ordem e só monta a ferramenta selecionada',async()=>{
   const html=await renderizar(['*'],'/comercial/dashboard?aba=produtos&ano=2026');
-  assert.deepEqual(links(html),['https://web.whatsapp.com/','/comercial/email','/comercial','/comercial/compromissos','/comercial/bancos','/comercial/glossario','/comercial/contas-atrasadas','/comercial/brief',`${ENDERECO_DIRETO.compras}#/acompanhamento`,'/comercial/dashboard?aba=produtos&amp;ano=2026']);
+  assert.deepEqual(links(html),['/comercial/cobrancas','https://web.whatsapp.com/','/comercial/email','/comercial','/comercial/compromissos','/comercial/bancos','/comercial/glossario','/comercial/contas-atrasadas','/comercial/brief',`${ENDERECO_DIRETO.compras}#/acompanhamento`,'/comercial/dashboard?aba=produtos&amp;ano=2026']);
   assert.deepEqual([...html.matchAll(/data-tela="([^"]+)"/g)].map(m=>m[1]),['DashboardComercial']);
 });
 
@@ -93,4 +93,18 @@ test('rota desconhecida não abre outra ferramenta silenciosamente',async()=>{
   const html=await renderizar(['*'],'/comercial/inexistente');
   assert.match(html,/Área não encontrada/);
   assert.doesNotMatch(html,/data-tela=/);
+});
+
+test('cobranças e não faturados exige as carteiras já liberadas e aparece só no cabeçalho',async()=>{
+  for (const p of [['orcamentos'],['orcamentos','contas-atrasadas'],['orcamentos','permutas'],['contas-atrasadas','campanhas']]) {
+    const html=await renderizar(p,'/comercial/cobrancas');
+    assert.match(html,/Acesso não liberado/);
+    assert.doesNotMatch(html,/data-tela=|href="\/comercial\/cobrancas"/);
+  }
+  for (const vendas of ['campanhas','permutas','produtos']) {
+    const html=await renderizar(['orcamentos','contas-atrasadas',vendas],'/comercial/cobrancas');
+    assert.match(html,/data-tela="CobrancasComercial"/);
+    assert.equal(links(html).filter(l=>l==='/comercial/cobrancas').length,1);
+    assert.match(html,/atend-cobrancas[^>]+aria-current="page".*Mapas Mentais/s);
+  }
 });

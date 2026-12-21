@@ -22,11 +22,18 @@ export function destinoCentralComercial(pode) {
   return secoesComerciais(pode)[0]?.caminho||null;
 }
 
+export const SECAO_COBRANCAS=Object.freeze({id:'cobrancas',nome:'Cobranças e não faturados',caminho:'/comercial/cobrancas'});
+// As mesmas duas autorizações que a conciliação valida no servidor.
+export function podeVerCobrancas(pode) {
+  return pode('orcamentos') && pode('contas-atrasadas') && ['produtos','permutas','campanhas'].some(pode);
+}
+
 const SECAO_EMAIL=Object.freeze({id:'email',nome:'Meu e-mail',caminho:'/comercial/email',modulo:'orcamentos'});
 
 export function secaoComercialAtual(pathname='') {
   const path=pathname.replace(/\/$/,'');
   // Entrada no cabeçalho, sem duplicar o atalho na barra de seções.
+  if(path===SECAO_COBRANCAS.caminho)return SECAO_COBRANCAS;
   if(path==='/comercial/email')return SECAO_EMAIL;
   return SECOES_COMERCIAIS.find(s=>s.caminho===path)||null;
 }

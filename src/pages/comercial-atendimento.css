@@ -150,3 +150,24 @@
 .com-horarios summary{cursor:pointer;padding:5px 0;font-weight:600}
 .com-horarios[data-aviso="true"] summary{color:#85420c;background:#fff3d9;border-radius:6px;padding:5px 9px}
 .com-horarios[open]{padding-bottom:6px;color:#334155}
+
+/* O novo canal acompanha Mapas Mentais. Em telas menores, os quatro
+   botões formam duas linhas sem deslocar a navegação do Comercial. */
+.atend-canais .atend-cobrancas{color:#73400a;background:#ffe7b6}
+.atend-canais .atend-cobrancas:is(:hover,[aria-current]){background:#fff5e2}
+.atend-cobrancas[aria-current]{box-shadow:inset 0 -3px 0 #e59227}
+.atend-barra[data-cobrancas]{display:grid;grid-template-columns:minmax(0,1fr) auto}
+@container (max-width:1100px){
+  .atend-barra[data-cobrancas] .atend-canais{gap:6px}
+  .atend-barra[data-cobrancas] .atend-canal{padding-inline:9px;gap:6px;font-size:12px}
+  .atend-barra[data-cobrancas] .atend-marca strong{font-size:18px}
+}
+@container (max-width:935px){
+  .atend-barra[data-cobrancas] :is(.atend-marca,.atend-canais){grid-column:1/-1}
+  .atend-barra[data-cobrancas] .atend-canais{display:grid;grid-template-columns:1.55fr 1fr 1.12fr .9fr;width:100%}
+}
+@container (max-width:675px){
+  .atend-barra[data-cobrancas] .atend-canais{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .atend-barra[data-cobrancas] .atend-canal{white-space:normal;flex-direction:row;line-height:1.22;font-size:clamp(11px,3.1cqw,12px);padding:6px;gap:5px;text-align:center}
+  .atend-barra[data-cobrancas] .atend-canal svg:first-child{width:16px}
+}

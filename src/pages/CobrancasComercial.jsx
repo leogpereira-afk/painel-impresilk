@@ -1,0 +1,198 @@
+import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
+import {ArrowDown,ArrowUp,Download,RefreshCw} from 'lucide-react';
+import {useApp} from '../config/store.jsx';
+import {useFiltroCentral} from '../hooks/useFiltroCentral.js';
+import {useFontesCobranca} from '../hooks/useFontesCobranca.js';
+import {diaBrasilia} from '../lib/calc/resumoCarteira.js';
+import {frescor} from '../lib/frescor.js';
+import {relatorioCobrancas} from '../lib/calc/relatorioCobrancas.js';
+import {data,momento,percentual,real,referencia,visaoCobrancas} from '../components/cobranca/visaoCobrancas.js';
+import {getToken} from '../lib/sessao.js';
+import {loadPDFLogo} from '../lib/pdf-logo.mjs';
+import marca from '../assets/brand/logo-color.png';
+import './cobrancas-comercial.css';
+
+function irPara(id){
+  const alvo=document.getElementById('rc-'+id);
+  alvo?.focus({preventScroll:true});
+  alvo?.scrollIntoView({block:'start'});
+}
+
+function Faixas({v}){
+  return <div className="rc-faixas" aria-label="Faixas de atraso">
+    {v.faixas.map(f=><div key={f.nome}><span>{f.nome}</span><b>{real(f.centavos)}</b>
+      <small>{f.quantidade} {f.quantidade===1?'título':'títulos'} · {percentual(f.centavos,v.secoes[0].centavos)}</small>
+      <div><i style={{width:(100*f.centavos/(v.secoes[0].centavos||1))+'%'}}/></div>
+    </div>)}
+  </div>;
+}
+
+function Titulo({s}){
+  return <div className="rc-titulo">
+    <div><h2>{s.nome}</h2><p>{s.subtitulo}</p></div>
+    <div><b>{real(s.centavos)}</b><p>{s.resumo}</p></div>
+  </div>;
+}
+
+function Lista({v,s}){
+  const os=s.chave==='os';
+  const colunas=os?['O.S.','Data O.S.','Dias','Vendedor','Empresa','Saldo sem título']:['Título','O.S. / NF','Empresa','Vencimento','Dias','Valor'];
+  return <section className="rc-bloco" id={'rc-'+s.chave} tabIndex={-1} aria-label={s.nome}>
+    <Titulo s={s}/>
+    {os?<p className="rc-nota">{v.notasOS.join(' ')}</p>:<Faixas v={v}/>}
+    {s.empresas&&<p className="rc-empresas">{s.empresas}</p>}
+    {!s.quantidade?<p className="rc-nota">Nenhum registro para este vendedor.</p>:
+      <table className={'rc-lista '+(os?'rc-os':'rc-titulos')} aria-label={s.nome}>
+        <thead><tr>{colunas.map(c=><th key={c} scope="col">{c}</th>)}</tr></thead>
+        {s.grupos.map((g,i)=><tbody key={i}>
+          <tr className="rc-grupo"><th scope="rowgroup" colSpan={6}>
+            <div><span>{g.titulo} <small>· {g.detalhe}</small></span><b>{real(g.centavos)}</b></div>
+          </th></tr>
+          {g.linhas.map(l=>{
+            const campos=os?[l.numero,data(l.data),l.dias,l.vendedor,l.empresa,real(l.centavos)]:
+              [l.id,referencia(l),l.empresa,data(l.data),l.dias,real(l.centavos)];
+            return <Fragment key={l.id||l.numero}>
+              <tr>{campos.map((x,j)=><td key={j} data-label={colunas[j]}>{x}{j===0&&l.interna&&<strong>Interna</strong>}</td>)}</tr>
+              {l.alerta&&<tr className="rc-alerta"><td colSpan={6}>{l.alerta}</td></tr>}
+            </Fragment>;
+          })}
+        </tbody>)}
+      </table>}
+    <button type="button" className="rc-voltar" onClick={()=>irPara('topo')}><ArrowUp size={14}/>Voltar ao resumo</button>
+  </section>;
+}
+
+function Agenda({s}){
+  return <section className="rc-bloco" id={'rc-'+s.chave} tabIndex={-1} aria-label={s.nome}>
+    <Titulo s={s}/>
+    {!s.quantidade?<p className="rc-nota">Nenhum vencimento neste período.</p>:
+      <table className="rc-lista" aria-label={s.nome}>
+        <thead><tr>{['Vencimento','Título','Cliente','O.S. / NF','Empresa','Valor'].map(c=><th key={c} scope="col">{c}</th>)}</tr></thead>
+        <tbody>{s.linhas.map(l=><Fragment key={l.id}><tr><td data-label="Vencimento">{data(l.data)}</td>
+          <td data-label="Título">{l.id}</td><td data-label="Cliente">{l.cliente}</td><td data-label="O.S. / NF">{referencia(l)}</td>
+          <td data-label="Empresa">{l.empresa}</td><td data-label="Valor">{real(l.centavos)}</td></tr>
+          {l.alerta&&<tr className="rc-alerta"><td colSpan={6}>{l.alerta}</td></tr>}
+        </Fragment>)}</tbody>
+      </table>}
+  </section>;
+}
+
+function Resumo({v}){
+  return <section className="rc-bloco rc-final" id="rc-resumo" tabIndex={-1} aria-label="Resumo de cobranças">
+    <div className="rc-titulo"><h2>Resumo de cobranças</h2><div><b>{real(v.soma)}</b><p>Vencidos e não faturados</p></div></div>
+    <div className="rc-dupla">{v.secoes.slice(0,2).map(s=><div key={s.chave}><h3>{s.nome} · 10 maiores saldos</h3>
+      {s.grupos.slice(0,10).map(g=><p key={g.titulo}><span>{g.titulo}</span><b>{real(g.centavos)}</b></p>)}
+      {!s.quantidade&&<p>Sem registros.</p>}</div>)}</div>
+    <h3>Movimentações entre atualizações</h3>
+    {!v.comparativo.length?<p className="rc-nota">Na próxima sincronização, você verá o que mudou desde a abertura deste relatório.</p>:
+      <><p className="rc-nota">{momento(v.anteriorEm)} até {momento(v.em)} · Uma saída da lista, por si só, não comprova pagamento.</p>
+        <div className="rc-rolagem"><table><thead><tr><th>Grupo</th><th>Anterior</th><th>Atual</th><th>Variação</th></tr></thead>
+          <tbody>{v.comparativo.map(c=><tr key={c.chave}><td>{c.nome}</td><td>{real(c.antes)}</td><td>{real(c.depois)}</td><td>{real(c.depois-c.antes)}</td></tr>)}</tbody>
+        </table></div>
+        {v.movimentos.map((m,i)=><p className="rc-nota" key={i}>{m.grupo} · {m.ref} · {m.cliente} · {real(m.centavos)} · {m.motivo}</p>)}
+        {!v.movimentos.length&&<p className="rc-nota">Sem alterações neste período.</p>}
+      </>}
+    <button className="rc-voltar" type="button" onClick={()=>irPara('topo')}><ArrowUp size={14}/>Voltar ao resumo</button>
+  </section>;
+}
+
+function Baixar({visao,desabilitado}){
+  const [gerando,gerar]=useState(false);
+  const [erro,avisar]=useState(false);
+  const leitura=useRef(null);
+  useEffect(()=>{avisar(false);gerar(false);return ()=>{leitura.current=null;};},[visao,desabilitado]);
+  async function baixar(){
+    const id={}, token=getToken();
+    leitura.current=id;
+    gerar(true);avisar(false);
+    try{
+      const [{pdfComercial},logo]=await Promise.all([import('../components/cobranca/pdfComercial.js'),loadPDFLogo(marca).catch(()=>null)]);
+      if(leitura.current!==id||token!==getToken())return;
+      const url=URL.createObjectURL(new Blob([pdfComercial(visao,logo)],{type:'application/pdf'}));
+      const a=document.createElement('a');
+      try{
+        a.href=url;
+        a.download='Impresilk-Cobrancas-'+visao.hoje+(visao.simulacao?'-demonstracao':'')+'.pdf';
+        document.body.append(a);a.click();
+      }finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+    }catch{if(leitura.current===id)avisar(true);}
+    finally{if(leitura.current===id)gerar(false);}
+  }
+  return <><button className="rc-pdf" type="button" onClick={baixar} disabled={!visao||desabilitado||gerando}>
+    <Download size={16}/>{gerando?'Gerando PDF…':'Salvar PDF'}</button>{erro&&<small role="alert">Não foi possível gerar o PDF. Tente novamente.</small>}</>;
+}
+
+export default function CobrancasComercial(){
+  const {dados,frescorDe,pronto,carregando,recarregar,modoDemo,erro,fontesNegadas,fontesQueFalharam}=useApp();
+  const [vendedor,escolher]=useFiltroCentral('cobrancas:vendedor','');
+  const [agora,relogio]=useState(Date.now);
+  useEffect(()=>{const t=setInterval(()=>relogio(Date.now()),60000);return ()=>clearInterval(t);},[]);
+  const hoje=diaBrasilia(new Date(agora));
+  const atualizadoEm=frescorDe('contas-atrasadas'), ordensEm=frescorDe('produtos');
+  const habilitado=pronto&&!erro&&!fontesNegadas.length&&!fontesQueFalharam.length;
+  const fontes=useFontesCobranca({habilitado,dados,recarregar,carregando,atualizadoEm,ordensEm});
+  const {resposta}=fontes;
+  // Mudança de lote durante a leitura impede cruzar parcelas de momentos diferentes.
+  const divergente=!!resposta && (Date.parse(resposta.atualizadoEm)!==Date.parse(atualizadoEm)||
+    Date.parse(resposta.ordensEm)!==Date.parse(ordensEm)||!Number.isFinite(Date.parse(resposta.pagosEm)));
+  const tentativa=useRef('');
+  useEffect(()=>{
+    const lote=atualizadoEm+'|'+ordensEm;
+    if(divergente&&!carregando&&tentativa.current!==lote){
+      tentativa.current=lote;
+      recarregar(true,{automatica:true});
+    }
+  },[divergente,carregando,atualizadoEm,ordensEm,recarregar]);
+  const semStatus=!!resposta&&!resposta.cobranca?.entregasPorId;
+  const falha=fontesNegadas.length||fontes.negado?'Acesso à carteira de cobranças indisponível.':
+    erro||fontesQueFalharam.length||fontes.erro?'Não foi possível atualizar todas as fontes. Confira a conexão e tente novamente.':
+      semStatus?'Não foi possível verificar as O.S. canceladas. Atualize antes de consultar os saldos.':
+      divergente?'O Mubisys está sincronizando os dados. Atualize para conferir a nova posição.':'';
+  const em=[atualizadoEm,ordensEm,resposta?.pagosEm].sort((a,b)=>Date.parse(a)-Date.parse(b))[0];
+  const desatualizado=frescor(em,agora)?.velho;
+  const base=useMemo(()=>!falha&&habilitado&&resposta?{hoje,em,ordens:dados.ordens,recebiveis:dados.recebiveis,resposta}:null,
+    [falha,habilitado,resposta,hoje,em,dados]);
+  // A primeira leitura desta tela fica só em memória. A carteira é recalculada
+  // para o mesmo vendedor nos dois horários, inclusive quando o filtro muda.
+  const [inicial,guardar]=useState(null);
+  useEffect(()=>{
+    if(falha)guardar(null);
+    else if(base&&!inicial)guardar(base);
+  },[base,inicial,falha]);
+  const atual=useMemo(()=>base&&relatorioCobrancas({...base,vendedor}),[base,vendedor]);
+  const anterior=useMemo(()=>inicial&&base&&Date.parse(inicial.em)<Date.parse(base.em)?
+    relatorioCobrancas({...inicial,vendedor}):null,[inicial,base,vendedor]);
+  const visao=useMemo(()=>atual&&visaoCobrancas(atual,{em,anterior,anteriorEm:inicial?.em,simulacao:modoDemo,
+    avisos:desatualizado?['Sincronização atrasada. Confira os saldos no Mubisys antes de cobrar.']:[],
+    baixas:resposta?.cobranca?.recuperacoes||[]}),[atual,em,anterior,inicial,modoDemo,desatualizado,resposta]);
+  const ocupado=carregando||fontes.carregando;
+  return <div className="rc" tabIndex={-1} id="rc-topo">
+    <div className="rc-topo">
+      <div><h1>Cobranças e não faturados</h1>
+        <p role="status">{modoDemo?'Demonstração · ':''}{ocupado?'Atualizando…':visao?'Mubisys · '+momento(em)+' BRT':'Consulta indisponível'}</p>
+      </div>
+      <div className="rc-controles">
+        <label>Vendedor<select value={vendedor} onChange={e=>escolher(e.target.value)} disabled={!atual||ocupado}>
+          <option value="">Todos os vendedores</option>
+          {vendedor&&!atual?.vendedores.includes(vendedor)&&<option value={vendedor}>{vendedor}</option>}
+          {atual?.vendedores.map(n=><option key={n}>{n}</option>)}</select></label>
+        <button title="Atualizar cobranças" aria-label="Atualizar cobranças" type="button" disabled={ocupado}
+          onClick={()=>fontes.atualizar('manual')}><RefreshCw size={16}/></button>
+        <Baixar visao={visao} desabilitado={ocupado}/>
+      </div>
+    </div>
+    {falha&&!ocupado&&<div role="alert" className="rc-aviso">{falha}</div>}
+    {!visao&&!falha&&<p className="rc-nota" role="status">Conferindo títulos, pagamentos e ordens de serviço…</p>}
+    {visao&&<>
+      {!!visao.avisos.length&&<p role="status" className="rc-aviso">{visao.avisos.join(' ')}</p>}
+      <nav className="rc-totais" aria-label="Ir para uma seção do relatório">
+        {visao.secoes.map(s=><button type="button" key={s.chave} onClick={()=>irPara(s.chave)}>
+          <span>{s.nome} <ArrowDown size={14}/></span><b>{real(s.centavos)}</b><small>{s.resumo}</small></button>)}
+      </nav>
+      <Lista v={visao} s={visao.secoes[0]}/>
+      <Lista v={visao} s={visao.secoes[1]}/>
+      {visao.porDia.map(s=><Agenda s={s} key={s.chave}/>)}
+      <Resumo v={visao}/>
+    </>}
+  </div>;
+}

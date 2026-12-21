@@ -120,6 +120,7 @@ function montarRecebivel(r, i, baixas) {
       valor_pagamento: baixas.canceladas ? 0 : r.valor_pagamento });
   return {
     id: String(r.id ?? `rec-${i}`),
+    ...empresaDaOrigem(r),
     cliente: String(r.origem || "Cliente"),
     cnpj: String(r.origem_cnpj || ""),
     nf: String(r.numero_nota_fiscal || ""),

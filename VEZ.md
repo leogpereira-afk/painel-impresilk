@@ -1,3 +1,7 @@
+## Comercial · Cobranças e não faturados · codex · 20/12/2026
+
+Publicação autorizada pelo dono após os testes. Atalho ao lado de Mapas Mentais, títulos vencidos antes das ordens sem recebimento, filtro de vendedor e PDF do mesmo recorte. Consultas protegidas e somente leitura. Preservar as demais áreas, os históricos e a vez registrada abaixo.
+
 ## Patrimônio · Ano dos veículos · codex · 19/12/2026
 
 Exibir o ano cadastrado junto ao nome em Carros, no relatório de impressão e no cabeçalho de Veículos em Documentos & Seguros. Mostrar fabricação/modelo quando houver o par e indicar “Ano a confirmar” quando estiver vazio, sem inferir o ano pelo nome ou pelo licenciamento. Preservar placas, CRLV, permissões e os cadastros. Validar a interface local antes da publicação.

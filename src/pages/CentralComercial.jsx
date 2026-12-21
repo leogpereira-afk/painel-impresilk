@@ -2,7 +2,7 @@ import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {Link,Navigate,useLocation,useNavigate} from 'react-router-dom';
 import {LayoutDashboard,CalendarCheck,Landmark,BookOpen,Clock3,ClipboardList,ShoppingCart,ChartNoAxesCombined,LockKeyhole} from 'lucide-react';
 import {podeAbrir} from '../lib/sessao.js';
-import {secoesComerciais,secaoComercialAtual,destinoSecaoComercial,destinoComercialLegado} from '../lib/calc/navegacao-comercial.js';
+import {podeVerCobrancas,secoesComerciais,secaoComercialAtual,destinoSecaoComercial,destinoComercialLegado} from '../lib/calc/navegacao-comercial.js';
 import GuardaDeRota from '../components/GuardaDeRota.jsx';
 import {AtalhosNfContext} from '../hooks/atalhosNfContext.js';
 import {FiltrosCentralContext} from '../hooks/useFiltroCentral.js';
@@ -18,6 +18,7 @@ const Comercial=lazy(()=>import('./Comercial.jsx'));
 const Compromissos=lazy(()=>import('./Compromissos.jsx'));
 const Bancos=lazy(()=>import('./Bancos.jsx'));
 const GlossarioComercial=lazy(()=>import('./GlossarioComercial.jsx'));
+const CobrancasComercial=lazy(()=>import('./CobrancasComercial.jsx'));
 const ContasAtrasadas=lazy(()=>import('./ContasAtrasadas.jsx'));
 const FerramentaBrief=lazy(()=>import('./FerramentaBrief.jsx'));
 const DashboardComercial=lazy(()=>import('./DashboardComercial.jsx'));
@@ -31,6 +32,7 @@ function TelaAtiva({secao,sessao}) {
     case 'compromissos':return <Compromissos/>;
     case 'bancos':return <Bancos/>;
     case 'glossario':return <GlossarioComercial sessao={sessao}/>;
+    case 'cobrancas':return <CobrancasComercial/>;
     case 'contas-atrasadas':return <ContasAtrasadas/>;
     case 'brief':return <FerramentaBrief tipo="brief" integrada/>;
     case 'dashboard':return <DashboardComercial sessao={sessao}/>;
@@ -49,7 +51,8 @@ function CentralComercialTela({sessao}) {
   const secoes=secoesComerciais(m=>podeAbrir(m,sessao));
   const secao=secaoComercialAtual(location.pathname);
   const podeEmail=Boolean(sessao?.usuario&&podeAbrir('orcamentos',sessao));
-  const permitida=secao?.id==='email'?podeEmail:secao&&secoes.some(s=>s.id===secao.id);
+  const podeCobrancas=podeVerCobrancas(m=>podeAbrir(m,sessao));
+  const permitida=secao?.id==='cobrancas'?podeCobrancas:secao?.id==='email'?podeEmail:secao&&secoes.some(s=>s.id===secao.id);
   const navegar=useNavigate();
   const editor=useRascunhoEmail(sessao?.usuario);
   const {rascunho}=editor;
@@ -89,7 +92,7 @@ function CentralComercialTela({sessao}) {
   // Uma pessoa só com Bancos entra diretamente em Bancos; não ganha Orçamentos.
   if(secao?.id==='visao-geral'&&!permitida)return <Navigate to={secoes[0]?.caminho||'/'} replace/>;
   return <div className="central-comercial">
-    {permitida&&podeEmail&&<CanaisComerciais usuario={sessao.usuario} emailAtivo={secao.id==='email'} rascunho={!!rascunho} retomar={retomarNoTopo}/>}
+    {permitida&&podeEmail&&<CanaisComerciais podeCobrancas={podeCobrancas} cobrancasAtivas={secao.id==='cobrancas'} usuario={sessao.usuario} emailAtivo={secao.id==='email'} rascunho={!!rascunho} retomar={retomarNoTopo}/>}
     <nav className="central-comercial__nav sem-impressao" aria-label="Central Comercial">
       {secoes.map(s=>{const Icone=ICONES[s.icone];return <Link key={s.id} to={s.id===secao?.id?`${s.caminho}${location.search}${location.hash}`:destinoSecaoComercial(s,memoria.current)}
         className={`central-comercial__link central-comercial__link--${s.id}`}

@@ -2,6 +2,7 @@ const COBRANCAS = Object.freeze(['recebiveis', 'ordens']);
 const VENDAS = Object.freeze(['orcamentos']);
 // Apenas as telas que calculam números do ERP pedem suas fontes.
 export const FONTES_POR_ROTA = Object.freeze({
+  '/comercial/cobrancas': COBRANCAS,
   '/comercial/contas-atrasadas': COBRANCAS,
   '/orcamentos/mesa': VENDAS,
   '/marketing': VENDAS,
