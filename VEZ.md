@@ -1,3 +1,7 @@
+## Financeiro · taxas registradas e consulta delegada · codex · 21/12/2026
+
+Conferir os títulos das duas empresas e publicar as taxas baixadas na conta 2.10.5 do Mubisys. A conferência por lote segue a identificação da adquirente e do crédito OFX. Concessão de consulta e cartões autorizada pelo dono para uma conta nominal ativa, vinculada pelo ID da conta central.
+
 ## Comercial · O.S. pagas fora dos não faturados · cursor · 21/12/2026
 
 Trabalho em paralelo, pedido pelo dono, sem tomar a vez do Financeiro. Tirar da lista de não faturados as O.S. que o ERP já marca como pagas, alinhando totais, resumo e PDF. Sem publicação, sem merge e sem alteração de dados.

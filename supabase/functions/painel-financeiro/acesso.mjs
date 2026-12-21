@@ -64,26 +64,35 @@ export async function autorizar(sb, sessao, usuarioDirecao) {
   const possui = id => titular || [sessao.perms,painel?.permissoes,papel.permissoes]
     .every(lista => Array.isArray(lista) && lista.includes(id));
   if (!possui('financeiro')) negar();
-  if (!titular) await conferirLotacao(sb, ficha, conta.colaborador_id, rh);
+  // A Direção pode delegar consulta a uma conta específica. A autorização
+  // privada fica vinculada ao ID da conta central, com escopo de consulta.
+  const delegacao = titular ? null : await ler(sb.from('painel_registros').select('registro')
+    .eq('colecao','financeiro_delegacoes').eq('id',String(conta.id)).maybeSingle());
+  const consultaDelegada = delegacao?.registro?.ativo === true;
+  if (!titular) await conferirVinculoRh(sb, ficha, conta.colaborador_id, rh, consultaDelegada);
   return {
     contaId:conta.id, fichaId:conta.colaborador_id,
-    acesso:{ usuario, pessoas:possui('financeiro-pessoas'), fiscal:possui('financeiro-fiscal'),
-      conferencia:possui('financeiro-conferencia'), exportar:possui('financeiro-exportar'),
-      documentos:possui('financeiro-documentos') || possui('documentos'), bancos:possui('bancos') },
+    acesso:{ usuario, pessoas:!consultaDelegada && possui('financeiro-pessoas'),
+      fiscal:!consultaDelegada && possui('financeiro-fiscal'),
+      conferencia:possui('financeiro-conferencia'), exportar:!consultaDelegada && possui('financeiro-exportar'),
+      documentos:!consultaDelegada && (possui('financeiro-documentos') || possui('documentos')),
+      bancos:!consultaDelegada && possui('bancos') },
   };
 }
 
-async function conferirLotacao(sb, ficha, colaboradorId, rh) {
+async function conferirVinculoRh(sb, ficha, colaboradorId, rh, consultaDelegada) {
   if (!texto(rh?.area) || !texto(rh?.situacao) || ['inativo','abandono'].includes(rh.situacao) ||
       rh.saida || !empresa(rh.empresa)) negar();
   const [area, status, versao] = await Promise.all([
-    ficha('areas', rh.area, 'nome:registro->>nome'),
+    consultaDelegada ? null : ficha('areas', rh.area, 'nome:registro->>nome'),
     ficha('status', rh.situacao, 'ativo:registro->>contaComoAtivo'),
-    ler(sb.from('painel_organograma_versoes').select('versao,documento')
+    consultaDelegada ? null : ler(sb.from('painel_organograma_versoes').select('versao,documento')
       .order('versao',{ascending:false}).limit(1).maybeSingle()),
   ]);
+  if (String(status?.ativo) !== 'true') negar();
+  if (consultaDelegada) return;
   const mapa = versao?.documento;
-  if (String(status?.ativo) !== 'true' || mapa?.schema !== 1 || !Array.isArray(mapa.setores) ||
+  if (mapa?.schema !== 1 || !Array.isArray(mapa.setores) ||
       !Array.isArray(mapa.pessoas) || !Array.isArray(mapa.fora) || mapa.fora.includes(colaboradorId)) negar();
   const setores = mapa.setores.filter(s=>s?.id==='financeiro');
   const membros = mapa.pessoas.filter(p=>p?.id===colaboradorId);

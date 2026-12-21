@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Calculator, ChevronRight, ChevronDown, FileText } from 'lucide-react';
 import { moedaCheia, pct, dataLonga, paraNumero } from '../../lib/format.js';
 import { resumoCartoes, liquidoEsperado } from '../../lib/financeiro/cartoes.js';
+import { em, entre, somar } from '../../lib/financeiro/operacao.js';
 
 const brl = v => Number.isFinite(v) ? moedaCheia(v) : 'A conferir';
 const percentual = v => Number.isFinite(v) ? pct(v,2) : 'Sem base';
@@ -70,6 +71,27 @@ function Detalhe({l,abrirArquivo}) {
   </div>;
 }
 
+function TaxasMubisys({dados,periodo,empresa}) {
+  const {corte,taxasCartao=[]} = dados;
+  const mes = corte ? {inicio:corte.slice(0,7)+'-01',fim:corte} : null;
+  const empresas = empresa==='todas' ? ['impresilk','universo'] : [empresa];
+  return <section className="fin-box space-y-3">
+    <h2>Taxas baixadas no Mubisys</h2>
+    <p className="fin-muted">Conta 2.10.5 · Juros de cartão de crédito · Baixas com histórico confirmado.</p>
+    {mes ? <div className="fin-scroll"><table>
+      <thead><tr><th>Empresa</th><th className="fin-money">Período selecionado</th><th className="fin-money">Mês da coleta até {dataLonga(corte)}</th></tr></thead>
+      <tbody>{empresas.map(e=>{
+        const taxas=taxasCartao.filter(t=>t.empresa===e);
+        const selecionadas=taxas.filter(t=>periodo && entre(t.data,periodo));
+        const mensais=taxas.filter(t=>entre(t.data,mes));
+        return <tr key={e}><td>{em(e)}</td>
+          <td className="fin-money">{brl(somar(selecionadas,'valor',true))}<small>{selecionadas.length} baixas</small></td>
+          <td className="fin-money">{brl(somar(mensais,'valor',true))}<small>{mensais.length} baixas</small></td></tr>;
+      })}</tbody>
+    </table></div> : <p className="fin-note">Aguardando a posição diária do Mubisys para consultar as taxas baixadas.</p>}
+  </section>;
+}
+
 export default function Cartoes({dados,busca,periodo,empresa,banco,foco,abrirArquivo}) {
   const [aberto,setAberto] = useState(foco);
   const [filtros,setFiltros] = useState({});
@@ -83,6 +105,7 @@ export default function Cartoes({dados,busca,periodo,empresa,banco,foco,abrirArq
   const lotes = (pendentes ? resumo.pendentes : resumo.lotes).filter(l=>
     Object.entries(filtros).every(([k,v])=> !v || String(valor(l,k))===v));
   return <div className="space-y-4">
+    <TaxasMubisys dados={dados} periodo={periodo} empresa={empresa}/>
     <div className="fin-box">
       <h2>Da venda ao extrato</h2>
       <div className="fin-grid mt-3">
@@ -99,7 +122,7 @@ export default function Cartoes({dados,busca,periodo,empresa,banco,foco,abrirArq
           <button className="fin-btn" onClick={()=>{setFiltros({});setPendentes(false);}}>Limpar filtros</button>
         </div>
       </div>
-      {!resumo.lotes.length ? <div className="fin-note">Sem dados de lotes neste recorte. Confira os filtros e a disponibilidade dos demonstrativos e extratos.</div> : <>
+      {!resumo.lotes.length ? <div className="fin-note">Nenhum lote disponível no recorte. A conferência depende do demonstrativo da adquirente, do NSU e do crédito vinculado no OFX.</div> : <>
         <div className="grid gap-2 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
           {Object.entries(campos).map(([k,titulo])=><label key={k} className="min-w-0">
             <span className="fin-muted block mb-1">{titulo}</span>

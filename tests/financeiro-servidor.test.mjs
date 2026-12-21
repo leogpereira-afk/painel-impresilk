@@ -87,7 +87,7 @@ function ambiente(perms = permissoes) {
       origem('documentos_requisitos','req',{estado:'aplicavel',categoria:'CRLV / licenciamento',titularId:'i',documentoId:'crlv-a'}),
     ],
   };
-  const chamadas = [], arquivos = [], logs = [];
+  const chamadas = [], colecoesConsultadas = [], arquivos = [], logs = [];
   const op = {revogado:false};
   const sb = {
     rpc:async (nome,params) => {
@@ -118,7 +118,11 @@ function ambiente(perms = permissoes) {
         select(){return q;},
         order(){return q;},
         limit(n){linhas=linhas.slice(0,n);return q;},
-        eq(c,v){linhas=linhas.filter(r=>r[c]===v);return q;},
+        eq(c,v){
+          if (tabela==='painel_registros' && c==='colecao') colecoesConsultadas.push(v);
+          linhas=linhas.filter(r=>r[c]===v);
+          return q;
+        },
         range(i,j){linhas=linhas.slice(i,j+1);return q;},
         maybeSingle:async()=>({data:linhas[0]||null,error:linhas.length>1}),
         then(cb){return Promise.resolve({data:linhas,count:linhas.length}).then(cb);},
@@ -134,7 +138,7 @@ function ambiente(perms = permissoes) {
     return atender(new Request('https://teste.invalid',{method:'POST',
       headers:{Authorization:'Bearer '+token,...opcoes.headers},body:JSON.stringify(body)}));
   };
-  return {op,banco,arquivos,chamadas,logs,chamar,atender};
+  return {op,banco,arquivos,chamadas,colecoesConsultadas,logs,chamar,atender};
 }
 
 test('recusa senha provisória, vínculo inexistente, área errada, papel ausente, expiração e acesso geral', async () => {
@@ -187,6 +191,56 @@ test('somente a Direção titular ativa tem acesso completo sem fazer parte do s
   e.banco.acesso_papel[0].ativo=true;
   e.op.revogado=true;
   assert.equal((await e.chamar(acesso,sessao)).status,403);
+});
+
+test('delegação nominal fora do setor dá consulta e cartões à conta ativa indicada', async () => {
+  const e = ambiente();
+  e.banco.registros[1].nome = 'Gestão';
+  e.banco.painel_organograma_versoes[0].documento.pessoas[0].setorId = 'comercial';
+  e.banco.painel_registros.push({colecao:'financeiro_delegacoes',id:'outra-conta',registro:{ativo:true}});
+  assert.equal((await e.chamar(acesso)).status,403);
+
+  const delegacao = {colecao:'financeiro_delegacoes',id:'conta1',registro:{ativo:true}};
+  e.banco.painel_registros.push(delegacao);
+  const resp = await e.chamar(acesso);
+  assert.equal(resp.status,200);
+  assert.deepEqual((await resp.json()).acesso,{
+    usuario,pessoas:false,fiscal:false,conferencia:true,exportar:false,documentos:false,bancos:false,
+  });
+  const dados = await (await e.chamar()).json();
+  assert.doesNotMatch(JSON.stringify(dados),/RESTRITO-FOLHA|RESTRITO-DADOS|CONTEUDO-PRIVADO/);
+  assert.equal((await e.chamar(baixar)).status,403);
+  assert.equal((await e.chamar(acesso,{perms:['*']})).status,403);
+  e.banco.registros[2].ativo = 'false';
+  assert.equal((await e.chamar(acesso)).status,403);
+  e.banco.registros[2].ativo = 'true';
+  delegacao.registro.ativo = false;
+  assert.equal((await e.chamar(acesso)).status,403);
+});
+
+test('taxas do ERP usam a baixa confirmada da conta original e respeitam empresa e permissão', async () => {
+  const e = ambiente(['financeiro','financeiro-conferencia']);
+  const fonte = lote();
+  const base = fonte.financeiro.pagar[0];
+  const taxa = (id,empresa,valor,extra={})=>({...base,id,empresa,contaERP:'2.10.5',historico:true,
+    pagamentos:[{id:'baixa-'+id,data,valor}],...extra});
+  fonte.financeiro.pagar.push(
+    taxa('taxa-i','Impresilk',6.28),
+    taxa('taxa-u','Universo',14.59),
+    taxa('incerta','Impresilk',999,{apurar:true}),
+    taxa('sem-historico','Impresilk',999,{historico:false}),
+    taxa('outra','Impresilk',999,{contaERP:'2.10.7'}),
+  );
+  e.banco.dre_analises_diarias[0].pacote=gzipSync(JSON.stringify({ok:true,fonte})).toString('base64');
+  const resp = await e.chamar({acao:'consulta',empresa:'todas'});
+  assert.equal(resp.status,200);
+  const dados = await resp.json();
+  assert.deepEqual(dados.taxasCartao.map(t=>[t.empresa,t.valor]),[['impresilk',6.28],['universo',14.59]]);
+  assert.deepEqual(dados.cartoes,[]);
+  const recorte = await (await e.chamar(consulta)).json();
+  assert.deepEqual(recorte.taxasCartao.map(t=>t.empresa),['impresilk']);
+  const restrito = await (await e.chamar(consulta,{perms:['financeiro']})).json();
+  assert.deepEqual(restrito.taxasCartao,[]);
 });
 
 test('Gestão exige lotação financeira ativa por ID e cargo cadastrado no RH. Gestores e RH isolados ficam de fora',async()=>{
@@ -250,7 +304,9 @@ test('projeção básica elimina folha e seus títulos, fiscais, documentos e co
   assert.equal(d.titulos[1].vendedor,'Vendedora de teste');
   assert.deepEqual([d.vendas[0].valor,d.vendas[0].margem],[96,66]);
   assert.doesNotMatch(JSON.stringify(d),/RESTRITO|CONTEUDO-PRIVADO|OUTRA-EMPRESA|NFe 123|TITULAR-DRE/);
-  assert.ok(!e.chamadas.some(k=>['painel_fiscal_meses','painel_cache','painel_registros'].includes(k)));
+  assert.ok(!e.chamadas.some(k=>['painel_fiscal_meses','painel_cache'].includes(k)));
+  assert.equal(e.chamadas.filter(k=>k==='painel_registros').length,e.colecoesConsultadas.length);
+  assert.ok(e.colecoesConsultadas.every(k=>k==='financeiro_delegacoes'));
   assert.equal((await e.chamar(baixar)).status,403);
   assert.equal(e.arquivos.length,0);
 });

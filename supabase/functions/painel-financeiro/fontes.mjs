@@ -93,6 +93,16 @@ function projetarEventos(rh, recorte, pagar, corte) {
   return [...eventos,...custos.values()];
 }
 
+function projetarTaxasCartao(pagar, recorte, corte) {
+  return pagar.flatMap(t => {
+    const origem = empresa(t.empresa);
+    if (!inclui(recorte, origem) || t.contaERP !== '2.10.5' || t.historico !== true || t.apurar === true) return [];
+    return t.pagamentos.filter(b => b.data <= corte && b.valor !== 0).map(b => ({
+      id:id(b.id), tituloId:id(t.id), empresa:origem, data:b.data, valor:b.valor,
+    }));
+  });
+}
+
 export function recortarLote(d, recorte, acesso) {
   const {financeiro:fin,comercial,rh} = d;
   exigir(fin.receber.length && fin.pagar.length && Array.isArray(comercial.ordens) &&
@@ -170,7 +180,8 @@ export function recortarLote(d, recorte, acesso) {
     'Devoluções e meios de pagamento sem vínculo individual completo.' +
     (acesso.pessoas ? '' : ' Títulos de pessoal e fornecedores sem identificação segura ficam restritos.'),em)];
   if (acesso.pessoas) fontes.push(fonte('RH','parcial','Baixas por ID. Pendências não são pagamentos. Custos patronais sem vínculo individual ficam fora.',em));
-  return {titulos,vendas,notas,eventos,fontes,corte:d.data};
+  const taxasCartao = acesso.conferencia ? projetarTaxasCartao(fin.pagar,recorte,d.data) : [];
+  return {titulos,vendas,notas,eventos,taxasCartao,fontes,corte:d.data};
 }
 
 async function carteiraParcial(sb, recorte, acesso) {
@@ -227,10 +238,10 @@ export async function consultarFontes(sb, recorte, acesso) {
       .catch(() => ausente('Mubisys','Não foi possível comprovar a posição diária do ERP.')),
     acesso.fiscal && fiscal(sb,recorte).catch(() => ausente('Fiscal','Histórico fiscal indisponível.')),
     acesso.bancos && bancos(sb,recorte).catch(() => ausente('Bancos','Cadastro de contas indisponível.')),
-    acesso.conferencia && ausente('Cartões','Faltam lotes de adquirente, NSU e crédito OFX vinculados.'),
+    acesso.conferencia && ausente('Conciliação de cartões','Aguardando lotes das adquirentes, NSU e créditos OFX vinculados.'),
     ausente('Protestos','Sem confirmação de cartório. Atraso não comprova protesto.'),
   ]);
-  const resultado = {titulos:[],vendas:[],eventos:[],notas:[],empresas:[],bancos:[],cartoes:[],regras:[],protestos:[],fontes:[]};
+  const resultado = {titulos:[],vendas:[],eventos:[],notas:[],empresas:[],bancos:[],cartoes:[],taxasCartao:[],regras:[],protestos:[],fontes:[]};
   for (const lote of lotes.filter(Boolean)) {
     const {fontes,...campos} = lote;
     Object.assign(resultado,campos);
