@@ -8,6 +8,7 @@ import {frescor} from '../lib/frescor.js';
 import {relatorioCobrancas} from '../lib/calc/relatorioCobrancas.js';
 import {data,momento,percentual,real,referencia,visaoCobrancas} from '../components/cobranca/visaoCobrancas.js';
 import {getToken} from '../lib/sessao.js';
+import {mesmoEscopoCobranca} from '../lib/escopo-cobranca.js';
 import {loadPDFLogo} from '../lib/pdf-logo.mjs';
 import marca from '../assets/brand/logo-color.png';
 import './cobrancas-comercial.css';
@@ -124,7 +125,7 @@ function Baixar({visao,desabilitado}){
 
 export default function CobrancasComercial(){
   const {dados,frescorDe,pronto,carregando,recarregar,modoDemo,erro,fontesNegadas,fontesQueFalharam}=useApp();
-  const [vendedor,escolher]=useFiltroCentral('cobrancas:vendedor','');
+  const [filtro,escolher]=useFiltroCentral('cobrancas:vendedor','');
   const [agora,relogio]=useState(Date.now);
   useEffect(()=>{const t=setInterval(()=>relogio(Date.now()),60000);return ()=>clearInterval(t);},[]);
   const hoje=diaBrasilia(new Date(agora));
@@ -132,6 +133,10 @@ export default function CobrancasComercial(){
   const habilitado=pronto&&!erro&&!fontesNegadas.length&&!fontesQueFalharam.length;
   const fontes=useFontesCobranca({habilitado,dados,recarregar,carregando,atualizadoEm,ordensEm});
   const {resposta}=fontes;
+  // O servidor limita as três leituras. O filtro guardado só tem efeito
+  // na visão geral, nunca substitui o vínculo individual.
+  const escopo=mesmoEscopoCobranca(dados?.escopoCobranca,resposta?.escopoCobranca)?dados.escopoCobranca:null;
+  const vendedor=escopo?.tipo==='individual'?escopo.vendedor:filtro;
   // Mudança de lote durante a leitura impede cruzar parcelas de momentos diferentes.
   const divergente=!!resposta && (Date.parse(resposta.atualizadoEm)!==Date.parse(atualizadoEm)||
     Date.parse(resposta.ordensEm)!==Date.parse(ordensEm)||!Number.isFinite(Date.parse(resposta.pagosEm)));
@@ -146,19 +151,23 @@ export default function CobrancasComercial(){
   const semStatus=!!resposta&&!resposta.cobranca?.entregasPorId;
   const falha=fontesNegadas.length||fontes.negado?'Acesso à carteira de cobranças indisponível.':
     erro||fontesQueFalharam.length||fontes.erro?'Não foi possível atualizar todas as fontes. Confira a conexão e tente novamente.':
+      resposta&&!escopo?'Não foi possível confirmar sua carteira. Atualize para tentar novamente.':
       semStatus?'Não foi possível verificar as O.S. canceladas. Atualize antes de consultar os saldos.':
       divergente?'O Mubisys está sincronizando os dados. Atualize para conferir a nova posição.':'';
   const em=[atualizadoEm,ordensEm,resposta?.pagosEm].sort((a,b)=>Date.parse(a)-Date.parse(b))[0];
   const desatualizado=frescor(em,agora)?.velho;
-  const base=useMemo(()=>!falha&&habilitado&&resposta?{hoje,em,ordens:dados.ordens,recebiveis:dados.recebiveis,resposta}:null,
-    [falha,habilitado,resposta,hoje,em,dados]);
+  const base=useMemo(()=>!falha&&habilitado&&escopo?{hoje,em,ordens:dados.ordens,recebiveis:dados.recebiveis,resposta}:null,
+    [falha,habilitado,escopo,resposta,hoje,em,dados]);
   // A primeira leitura desta tela fica só em memória. A carteira é recalculada
   // para o mesmo vendedor nos dois horários, inclusive quando o filtro muda.
-  const [inicial,guardar]=useState(null);
+  const [referenciaInicial,guardar]=useState(null);
+  const sessao=getToken();
+  const inicial=referenciaInicial?.sessao===sessao&&mesmoEscopoCobranca(escopo,referenciaInicial?.escopo)
+    ? referenciaInicial.base : null;
   useEffect(()=>{
-    if(falha)guardar(null);
-    else if(base&&!inicial)guardar(base);
-  },[base,inicial,falha]);
+    if(falha||!habilitado)guardar(null);
+    else if(base&&!inicial)guardar({base,escopo,sessao});
+  },[base,inicial,escopo,sessao,falha,habilitado]);
   const atual=useMemo(()=>base&&relatorioCobrancas({...base,vendedor}),[base,vendedor]);
   const anterior=useMemo(()=>inicial&&base&&Date.parse(inicial.em)<Date.parse(base.em)?
     relatorioCobrancas({...inicial,vendedor}):null,[inicial,base,vendedor]);
@@ -172,13 +181,14 @@ export default function CobrancasComercial(){
         <p role="status">{modoDemo?'Demonstração · ':''}{ocupado?'Atualizando…':visao?'Mubisys · '+momento(em)+' BRT':'Consulta indisponível'}</p>
       </div>
       <div className="rc-controles">
-        <label>Vendedor<select value={vendedor} onChange={e=>escolher(e.target.value)} disabled={!atual||ocupado}>
+        {escopo?.tipo==='individual'&&<p className="rc-carteira">Minha carteira<strong>{vendedor}</strong></p>}
+        {escopo?.tipo==='geral'&&<label>Vendedor<select value={vendedor} onChange={e=>escolher(e.target.value)} disabled={!atual||ocupado}>
           <option value="">Todos os vendedores</option>
           {vendedor&&!atual?.vendedores.includes(vendedor)&&<option value={vendedor}>{vendedor}</option>}
-          {atual?.vendedores.map(n=><option key={n}>{n}</option>)}</select></label>
+          {atual?.vendedores.map(n=><option key={n}>{n}</option>)}</select></label>}
         <button title="Atualizar cobranças" aria-label="Atualizar cobranças" type="button" disabled={ocupado}
           onClick={()=>fontes.atualizar('manual')}><RefreshCw size={16}/></button>
-        <Baixar visao={visao} desabilitado={ocupado}/>
+        {visao&&<Baixar visao={visao} desabilitado={ocupado}/>}
       </div>
     </div>
     {falha&&!ocupado&&<div role="alert" className="rc-aviso">{falha}</div>}

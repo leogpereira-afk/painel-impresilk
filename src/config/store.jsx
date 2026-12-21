@@ -135,7 +135,7 @@ export function AppProvider({ children }) {
       const valores = {recebiveis:[],pagar:[],bancos:[],orcamentos:[],ordens:[]};
       todas.forEach((r,i)=>{valores[fontes[i]]=r.valor || [];});
       setFontesLidas(fontes);
-      setDados({...valores,catalogo:mubi.getProdutosCatalogo(valores.ordens),dsoHist:mubi.getDsoHistorico(valores.recebiveis)});
+      setDados({...valores,escopoCobranca:mubi.getEscopoCobranca(valores.recebiveis,valores.ordens),catalogo:mubi.getProdutosCatalogo(valores.ordens),dsoHist:mubi.getDsoHistorico(valores.recebiveis)});
       const carimbos = todas.filter(r=>!r.permissao).map(r=>r.atualizadoEm);
       const minimo = carimbos.every(Boolean)
         ? carimbos.sort((a,b)=>Date.parse(a)-Date.parse(b))[0] ?? null : null;

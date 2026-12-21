@@ -138,7 +138,7 @@ export const lerOsFinanceiro = (numeros, ids) =>
    aqui é transporte. */
 export const lerVendasEmAberto = ({ signal } = {}) => leituraComPrazo(async controle => {
   const r = import.meta.env.MODE === "review"
-    ? (await import("./demo/vendasEmAberto.js")).respostaDemo()
+    ? (await import("../review/cobranca-escopo.mjs")).carteiraDemo().resposta
     : await pedirDados("vendasEmAberto", {}, controle);
   // A rota antiga é compatível sem o enriquecimento de cobrança. Já a
   // ausência dos mapas básicos não é evidência de pagamento zero.

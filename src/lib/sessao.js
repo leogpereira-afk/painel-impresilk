@@ -145,6 +145,7 @@ export function getSessao() {
     if (perfil === 'reuniao-convidado') return {usuario:'ana-demo',nome:'Ana Exemplo',master:false,permissoes:['reunioes','calendario-empresa']};
     if (perfil === 'central-bancos') return {usuario:'bancos-exemplo',nome:'Bancos · simulação',master:false,permissoes:['bancos']};
     if (perfil === 'comercial-direcao') return {usuario:'direcao-exemplo',nome:'Direção · simulação',master:true,vendedorId:'',permissoes:['*']};
+    if (perfil === 'comercial-carteira') return {usuario:'ana-exemplo',nome:'Ana Exemplo',master:false,vendedorId:'101',permissoes:['orcamentos','contas-atrasadas','campanhas']};
     if (perfil === 'comercial-ana') return {usuario:'ana-exemplo',nome:'Ana Exemplo · simulação',master:false,vendedorId:'101',permissoes:['orcamentos','compromissos','calendario-empresa']};
     if (perfil === 'comercial-beatriz') return {usuario:'beatriz-exemplo',nome:'Beatriz Exemplo · simulação',master:false,vendedorId:'102',permissoes:['orcamentos','compromissos','calendario-empresa']};
     if (perfil === 'empresa') return { usuario:'demo',nome:'Consulta empresarial · simulação',master:false,permissoes:['documentos','patrimonio','calendario-empresa'] };

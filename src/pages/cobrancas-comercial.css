@@ -17,6 +17,8 @@
 .rc .rc-topo p,.rc .rc-titulo p{margin-top:3px}
 .rc .rc-controles{display:flex;align-items:end;gap:8px;max-width:100%;flex-wrap:wrap}
 .rc label{display:grid;gap:3px;font-weight:600;font-size:12px;min-width:0;flex:1 1 auto}
+.rc .rc-controles .rc-carteira{align-self:center;min-width:0;flex:1 1 auto;margin:0;overflow-wrap:anywhere}
+.rc .rc-carteira strong{display:block;color:var(--ink);font-size:13px}
 .rc select{font-size:13px;font-weight:500;max-width:100%;min-width:0;padding:8px}
 .rc .rc-pdf{background:#14395f;color:white;border-color:transparent}
 .rc .rc-pdf:hover{background:#105087}

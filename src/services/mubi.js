@@ -2,6 +2,7 @@
 // Mubi direto: le o cache que o servidor guarda (Edge Function painel-dados),
 // carregado do Mubisys pelo GitHub Actions (scripts/carregar-cache.mjs).
 
+import {mesmoEscopoCobranca} from "../lib/escopo-cobranca.js";
 import * as demo from "./demo/dados.js";
 import { comCracha } from "../lib/sessao.js";
 import { leituraComPrazo } from "./leituraComPrazo.js";
@@ -56,7 +57,7 @@ async function chamarFunction(nome, params = {}, tentativa = 1, signal) {
     const em = Number.isFinite(Date.parse(body.atualizadoEm)) ? body.atualizadoEm : null;
     porFonte[fonte] = em;
     if (nome === "contas-atrasadas") dsoHist = Array.isArray(body.dsoHist) ? body.dsoHist : [];
-    if (Array.isArray(body.itens)) porLista.set(body.itens, {em, dsoHist:nome === "contas-atrasadas" ? dsoHist : []});
+    if (Array.isArray(body.itens)) porLista.set(body.itens, {em, escopo:body.escopoCobranca, dsoHist:nome === "contas-atrasadas" ? dsoHist : []});
   }
   return body;
 }
@@ -67,6 +68,20 @@ export function getUltimaAtualizacao(fonte, itens) {
   if (fonte) return porFonte[fonte] ?? null;
   return Object.values(porFonte).filter(Boolean).sort((a,b) => Date.parse(a) - Date.parse(b))[0] ?? null;
 }
+export function getEscopoCobranca(recebiveis,ordens) {
+  const a = porLista.get(recebiveis)?.escopo;
+  const b = porLista.get(ordens)?.escopo;
+  return mesmoEscopoCobranca(a,b) ? a : null;
+}
+
+async function itensRevisao(chave) {
+  await demora();
+  const {carteiraDemo,escopoCobrancaDemo} = await import('../review/cobranca-escopo.mjs');
+  const itens = carteiraDemo()[chave];
+  porLista.set(itens,{escopo:escopoCobrancaDemo()});
+  return itens;
+}
+
 export function getDsoHistorico(itens) {
   if (MODO_DEMO) return [];
   return itens ? porLista.get(itens)?.dsoHist ?? [] : dsoHist;
@@ -76,9 +91,8 @@ export function getDsoHistorico(itens) {
 const demora = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 
 export async function getRecebiveis() {
-  if (MODO_DEMO) await demora();
-  const itens = MODO_DEMO ? demo.getRecebiveis()
-    : (await leituraComPrazo(signal => chamarFunction("contas-atrasadas", {}, 1, signal))).itens;
+  if (MODO_DEMO) return itensRevisao('recebiveis');
+  const itens = (await leituraComPrazo(signal => chamarFunction("contas-atrasadas", {}, 1, signal))).itens;
   if (!Array.isArray(itens)) throw new Error("A consulta de recebíveis não retornou uma lista válida.");
   return itens;
 }
@@ -118,10 +132,7 @@ export async function getOrcamentos() {
 }
 
 export async function getOrdensServico() {
-  if (MODO_DEMO) {
-    await demora();
-    return demo.getOrdensServico();
-  }
+  if (MODO_DEMO) return itensRevisao('ordens');
   return (await leituraComPrazo(signal => chamarFunction("produtos", {}, 1, signal))).itens;
 }
 

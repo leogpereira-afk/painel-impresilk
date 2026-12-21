@@ -44,3 +44,34 @@ test('movimentações preservam datas e só reconhecem baixa comprovada depois d
   assert.equal(v.movimentos.find(m=>m.motivo==='Pagamento registrado').ref,'Título 11');
   assert.match(v.movimentos.find(m=>m.ref==='Título 10').motivo,/conferir/);
 });
+
+test('prévia individual limita as três fontes, o resumo e o PDF ao vendedor autorizado',async()=>{
+  const {carteiraDemo}=await import('../src/review/cobranca-escopo.mjs');
+  const todos=carteiraDemo('?perfil=comercial-direcao');
+  const propria=carteiraDemo('?perfil=comercial-carteira&vendedor=Bruno');
+  assert.deepEqual(todos.resposta.escopoCobranca,{tipo:'geral'});
+  const supervisao=carteiraDemo('?perfil=comercial-carteira&cenario=supervisao');
+  assert.deepEqual(supervisao,todos);
+  assert.deepEqual(propria.resposta.escopoCobranca,{tipo:'individual',vendedor:'Ana Exemplo'});
+  const {ordens,recebiveis,resposta}=propria;
+  assert.ok(ordens.length>0 && ordens.length<todos.ordens.length);
+  assert.ok(recebiveis.length>0 && recebiveis.length<todos.recebiveis.length);
+  assert.ok(ordens.every(o=>o.vendedor==='Ana Exemplo'));
+  const numeros=new Set(ordens.map(o=>o.numero)), ids=new Set(ordens.map(o=>o.id));
+  assert.ok(recebiveis.every(t=>numeros.has(t.os)));
+  assert.ok(resposta.abertos.every(t=>numeros.has(t.os)));
+  assert.ok(resposta.consultadas.every(n=>numeros.has(n)));
+  assert.ok(Object.keys(resposta.pagosPorOS).every(n=>numeros.has(n)));
+  assert.ok(Object.keys(resposta.cobranca.entregasPorId).every(id=>ids.has(id)));
+  assert.ok(resposta.cobranca.recuperacoes.every(t=>numeros.has(t.os)));
+  const dia=resposta.atualizadoEm.slice(0,10);
+  const ler=c=>relatorioCobrancas({...c,hoje:dia,vendedor:resposta.escopoCobranca.vendedor});
+  const individual=ler(propria), filtrei=ler(todos);
+  for(const k of ['vencidos','os','hojeTitulos','proximos','parciais','internas']){
+    assert.equal(individual[k].quantidade,filtrei[k].quantidade,k);
+    assert.equal(individual[k].centavos,filtrei[k].centavos,k);
+  }
+  const pdf=Buffer.from(pdfComercial(visaoCobrancas(individual,{em:resposta.atualizadoEm}))).toString('latin1');
+  assert.match(pdf,/Ana Exemplo/);
+  assert.doesNotMatch(pdf,/Todos os vendedores|Bruno Exemplo|Clara Exemplo|Davi Exemplo/);
+});
