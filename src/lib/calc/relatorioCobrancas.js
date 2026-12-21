@@ -9,6 +9,8 @@ import { vendasEmAberto } from './vendasEmAberto.js';
 const SEM = 'Sem vendedor identificado';
 const VARIOS = 'Vários vendedores';
 const LIMITES = [30, 60, 90, 180, 365, Infinity];
+// Mesmos limites inclusivos para os indicadores e para a lista que o clique abre.
+export const faixaAtraso = atraso => atraso > 0 ? LIMITES.findIndex(limite => atraso <= limite) : -1;
 const texto = x => String(x ?? '').trim();
 const cents = x => Math.round(Number(x) * 100);
 const dia = x => texto(x).slice(0, 10);
@@ -179,7 +181,7 @@ export function relatorioCobrancas({ ordens, recebiveis, resposta, hoje, vendedo
     };
     if (atraso > 0) {
       vencidos.push(linha);
-      somar(faixas[LIMITES.findIndex(limite => atraso <= limite)], centavos);
+      somar(faixas[faixaAtraso(atraso)], centavos);
     } else if (!atraso) hojeTitulos.push(linha);
     else proximos.push(linha);
   }

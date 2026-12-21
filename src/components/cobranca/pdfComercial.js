@@ -5,7 +5,7 @@ const azul='0.075 0.18 0.33', tinta='0.085 0.14 0.22', suave='0.27 0.36 0.47';
 const grupo='0.865 0.91 0.97', fundo='0.938 0.958 0.982', linha='0.825 0.87 0.925';
 const acento='0.09 0.43 0.76', alerta='0.58 0.25 0.04', branco='1 1 1';
 const X=30,W=535,FIM=793;
-const cabVenc=[['Título',56],['O.S. / NF',191],['Empresa',66],['Vencimento',72],['Dias',38],['Valor',112]];
+const cabVenc=[['Título',48],['O.S. / NF',101],['Vendedor',111],['Empresa',73],['Vencimento',71],['Dias',37],['Saldo',94]];
 const cabOs=[['O.S.',55],['Data O.S.',66],['Dias',38],['Vendedor',174],['Empresa',77],['Saldo sem título',125]];
 const agenda=[['Vencimento',73],['Título',55],['Cliente',138],['O.S. / NF',112],['Empresa',64],['Valor',93]];
 
@@ -95,16 +95,16 @@ export function pdfComercial(v,logo){
   }
   function lista(s,os){
     const cols=os?cabOs:cabVenc;
-    const nome=os?'2. Pedidos não faturados':'1. Títulos vencidos por cliente';
+    const nome=os?'2. Pedidos não faturados':v.recorte?s.nome:'1. Títulos vencidos por cliente';
     pagina(nome);valores(s);
     if(os)nota(v.notasOS.join(' '));
-    else {for(const a of v.avisos)nota(a,alerta);atrasos(s);}
+    else {for(const a of v.avisos)nota(a,alerta);if(!v.recorte)atrasos(s);}
     if(!s.quantidade){nota('Sem registros neste recorte.');return;}
     cab(cols);
     for(const g of s.grupos){
       for(const [i,l] of g.linhas.entries()){
         const row=preparar(cols,os?[l.numero,data(l.data),l.dias,l.vendedor,l.empresa,real(l.centavos)]:
-          [l.id,referencia(l),l.empresa,data(l.data),l.dias,real(l.centavos)],
+          [l.id,referencia(l),l.vendedor,l.empresa,data(l.data),l.dias,real(l.centavos)],
           [l.interna?'O.S. interna':null,l.alerta].filter(Boolean).join(' · '));
         if(y+row.altura+(i?0:faixa(g,false).altura)>FIM){
           pagina(nome,true);cab(cols);faixa(g,i>0).imprimir();
@@ -120,6 +120,13 @@ export function pdfComercial(v,logo){
       if(y+row.altura>FIM){pagina(nome,true);cab(cols);}
       row.imprimir();
     }
+  }
+  if(v.recorte){
+    // Um PDF da faixa ou do cliente não deve listar os demais devedores.
+    lista(v.recorte,false);
+    if(y>FIM-34)pagina(v.recorte.nome,true);
+    nota('Uso interno. Somente títulos vencidos da seleção atual. Confira os avisos e as baixas no Mubisys antes de cobrar.');
+    return finalizar();
   }
   lista(v.secoes[0],false);
   lista(v.secoes[1],true);
@@ -161,7 +168,7 @@ export function pdfComercial(v,logo){
   for(const s of v.secoes.slice(0,2)){
     if(y>FIM-67)pagina('Resumo de cobranças',true);
     nota(s.nome+'  ·  10 maiores saldos',azul,10);
-    for(const g of s.grupos.slice(0,10)){
+    for(const g of s.maiores){
       const r=preparar([['Cliente',398],['Saldo',137]],[g.titulo,real(g.centavos)]);
       if(y+r.altura>FIM)pagina('Resumo de cobranças',true);
       r.imprimir();
@@ -171,10 +178,14 @@ export function pdfComercial(v,logo){
   if(y>FIM-35)pagina('Resumo de cobranças',true);
   nota('Fonte · Painel Impresilk e ERP Mubisys. Os saldos foram calculados na data de referência, com os pagamentos disponíveis no horário indicado. Confira as linhas sinalizadas antes de cobrar.');
   if(!v.comparativo.length)nota('Comparativo disponível a partir da próxima sincronização com o relatório aberto.');
-  paginas.forEach((p,i)=>{
-    folha=p;ret(X,803,W,.6,linha);
-    texto(X,818,'Impresilk Soluções Visuais   ·   '+(v.simulacao?'Dados fictícios':'Mubisys')+'   ·   '+momento(v.em)+' BRT',8,false,suave);
-    texto(X+W,818,'Página '+(i+1)+' de '+paginas.length,8,false,suave,true);
-  });
-  return encodePDF(paginas,'Cobranças e não faturados','Impresilk Soluções Visuais',logo);
+  return finalizar();
+
+  function finalizar(){
+    paginas.forEach((p,i)=>{
+      folha=p;ret(X,803,W,.6,linha);
+      texto(X,818,'Impresilk Soluções Visuais   ·   '+(v.simulacao?'Dados fictícios':'Mubisys')+'   ·   '+momento(v.em)+' BRT',8,false,suave);
+      texto(X+W,818,'Página '+(i+1)+' de '+paginas.length,8,false,suave,true);
+    });
+    return encodePDF(paginas,'Cobranças e não faturados','Impresilk Soluções Visuais',logo);
+  }
 }

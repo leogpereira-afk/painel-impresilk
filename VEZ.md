@@ -1,3 +1,7 @@
+## Comercial · Ordenação e títulos vencidos · codex · 21/12/2026
+
+Publicação autorizada pelo dono após os testes. Ordenar por valor ou data ao lado de Vendedor. Abrir todas as parcelas vencidas e o detalhe por faixa de atraso e cliente. Mostrar vendedor em cada título na tela e no PDF. Manter o recorte da carteira no relatório e no PDF, sem gravar no ERP ou alterar permissões.
+
 ## Financeiro · publicação · codex · 21/12/2026
 
 Publicação autorizada pelo dono. Consulta consolidada das duas empresas com fiscal por origem. Exigir autorização nominal, equipe ativa no organograma e vínculo oficial com o RH. Permissões sensíveis separadas. Sem alterar títulos, cadastros do RH ou o acervo.
