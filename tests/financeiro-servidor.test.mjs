@@ -127,7 +127,8 @@ function ambiente(perms = permissoes) {
     },
   };
   let atender;
-  const {assinarJwt} = iniciar({env:{get:()=> 'teste-local'},serve:f=>{atender=f;}},sb);
+  const env = {get: chave => chave === 'PAINEL_AUTH_MASTER_USUARIO' ? 'direcao-exemplo' : 'teste-local'};
+  const {assinarJwt} = iniciar({env,serve:f=>{atender=f;}},sb);
   const chamar = async (body=consulta,sessao={},opcoes={}) => {
     const token = await assinarJwt({sub:usuario,master:false,perms,...sessao},opcoes.segredo || 'teste-local',opcoes.segs);
     return atender(new Request('https://teste.invalid',{method:'POST',
@@ -157,6 +158,37 @@ test('recusa senha provisória, vínculo inexistente, área errada, papel ausent
     assert.ok(!e.chamadas.includes('dre_analises_diarias'));
   }
 });
+test('somente a Direção titular ativa tem acesso completo sem fazer parte do setor Financeiro', async () => {
+  const e = ambiente(['*']);
+  const sessao = {sub:'direcao-exemplo',master:true,sis:'painel'};
+  e.banco.acesso_conta[0].usuario = sessao.sub;
+  e.banco.acesso_conta[0].colaborador_id = null;
+  e.banco.registros = [];
+  e.banco.painel_contas = [];
+  e.banco.painel_organograma_versoes = [];
+
+  const resposta = await e.chamar(acesso,sessao);
+  assert.equal(resposta.status,200);
+  assert.deepEqual((await resposta.json()).acesso,{
+    usuario:sessao.sub,pessoas:true,fiscal:true,conferencia:true,exportar:true,documentos:true,bancos:true,
+  });
+  const carteira = await e.chamar({acao:'consulta',empresa:'todas'},sessao);
+  assert.equal(carteira.status,200);
+  const dados = await carteira.json();
+  assert.ok(dados.titulos.some(t=>t.empresa==='impresilk'));
+  assert.ok(dados.titulos.some(t=>t.empresa==='universo'));
+  assert.equal((await e.chamar(baixar,sessao)).status,200);
+
+  for (const outra of [{sub:usuario}, {master:false}, {sis:'dre'}, {trocarSenha:true}]) {
+    assert.equal((await e.chamar(acesso,{...sessao,...outra})).status,403);
+  }
+  e.banco.acesso_papel[0].ativo=false;
+  assert.equal((await e.chamar(acesso,sessao)).status,403);
+  e.banco.acesso_papel[0].ativo=true;
+  e.op.revogado=true;
+  assert.equal((await e.chamar(acesso,sessao)).status,403);
+});
+
 test('Gestão exige lotação financeira ativa por ID e cargo cadastrado no RH. Gestores e RH isolados ficam de fora',async()=>{
   function gestao() {
     const a=ambiente(['financeiro']);

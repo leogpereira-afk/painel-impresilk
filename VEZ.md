@@ -1,3 +1,7 @@
+## Financeiro · acesso da Direção titular · codex · 21/12/2026
+
+Publicação autorizada pelo dono. Liberar no Financeiro as consultas, a conferência, o fiscal, os documentos, os dados individuais e as exportações para a conta titular da Direção, com validação de identidade, vigência e revogação no servidor. Os acessos da equipe seguem as concessões nominais e a lotação confirmada.
+
 ## Comercial · Ordenação e títulos vencidos · codex · 21/12/2026
 
 Publicação autorizada pelo dono após os testes. Ordenar por valor ou data ao lado de Vendedor. Abrir todas as parcelas vencidas e o detalhe por faixa de atraso e cliente. Mostrar vendedor em cada título na tela e no PDF. Manter o recorte da carteira no relatório e no PDF, sem gravar no ERP ou alterar permissões.

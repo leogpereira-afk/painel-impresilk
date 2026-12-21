@@ -1,4 +1,4 @@
-import { autorizar, conferirVigencia, exigir, negar } from './acesso.mjs';
+import { autorizar, conferirVigencia, exigir, negar, ehDirecaoTitular } from './acesso.mjs';
 import { consultarFontes } from './fontes.mjs';
 import { consultarDocumentos, abrirCopia } from './arquivos.mjs';
 
@@ -34,7 +34,7 @@ async function parametros(req) {
   return {acao,empresa,arquivoId,baixar};
 }
 
-export async function atenderFinanceiro(req,{sb,autenticar}) {
+export async function atenderFinanceiro(req,{sb,autenticar,usuarioDirecao}) {
   if (req.method === 'OPTIONS') return new Response(null,{status:204,headers});
   if (req.method !== 'POST') return json({erro:'Use POST.'},405);
   if (req.headers.has('x-token')) return acessoNegado();
@@ -42,11 +42,12 @@ export async function atenderFinanceiro(req,{sb,autenticar}) {
     const sessao = await autenticar(req);
     if (!sessao?.sub || !Number.isFinite(sessao.exp) || sessao.exp <= Date.now()/1000) return expirada();
     // Verifique já na entrada, antes de qualquer consulta ou registro de auditoria.
-    if (!Array.isArray(sessao.perms) || !sessao.perms.includes('financeiro')) return acessoNegado();
+    if (!ehDirecaoTitular(sessao,usuarioDirecao) &&
+        (!Array.isArray(sessao.perms) || !sessao.perms.includes('financeiro'))) return acessoNegado();
     const pedido = await parametros(req).catch(() => null);
     if (!pedido) return json({erro:'Consulta inválida.'},400);
     const {acao,empresa,arquivoId,baixar} = pedido;
-    const escopo = await autorizar(sb,sessao);
+    const escopo = await autorizar(sb,sessao,usuarioDirecao);
     const {acesso} = escopo;
     if (acao === 'acesso') return json({acesso});
     if (acao === 'arquivo' && (!acesso.documentos || (baixar && !acesso.exportar))) return acessoNegado();
@@ -61,7 +62,7 @@ export async function atenderFinanceiro(req,{sb,autenticar}) {
     // leitura. Antes de responder, repete a validação integral da equipe.
     const conferirSessao = () => conferirVigencia(sb,sessao);
     const revalidar = async () => {
-      const atual = await autorizar(sb,sessao);
+      const atual = await autorizar(sb,sessao,usuarioDirecao);
       if (JSON.stringify(atual) !== JSON.stringify(escopo)) negar();
     };
     if (acao === 'arquivo') {

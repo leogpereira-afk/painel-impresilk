@@ -1,5 +1,5 @@
 // Negar em caso de falha, revogação ou divergência, inclusive na segunda
-// conferência antes da resposta. O perfil da Direção não herda este módulo.
+// conferência antes da resposta.
 export const negar = () => { throw Object.assign(Error('Sem acesso'), { acessoNegado: true }); };
 export function exigir(condicao) {
   if (!condicao) throw Error('Fonte incompleta');
@@ -31,34 +31,51 @@ export async function conferirVigencia(sb, sessao) {
   if (revogado !== false || sessao.exp <= Date.now()/1000) negar();
 }
 
-export async function autorizar(sb, sessao) {
+export function ehDirecaoTitular(sessao, usuarioDirecao) {
+  return Boolean(usuarioDirecao) && sessao?.master === true && sessao.sub === usuarioDirecao;
+}
+
+export async function autorizar(sb, sessao, usuarioDirecao) {
   const usuario = texto(sessao?.sub);
+  const titular = ehDirecaoTitular(sessao, usuarioDirecao);
   if (!usuario || usuario !== sessao.sub || !Number.isFinite(sessao.exp) || sessao.exp <= Date.now()/1000 ||
-      sessao.trocarSenha || (sessao.sis && sessao.sis !== 'painel') || !Array.isArray(sessao.perms) ||
-      !sessao.perms.includes('financeiro')) negar();
+      sessao.trocarSenha || (sessao.sis && sessao.sis !== 'painel') ||
+      (!titular && (!Array.isArray(sessao.perms) || !sessao.perms.includes('financeiro')))) negar();
   const [, conta, painel] = await Promise.all([
     conferirVigencia(sb,sessao),
     ler(sb.from('acesso_conta').select('id,ativo,tipo,trocar_senha,colaborador_id,valido_ate')
       .eq('usuario', usuario).maybeSingle()),
-    ler(sb.from('painel_contas').select('permissoes').eq('usuario', usuario).maybeSingle()),
+    titular ? null : ler(sb.from('painel_contas').select('permissoes').eq('usuario', usuario).maybeSingle()),
   ]);
   if (!conta?.id || conta.ativo !== true || conta.trocar_senha !== false ||
-      conta.tipo !== 'pessoa' || !texto(conta.colaborador_id) ||
+      conta.tipo !== 'pessoa' || (!titular && !texto(conta.colaborador_id)) ||
       (conta.valido_ate != null && (!dia(conta.valido_ate) || conta.valido_ate < hoje()))) negar();
   const ficha = (colecao, id, campos) => ler(sb.from('registros').select('id,' + campos)
     .eq('colecao',colecao).eq('apagado',false).eq('id',id).maybeSingle());
   const [papel, rh] = await Promise.all([
     ler(sb.from('acesso_papel').select('ativo,login,permissoes').eq('conta_id',conta.id)
       .eq('sistema','painel').maybeSingle()),
-    ficha('colaboradores', conta.colaborador_id,
+    titular ? null : ficha('colaboradores', conta.colaborador_id,
       'area:registro->>areaId,cargo:registro->>cargoId,situacao:registro->>statusId,saida:registro->>dataDesligamento,empresa:registro->>empresa'),
   ]);
-  if (papel?.ativo !== true || (papel.login && papel.login !== usuario) ||
-      !texto(rh?.area) || !texto(rh?.situacao) || ['inativo','abandono'].includes(rh.situacao) || rh.saida || !empresa(rh.empresa)) negar();
-  // Interseção nominal de crachá, conta local e concessão central. Não expandir "*".
-  const possui = id => [sessao.perms,painel?.permissoes,papel.permissoes]
+  if (papel?.ativo !== true || (papel.login && papel.login !== usuario)) negar();
+  // A autorização integral pertence ao titular validado no servidor. Para a
+  // equipe, a concessão continua nominal nas três origens.
+  const possui = id => titular || [sessao.perms,painel?.permissoes,papel.permissoes]
     .every(lista => Array.isArray(lista) && lista.includes(id));
   if (!possui('financeiro')) negar();
+  if (!titular) await conferirLotacao(sb, ficha, conta.colaborador_id, rh);
+  return {
+    contaId:conta.id, fichaId:conta.colaborador_id,
+    acesso:{ usuario, pessoas:possui('financeiro-pessoas'), fiscal:possui('financeiro-fiscal'),
+      conferencia:possui('financeiro-conferencia'), exportar:possui('financeiro-exportar'),
+      documentos:possui('financeiro-documentos') || possui('documentos'), bancos:possui('bancos') },
+  };
+}
+
+async function conferirLotacao(sb, ficha, colaboradorId, rh) {
+  if (!texto(rh?.area) || !texto(rh?.situacao) || ['inativo','abandono'].includes(rh.situacao) ||
+      rh.saida || !empresa(rh.empresa)) negar();
   const [area, status, versao] = await Promise.all([
     ficha('areas', rh.area, 'nome:registro->>nome'),
     ficha('status', rh.situacao, 'ativo:registro->>contaComoAtivo'),
@@ -67,9 +84,9 @@ export async function autorizar(sb, sessao) {
   ]);
   const mapa = versao?.documento;
   if (String(status?.ativo) !== 'true' || mapa?.schema !== 1 || !Array.isArray(mapa.setores) ||
-      !Array.isArray(mapa.pessoas) || !Array.isArray(mapa.fora) || mapa.fora.includes(conta.colaborador_id)) negar();
+      !Array.isArray(mapa.pessoas) || !Array.isArray(mapa.fora) || mapa.fora.includes(colaboradorId)) negar();
   const setores = mapa.setores.filter(s=>s?.id==='financeiro');
-  const membros = mapa.pessoas.filter(p=>p?.id===conta.colaborador_id);
+  const membros = mapa.pessoas.filter(p=>p?.id===colaboradorId);
   if (setores.length !== 1 || setores[0].ativo !== true ||
       !['financeiro','financeiro e rh'].includes(normal(setores[0].nome)) ||
       membros.length !== 1 || membros[0].setorId !== 'financeiro' || membros[0].ausente !== false) negar();
@@ -81,10 +98,4 @@ export async function autorizar(sb, sessao) {
     if (cargo?.area !== rh.area || !['assistente financeiro','analista financeiro','auxiliar financeiro',
       'coordenador financeiro','gerente financeiro'].includes(normal(cargo.nome))) negar();
   } else if (normal(area?.nome) !== 'financeiro') negar();
-  return {
-    contaId:conta.id, fichaId:conta.colaborador_id,
-    acesso:{ usuario, pessoas:possui('financeiro-pessoas'), fiscal:possui('financeiro-fiscal'),
-      conferencia:possui('financeiro-conferencia'), exportar:possui('financeiro-exportar'),
-      documentos:possui('financeiro-documentos') || possui('documentos'), bancos:possui('bancos') },
-  };
 }

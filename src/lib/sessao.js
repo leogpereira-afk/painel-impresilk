@@ -251,7 +251,8 @@ export function podeAbrir(modulo, sessao = getSessao()) {
   if (!sessao) return false;
   if (modulo === 'financeiro' || modulo?.startsWith?.('financeiro-')) {
     const lista = sessao.permissoes;
-    return !sessao.trocarSenha && Array.isArray(lista) && lista.includes('financeiro') && lista.includes(modulo);
+    return !sessao.trocarSenha && (ehDirecao(sessao) ||
+      (Array.isArray(lista) && lista.includes('financeiro') && lista.includes(modulo)));
   }
   if (sessao.master) return true;
   const p = sessao.permissoes || [];

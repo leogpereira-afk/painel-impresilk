@@ -4,9 +4,11 @@ A prévia local usa registros fictícios. O caminho de produção consulta as fo
 
 ## Quem pode consultar
 
-O servidor exige conta pessoal ativa, com prazo válido e senha definitiva. Confere a assinatura e o vencimento do crachá, a revogação central e o vínculo por ID com o RH. A ficha deve estar ativa, sem desligamento, pertencer à Impresilk ou à Universo e estar no setor ativo de ID financeiro da última versão do organograma. O vínculo é por ID do colaborador, sem ausência ou exclusão. Aceita a área Financeiro ou, na área Gestão, um cargo financeiro cadastrado na mesma área. O nome livre do cargo não basta. Falha de consulta impede a autorização.
+A conta titular da Direção tem acesso completo às consultas, conferências e documentos do módulo. O servidor confirma a identidade da conta no cadastro central e no crachá assinado do Painel. A conta precisa estar ativa, vigente e com papel ativo no Painel.
 
-Cada permissão precisa estar presente no crachá, em `painel_contas.permissoes` e no papel ativo do Painel em `acesso_papel.permissoes`. Acesso geral, perfil de Direção e curinga sozinhos não concedem o módulo. Após eventual ajuste autorizado, entrar de novo para emitir o crachá atualizado.
+Para a equipe, o servidor exige conta pessoal ativa, com prazo válido e senha definitiva. Confere a assinatura e o vencimento do crachá, a revogação central e o vínculo por ID com o RH. A ficha deve estar ativa, sem desligamento, pertencer à Impresilk ou à Universo e estar no setor ativo de ID financeiro da última versão do organograma. O vínculo é por ID do colaborador, sem ausência ou exclusão. Aceita a área Financeiro ou, na área Gestão, um cargo financeiro cadastrado na mesma área. O nome livre do cargo não basta. Falha de consulta impede a autorização.
+
+Para a equipe, cada permissão precisa estar presente no crachá, em `painel_contas.permissoes` e no papel ativo do Painel em `acesso_papel.permissoes`. O acesso geral e o curinga não concedem o módulo à equipe. Após eventual ajuste autorizado, entrar de novo para emitir o crachá atualizado.
 
 | Permissão | O que permite com vínculo confirmado |
 | --- | --- |
