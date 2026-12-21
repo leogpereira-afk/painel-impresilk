@@ -3,6 +3,7 @@ import {lerEquipeCompromissos, enriquecerCompromissosRH, prepararCompromissoRH, 
 import {inventarioPermitido,rotuloFichaVinculo,erroVinculo} from '../_shared/patrimonio-acesso.mjs';
 import {lerPessoasPatrimonio, validarVinculoPessoa, prepararPessoasControle} from '../_shared/patrimonio-pessoas.mjs';
 import {contextoComercial} from '../_shared/comercial-contexto.ts';
+import {atenderObservacoes} from '../_shared/cobranca-observacoes.mjs';
 import {acessoAItensCobranca} from '../_shared/cobranca-acesso.ts';
 import {gestorComercial} from '../_shared/comercial.mjs';
 import {atenderManuaisMaquinas} from '../_shared/manuais-maquinas-handler.mjs';
@@ -452,6 +453,12 @@ Deno.serve(async (req: Request) => {
       return resposta(recusa,status);
     };
     switch (corpo.action) {
+      case "observacoesCobranca": {
+        if (!sessao) return resposta({erro:"Entre no sistema.",semSessao:true},401);
+        if (!temModulo("contas-atrasadas") || !temModulo("orcamentos") ||
+            !["produtos","permutas","campanhas"].some(temModulo)) return foraDaCarteira();
+        return await atenderObservacoes({sb,sessao,corpo,resposta});
+      }
       case 'manuaisMaquinasCatalogo':
       case 'manuaisMaquinasListar':
       case 'manuaisMaquinasLer':

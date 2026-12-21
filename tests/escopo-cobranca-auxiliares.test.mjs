@@ -11,6 +11,9 @@ const bundle = buildSync({
   bundle:true,format:'esm',platform:'neutral',target:'es2022',write:false,
 });
 const {acessoAItensCobranca} = await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const obsBundle=buildSync({entryPoints:[fileURLToPath(new URL('../supabase/functions/_shared/cobranca-observacoes.mjs',import.meta.url))],
+  bundle:true,format:'esm',platform:'neutral',target:'es2022',write:false});
+const {atenderObservacoes}=await import('data:text/javascript;base64,'+Buffer.from(obsBundle.outputFiles[0].text).toString('base64'));
 const codigo = {};
 for (const nome of ['painel-config', 'painel-crm']) {
   const fonte = readFileSync(new URL('../supabase/functions/' + nome + '/index.ts',import.meta.url),'utf8');
@@ -19,6 +22,7 @@ for (const nome of ['painel-config', 'painel-crm']) {
 function ambiente(nome='painel-config', perfil='individual') {
   const sessao = {sub:perfil,perms:perfil.startsWith('curinga')?['*']:['contas-atrasadas'],master:perfil==='direcao'};
   const chamadas = [], consultas = [];
+  const notas=[];
   const linhas = {
     ov_rec: ['10','20','conferencia-baixa:44','conferencia-baixa:55'].map(id=>({id,registro:{cobrado:true}})),
     cobrancas: ['CLIENTE A','CLIENTE B','COMPARTILHADO'].map(id=>({id,registro:{cliente:id}})),
@@ -31,13 +35,29 @@ function ambiente(nome='painel-config', perfil='individual') {
     {id:'4',numero:'77',tipo:'Normal',cliente:'Compartilhado',vendedor:'Pessoa B'},
   ];
   const recebiveis=[{id:'10',os:'44',cliente:'Cliente Á'},{id:'20',os:'55',cliente:'Cliente B'}];
+  for(const t of recebiveis)Object.assign(t,{valor:120.50,vencimento:'2020-08-01'});
   const sb = {
     from(tabela) {
       const filtro = {};
       return {
         select(){return this;},eq(k,v){filtro[k]=v;return this;},order(){return this;},
-        range(a,b){return {data:linhas[filtro.colecao].slice(a,b+1)};},
+        range(a,b){
+          if(filtro.colecao==='cobranca_observacoes')
+            return {data:notas.filter(n=>filtro.titulos.includes(n.registro.titulo)).slice(a,b+1)};
+          return {data:linhas[filtro.colecao].slice(a,b+1)};
+        },
+        insert(linha){
+          assert.equal(linha.colecao,'cobranca_observacoes');
+          if(notas.some(n=>n.id===linha.id))return {error:{code:'23505'}};
+          notas.push(linha);
+          return {error:null};
+        },
         in(chave,ids) {
+          if(tabela==='painel_registros'){
+            assert.equal(chave,'registro->>titulo');
+            filtro.titulos=ids;
+            return this;
+          }
           assert.equal(tabela,'painel_cache');
           return {data:ids.map(chave=>({chave,valor:{ordens,recebiveis}[chave]}))};
         },
@@ -50,6 +70,7 @@ function ambiente(nome='painel-config', perfil='individual') {
           if (tabela==='painel_contas') return {data:{vendedor_id:perfil==='semVinculo'?null:'1',permissoes:sessao.perms}};
           if (tabela==='painel_cache') return perfil.toLowerCase().endsWith('indisponivel')?{error:{}}:
             {data:{valor:{completo:true,vendedores:[{id:'1',nome:'Pessoa A'},{id:'2',nome:'Pessoa B'}]}}};
+          if (filtro.colecao==='cobranca_observacoes')return {data:notas.find(n=>n.id===filtro.id)};
           if (filtro.colecao==='cobranca_supervisao') return {data:{registro:{contaId:'autorizada'}}};
           if (filtro.colecao==='comercial_config') return {data:null};
           return {data:linhas[filtro.colecao].find(r=>r.id===filtro.id)};
@@ -61,14 +82,14 @@ function ambiente(nome='painel-config', perfil='individual') {
   let handler;
   vm.runInNewContext(codigo[nome], {
     Deno:{env:{get:()=> 'teste'},serve:fn=>{handler=fn;}},
-    acessoAItensCobranca,createClient:()=>sb,verificarJwt:async()=>sessao,crachaRevogado:async()=>false,
+    atenderObservacoes,acessoAItensCobranca,createClient:()=>sb,verificarJwt:async()=>sessao,crachaRevogado:async()=>false,
     Request,Response,console:{error(){}},
   });
   async function enviar(body) {
     const r = await handler(new Request('https://teste.invalid',{method:'POST',headers:{authorization:'Bearer teste'},body:JSON.stringify(body)}));
     return {status:r.status,body:await r.json()};
   }
-  return {chamadas,consultas,enviar};
+  return {chamadas,consultas,enviar,notas,sessao,recebiveis};
 }
 for (const perfil of ['individual','curinga']) {
   test(perfil+' recebe apenas marcações e diários do próprio escopo, inclusive depois da escrita',async()=>{
@@ -144,4 +165,86 @@ test('sem vínculo ou com falha na consulta, o CRM e os registros ficam protegid
     assert.equal((await crm.enviar({action:'contatoCobranca',tituloId:'10'})).status,status);
     assert.equal(crm.chamadas.length,0);
   }
+});
+
+
+const obs={action:'observacoesCobranca'};
+function comPermissao(perfil='individual'){
+  const env=ambiente('painel-config',perfil);
+  env.sessao.perms.push('orcamentos','produtos');
+  env.sessao.nome='Conta do teste';
+  return env;
+}
+function nota(titulo='10'){
+  return {id:crypto.randomUUID(),titulo,cliente:titulo==='10'?'Cliente Á':'Cliente B',
+    vencimento:'2020-08-01',centavos:12050,texto:'  Aguardando retorno do financeiro.  '};
+}
+test('anotação por título guarda texto, autoria e hora reais sem duplicar nem apagar nota simultânea',async()=>{
+  const {enviar,notas,recebiveis}=comPermissao();
+  const a={...nota(),autor:'Forjado',usuario:'outra',em:'2001-01-01'};
+  const b={...nota(),texto:'Em negociação'};
+  const inicio=Date.now();
+  const respostas=await Promise.all([a,b,a].map(nova=>enviar({...obs,nova})));
+  assert.deepEqual(respostas.map(r=>r.status),[200,200,200]);
+  assert.deepEqual(respostas[0],respostas[2]);
+  assert.equal(notas.length,2);
+  const ler=()=>enviar({...obs,titulos:['10','20']});
+  const itens=(await ler()).body.itens;
+  assert.equal(itens.length,2);
+  assert.equal(itens[0].texto,a.texto.trim());
+  for(const item of itens){
+    assert.equal(item.autor,'Conta do teste');
+    assert.ok(Date.parse(item.em)>=inicio);
+    assert.deepEqual(Object.keys(item).sort(),['autor','em','id','texto','titulo']);
+  }
+  assert.equal((await enviar({...obs,nova:{...a,texto:'Alterada'}})).status,409);
+  recebiveis[0].cliente='Outro cadastro';
+  assert.deepEqual((await ler()).body.itens,[]);
+});
+test('observações respeitam os módulos e o título da carteira, inclusive para curinga',async()=>{
+  assert.equal((await ambiente().enviar({...obs,nova:nota()})).status,403);
+  for(const perfil of ['individual','curinga','autorizada','direcao']){
+    const {enviar,notas}=comPermissao(perfil);
+    const geral=['autorizada','direcao'].includes(perfil);
+    assert.equal((await enviar({...obs,nova:nota('20')})).status,geral?200:403);
+    assert.equal((await enviar({...obs,nova:nota('10')})).status,200);
+    if(!geral)notas.push({...notas[0],registro:{...notas[0].registro,titulo:'20',texto:'outra carteira'}});
+    const leitura=(await enviar({...obs,titulos:['10','20']})).body;
+    assert.equal(leitura.itens.length,geral?2:1);
+    assert.deepEqual(leitura.disponiveis,geral?['10','20']:['10']);
+    for(const action of ['get','merge','removerId']){
+      const res=await enviar({action,chave:'cobranca_observacoes',id:notas[0].id,patch:{x:{texto:'alterado'}}});
+      assert.ok(res.status>=400);
+    }
+  }
+});
+test('recusa título inexistente, sintético, liquidado ou alterado e observação vazia ou longa',async()=>{
+  const {enviar,notas,recebiveis}=comPermissao('direcao');
+  for(const [mudanca,status] of [[{titulo:'conferencia-baixa:44'},400],[{titulo:'999'},403],[{centavos:100},409],
+    [{vencimento:'2020-08-02'},409],[{id:'xx'},422],[{texto:'  '},422],[{texto:'a'.repeat(801)},422]]){
+    assert.equal((await enviar({...obs,nova:{...nota(),...mudanca}})).status,status);
+  }
+  const original=recebiveis[0];
+  for(const mudanca of [{situacao:'pago'},{valor:0},{vencimento:'2099-03-01'},{cancelada:true},{incerto:true},{cliente:' '}]){
+    recebiveis[0]={...original,...mudanca};
+    assert.equal((await enviar({...obs,nova:nota()})).status,403);
+  }
+  assert.equal(notas.length,0);
+});
+
+test('direção e vendedor veem o mesmo histórico, só no título autorizado e na empresa original',async()=>{
+  const direcao=comPermissao('direcao'), vendedor=comPermissao();
+  vendedor.sessao.nome='Equipe comercial';
+  for (const env of [direcao,vendedor])
+    Object.assign(env.recebiveis[0],{empresaId:'1',clienteId:'111',emissao:'2020-07-01'});
+  const nova=nota();
+  assert.equal((await direcao.enviar({...obs,nova})).status,200);
+  vendedor.notas.push(...direcao.notas);
+  const ler=async()=>(await vendedor.enviar({...obs,titulos:['10']})).body.itens;
+  assert.equal((await ler())[0].autor,'Conta do teste');
+  assert.equal((await vendedor.enviar({...obs,nova})).status,409);
+  assert.equal((await vendedor.enviar({...obs,nova:nota()})).status,200);
+  assert.deepEqual((await ler()).map(i=>i.autor),['Conta do teste','Equipe comercial']);
+  vendedor.recebiveis[0].empresaId='2';
+  assert.deepEqual(await ler(),[]);
 });
