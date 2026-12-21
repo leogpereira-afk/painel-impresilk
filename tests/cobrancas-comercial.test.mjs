@@ -21,6 +21,25 @@ test('o nome da empresa do título tem prioridade sobre o da O.S.',()=>{
   const r=relatorioCobrancas({hoje,ordens,recebiveis:[titulo],resposta});
   assert.equal(r.vencidos.grupos[0].linhas[0].empresa,'Universo');
 });
+test('O.S. paga no ERP sai da lista, do total, do resumo e do PDF de não faturados',()=>{
+  const extra={id:'9',numero:'7009',tipo:'Normal',data:'2026-08-01',cliente:'Loja Paga',
+    empresaNome:'Loja',valor:80,sinalPago:0,vendedor:'Alfa'};
+  const r=relatorioCobrancas({hoje,ordens:[...ordens,extra],recebiveis,resposta:{
+    ...resposta,consultadas:[...resposta.consultadas,'7009'],
+    cobranca:{entregasPorId:{...resposta.cobranca.entregasPorId,9:{statusFinanceiro:'Pago'}}},
+  }});
+  assert.equal(r.os.quantidade,2);
+  assert.equal(r.pagas.quantidade,1);
+  assert.equal(r.pagas.centavos,8000);
+  assert.ok(r.os.grupos.flatMap(g=>g.linhas).every(l=>l.numero!=='7009'));
+  const v=visaoCobrancas(r,{em});
+  assert.equal(v.secoes[1].quantidade,2);
+  assert.equal(v.soma,r.vencidos.centavos+r.os.centavos);
+  assert.match(v.notasOS.join(' '),/1 O\.S\. que constam como pagas/);
+  const arquivo=Buffer.from(pdfComercial(v)).toString('latin1');
+  assert.match(arquivo,/constam como pagas/);
+  assert.doesNotMatch(arquivo,/7009|Loja Paga/);
+});
 test('relatório e PDF são o mesmo recorte, com OS cancelada e texto livre fora',()=>{
   const r=relatorioCobrancas({hoje,ordens,recebiveis,resposta,vendedor:'Alfa'});
   assert.equal(r.os.quantidade,1);
@@ -67,7 +86,7 @@ test('prévia individual limita as três fontes, o resumo e o PDF ao vendedor au
   const dia=resposta.atualizadoEm.slice(0,10);
   const ler=c=>relatorioCobrancas({...c,hoje:dia,vendedor:resposta.escopoCobranca.vendedor});
   const individual=ler(propria), filtrei=ler(todos);
-  for(const k of ['vencidos','os','hojeTitulos','proximos','parciais','internas']){
+  for(const k of ['vencidos','os','hojeTitulos','proximos','parciais','internas','pagas']){
     assert.equal(individual[k].quantidade,filtrei[k].quantidade,k);
     assert.equal(individual[k].centavos,filtrei[k].centavos,k);
   }

@@ -171,7 +171,7 @@ test('a carteira conferida coincide em centavos com a seleção do gestor nas qu
   const geral=montar(ordens,recebiveis,{pagosPorOS:{9:[15.67,0,0],10:[28.18,0,0]}});
   const resumo=relatorioCobrancas({...geral,hoje});
   const individual=relatorioCobrancas({...recortarCobrancas(geral),hoje});
-  for (const k of ['vencidos','hojeTitulos','proximos','os','parciais','internas','faixas']) {
+  for (const k of ['vencidos','hojeTitulos','proximos','os','parciais','internas','pagas','faixas']) {
     assert.deepEqual(individual[k],resumo[k],k);
   }
   assert.deepEqual(individual.vendedores,['Agata Teste']);

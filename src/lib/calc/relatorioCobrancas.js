@@ -13,6 +13,8 @@ const LIMITES = [30, 60, 90, 180, 365, Infinity];
 export const faixaAtraso = atraso => atraso > 0 ? LIMITES.findIndex(limite => atraso <= limite) : -1;
 const texto = x => String(x ?? '').trim();
 const cents = x => Math.round(Number(x) * 100);
+// O ERP marca Pago/Paga quando a O.S. já saiu da fila A faturar.
+export const osConstaComoPaga = status => /^PAG[OA]$/.test(chaveCliente(status));
 const dia = x => texto(x).slice(0, 10);
 const dias = (hoje, data) => Math.round((Date.parse(hoje) - Date.parse(data)) / 86400000);
 const comparar = new Intl.Collator('pt-BR', { numeric: true }).compare;
@@ -101,7 +103,7 @@ export function relatorioCobrancas({ ordens, recebiveis, resposta, hoje, vendedo
     return !vendedor || chaveCliente(vendedor) === chaveCliente(nome);
   };
   const vencidos = [], hojeTitulos = [], proximos = [], os = [];
-  const parciais = vazio(), internas = vazio();
+  const parciais = vazio(), internas = vazio(), pagas = vazio();
   const faixas = LIMITES.map((limite, i) => ({
     nome: limite === Infinity ? 'Mais de 365 dias' : ((LIMITES[i - 1] || 0) + 1) + ' a ' + limite + ' dias',
     ...vazio(),
@@ -166,7 +168,7 @@ export function relatorioCobrancas({ ordens, recebiveis, resposta, hoje, vendedo
     for (const n of numeros) {
       for (const o of porNumero.get(n) || []) {
         if (resposta?.permutaDaOS?.[o.id]) alertas.add('Conferir permuta');
-        if (/^PAG[OA]$/.test(chaveCliente(entrega(o)?.statusFinanceiro))) alertas.add('O.S. consta como paga');
+        if (osConstaComoPaga(entrega(o)?.statusFinanceiro)) alertas.add('O.S. consta como paga');
       }
     }
     const atraso = dias(hoje, data);
@@ -208,13 +210,18 @@ export function relatorioCobrancas({ ordens, recebiveis, resposta, hoje, vendedo
       avisos.add('Pedidos sem valor confirmado ou sem data coberta pelo histórico estão fora do total.');
       continue;
     }
+    // Sem título e sem recebimento, mas o ERP já deu a O.S. como paga:
+    // ela saiu de A faturar e não deve inflar a lista nem os totais.
+    if (origens.some(o => osConstaComoPaga(entrega(o)?.statusFinanceiro))) {
+      somar(pagas, centavos);
+      continue;
+    }
     const interna = origens.every(o => o.interna === true || entrega(o)?.interna === true ||
       empresa({ empresa: o.cliente }) === 'Impresilk');
     const alertas = [resp.alerta];
     if (l.numeroRepetido) alertas.push('Número de O.S. repetido');
     if (l.incerto) alertas.push('Conferir rateio');
     if (origens.some(o => o.sinalPago === null)) alertas.push('Conferir sinal no pedido');
-    if (origens.some(o => /^PAG[OA]$/.test(chaveCliente(entrega(o)?.statusFinanceiro)))) alertas.push('O.S. consta como paga');
     os.push({
       numero: l.numero, empresa: resp.empresa, chave: grupoCliente(l), cliente: l.cliente, vendedor: resp.vendedor,
       data: l.data, dias: dias(hoje, l.data), centavos, interna, alerta: alertas.filter(Boolean).join(' · '),
@@ -223,6 +230,6 @@ export function relatorioCobrancas({ ordens, recebiveis, resposta, hoje, vendedo
   }
   return {
     hoje, vendedor, vendedores: [...opcoes].sort(comparar), vencidos: agrupar(vencidos), os: agrupar(os, true),
-    hojeTitulos: agrupar(hojeTitulos), proximos: agrupar(proximos), parciais, internas, faixas, avisos: [...avisos],
+    hojeTitulos: agrupar(hojeTitulos), proximos: agrupar(proximos), parciais, internas, pagas, faixas, avisos: [...avisos],
   };
 }

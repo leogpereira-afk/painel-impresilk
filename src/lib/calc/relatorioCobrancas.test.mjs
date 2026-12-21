@@ -52,7 +52,7 @@ test('venda repetida, títulos coletivos e sem vínculo só entram em um recorte
   assert.equal(r.vencidos.centavos, 10001);
   assert.deepEqual(r.internas, { quantidade: 1, centavos: 10000 });
   const partes = r.vendedores.map(vendedor => relatorioCobrancas({ ...entrada, vendedor }));
-  for (const s of ['os', 'vencidos', 'proximos', 'hojeTitulos', 'internas', 'parciais']) {
+  for (const s of ['os', 'vencidos', 'proximos', 'hojeTitulos', 'internas', 'parciais', 'pagas']) {
     for (const k of ['quantidade','centavos']) assert.equal(partes.reduce((a, p) => a + p[s][k], 0), r[s][k]);
   }
   assert.equal(partes[3].os.centavos, 20000);
@@ -100,6 +100,34 @@ test('um título compartilhado sem parcelas individuais não é atribuído ao pr
   assert.equal(r.os.quantidade, 0);
   assert.deepEqual(r.vendedores, ['Sem vendedor identificado']);
   assert.equal(relatorioCobrancas({ ...entrada, vendedor: 'Bia' }).vencidos.quantidade, 0);
+});
+
+test('O.S. que consta como paga sai dos não faturados, dos totais e das internas, sem sumir o aviso do título aberto', () => {
+  const entrada = base([
+    ordem(1), ordem(2), ordem(3, { interna: true }), ordem(4, { vendedor: 'Rui' }), ordem(5),
+  ], [titulo(1, 4, { os: '5', valor: 100 })], {
+    cobranca: { entregasPorId: {
+      o1: { statusFinanceiro: 'Pago' },
+      o2: { statusFinanceiro: 'Não faturada' },
+      o3: { statusFinanceiro: 'Paga' },
+      o4: { statusFinanceiro: 'Pagamento sinal' },
+      o5: { statusFinanceiro: 'Pago' },
+    } },
+  });
+  const r = relatorioCobrancas(entrada);
+  assert.deepEqual(linhas(r.os).map(l => l.numero).sort(), ['2', '4']);
+  assert.equal(r.os.quantidade, 2);
+  assert.equal(r.os.centavos, 20000);
+  assert.deepEqual(r.pagas, { quantidade: 2, centavos: 20000 });
+  assert.equal(r.internas.quantidade, 0);
+  assert.ok(linhas(r.os).every(l => !/consta como paga/.test(l.alerta)));
+  assert.match(linhas(r.vencidos)[0].alerta, /consta como paga/);
+  const rui = relatorioCobrancas({ ...entrada, vendedor: 'Rui' });
+  assert.deepEqual(linhas(rui.os).map(l => l.numero), ['4']);
+  assert.deepEqual(rui.pagas, { quantidade: 0, centavos: 0 });
+  const bia = relatorioCobrancas({ ...entrada, vendedor: 'Bia' });
+  assert.deepEqual(linhas(bia.os).map(l => l.numero), ['2']);
+  assert.deepEqual(bia.pagas, { quantidade: 2, centavos: 20000 });
 });
 
 test('CNPJ divergente ou descrição não comercial nunca escolhe o vendedor pelo nome do cliente', () => {

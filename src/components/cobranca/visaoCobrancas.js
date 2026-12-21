@@ -118,9 +118,11 @@ export function visaoCobrancas(r,{em,anterior,anteriorEm,simulacao=false,avisos=
     }
   }
   const vendedor=r.vendedor||'Todos os vendedores';
+  const pagas=r.pagas||{quantidade:0,centavos:0};
   const notasOS=[
     r.internas.quantidade+' O.S. identificadas como internas, já incluídas ('+real(r.internas.centavos)+').',
     r.parciais.quantidade+' O.S. com recebimento parcial ficam fora desta lista ('+real(r.parciais.centavos)+' sem título).',
+    pagas.quantidade+' O.S. que constam como pagas no ERP ficam fora desta lista ('+real(pagas.centavos)+').',
   ];
   const porDia=secoes.slice(2).map(s=>({...s,linhas:s.grupos.flatMap(g=>g.linhas)
     .sort(regra.linhas)}));

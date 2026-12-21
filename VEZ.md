@@ -1,3 +1,7 @@
+## Comercial · O.S. pagas fora dos não faturados · cursor · 21/12/2026
+
+Trabalho em paralelo, pedido pelo dono, sem tomar a vez do Financeiro. Tirar da lista de não faturados as O.S. que o ERP já marca como pagas, alinhando totais, resumo e PDF. Sem publicação, sem merge e sem alteração de dados.
+
 ## Financeiro · acesso da Direção titular · codex · 21/12/2026
 
 Publicação autorizada pelo dono. Liberar no Financeiro as consultas, a conferência, o fiscal, os documentos, os dados individuais e as exportações para a conta titular da Direção, com validação de identidade, vigência e revogação no servidor. Os acessos da equipe seguem as concessões nominais e a lotação confirmada.
