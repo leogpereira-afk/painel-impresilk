@@ -20,7 +20,10 @@ import { readFile } from "node:fs/promises";
 import { MODULOS } from "../src/lib/modulos.js";
 
 // Permissões internas: são chips de uma única entrada, não páginas paralelas.
-const PERMISSOES_INTERNAS = { "inventario-valores": "patrimonio", seguranca: "patrimonio", "documentos-pessoais": "documentos" };
+const PERMISSOES_INTERNAS = { "inventario-valores": "patrimonio", seguranca: "patrimonio", "documentos-pessoais": "documentos",
+  "financeiro-conferencia": "financeiro", "financeiro-fiscal": "financeiro",
+  "financeiro-pessoas": "financeiro", "financeiro-exportar": "financeiro", "financeiro-documentos": "financeiro",
+};
 
 test("todo módulo oferecido no menu tem rota no App", async () => {
   const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");

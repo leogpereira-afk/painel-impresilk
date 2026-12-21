@@ -1,3 +1,11 @@
+## Financeiro · publicação · codex · 21/12/2026
+
+Publicação autorizada pelo dono. Consulta consolidada das duas empresas com fiscal por origem. Exigir autorização nominal, equipe ativa no organograma e vínculo oficial com o RH. Permissões sensíveis separadas. Sem alterar títulos, cadastros do RH ou o acervo.
+
+## Financeiro · codex · 21/12/2026
+
+Prévia local integrada ao Painel para a equipe financeira com permissão nominal e vínculo ativo. Consulta de títulos, contas, cartões, cobranças, pessoas, classificação, fiscal e documentos. Reaproveitar as fontes existentes. Sem publicação, concessão, aviso enviado, baixa ou alteração dos registros de origem.
+
 ## Comercial · Carteiras de cobrança · codex · 20/12/2026
 
 Publicação autorizada pelo dono após testes. Visão completa só para a direção titular e uma supervisão cadastrada em área privada. Demais contas veem somente a carteira confirmada pelo servidor, inclusive no PDF. Sem alterar títulos, permissões dos demais módulos ou registros de vendas.

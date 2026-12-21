@@ -6,10 +6,11 @@ import {SISTEMAS,ENDERECO_DIRETO} from '../lib/sistemas.js';
 import {destinoPatrimonio} from '../lib/calc/navegacao-patrimonio.js';
 import {MODULOS} from '../lib/modulos.js';
 import {destinoCentralComercial,ehRotaComercial} from '../lib/calc/navegacao-comercial.js';
+import { confirmarEquipe } from '../services/financeiro.js';
 import Silk from './Silk.jsx';
 import './central-shell.css';
 
-const EMOJIS_MODULOS = {virada:'🚀','ferramenta-ia':'🧠',compromissos:'📅',agenda:'🗓️','calendario-empresa':'📅','contas-atrasadas':'💰',orcamentos:'📋',bancos:'🏦',marketing:'📣',licitacoes:'⚖️',glossario:'📖',manutencoes:'🛠️',patrimonio:'🏠',permutas:'🤝',campanhas:'🎯',documentos:'📁'};
+const EMOJIS_MODULOS = {financeiro:'💳',virada:'🚀','ferramenta-ia':'🧠',compromissos:'📅',agenda:'🗓️','calendario-empresa':'📅','contas-atrasadas':'💰',orcamentos:'📋',bancos:'🏦',marketing:'📣',licitacoes:'⚖️',glossario:'📖',manutencoes:'🛠️',patrimonio:'🏠',permutas:'🤝',campanhas:'🎯',documentos:'📁'};
 const EMOJIS_SISTEMAS = {rh:'👥',pcp:'🏭',brief:'📏',dre:'📊',compras:'🛒',pops:'📚',vof:'🧭',domo:'🏗️',bosques:'🌳',central:'👤',diamond:'💎',minaslab:'🔬'};
 
 export default function CentralShell({children,sessao,aoSair,controles}) {
@@ -24,7 +25,18 @@ export default function CentralShell({children,sessao,aoSair,controles}) {
   const naCentral = ['/acessos','/minha-conta','/armazenamento','/backups','/configuracoes'].includes(location.pathname);
   // `documentos` agora e um modulo como os outros (src/lib/modulos.js): sai
   // do acrescimo a mao, que o punha no menu de TODA sessao, e entra no filtro.
-  const modulos = MODULOS.filter(m=>!['orcamentos','bancos','glossario','contas-atrasadas','configuracoes','agenda','calendario-empresa','compromissos','reunioes','demandas','manutencoes','inventario-valores','seguranca','documentos-pessoais'].includes(m.id) && (m.id==='patrimonio' ? !!destinoPatrimonio((podeAbrir('patrimonio',sessao)||podeAbrir('inventario-valores',sessao)||podeAbrir('seguranca',sessao)),podeAbrir('manutencoes',sessao)) : podeAbrir(m.id,sessao)));
+  const [equipe, setEquipe] = useState(null);
+  useEffect(() => {
+    if (!podeAbrir('financeiro', sessao)) return;
+    const controller = new AbortController();
+    const verificar = () => confirmarEquipe(sessao, controller.signal)
+      .then(() => { if (!controller.signal.aborted) setEquipe(sessao); })
+      .catch(() => { if (!controller.signal.aborted) setEquipe(null); });
+    verificar();
+    window.addEventListener('focus', verificar);
+    return () => { controller.abort(); window.removeEventListener('focus', verificar); };
+  }, [sessao]);
+  const modulos = MODULOS.filter(m=>!['orcamentos','bancos','glossario','contas-atrasadas','configuracoes','agenda','calendario-empresa','compromissos','reunioes','demandas','manutencoes','inventario-valores','seguranca','documentos-pessoais','financeiro-pessoas','financeiro-fiscal','financeiro-conferencia','financeiro-exportar','financeiro-documentos'].includes(m.id) && (m.id!=='financeiro'||equipe===sessao) && (m.id==='patrimonio' ? !!destinoPatrimonio((podeAbrir('patrimonio',sessao)||podeAbrir('inventario-valores',sessao)||podeAbrir('seguranca',sessao)),podeAbrir('manutencoes',sessao)) : podeAbrir(m.id,sessao)));
   const gruposAcesso = [
     {nome:'IMPRESILK', links:SISTEMAS.filter(s=>!['painel','brief'].includes(s.id) && !s.pessoal && s.url)},
     {nome:'CENTRAL DO LÉO', links:SISTEMAS.filter(s=>s.id==='central')},

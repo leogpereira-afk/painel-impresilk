@@ -415,8 +415,13 @@ function ModulosDoPainel({ permissoes, aoMudar, usuario, aoAvisar }) {
 
   const total = atuais.includes("*");
   const aplicar = (lista) => { setLocal(lista); aoMudar(lista); };
-  const marcar = (id) =>
+  const marcar = (id) => {
+    if (id === 'financeiro' && atuais.includes(id)) {
+      aplicar(atuais.filter(x=>x!=='financeiro'&&!x.startsWith('financeiro-')));
+      return;
+    }
     aplicar(atuais.includes(id) ? atuais.filter((x) => x !== id) : [...atuais, id]);
+  };
 
   return (
     <div className="mt-2 rounded-xl bg-slate-50 p-3">
@@ -432,8 +437,8 @@ function ModulosDoPainel({ permissoes, aoMudar, usuario, aoAvisar }) {
               dados chegou a abrir para essa pessoa. Administrar acesso e so da
               conta da direcao. */}
           <span className="block text-sm text-slate-600">
-            tudo o que existe <b>dentro do painel</b>, inclusive o que vier depois. Não inclui
-            esta tela: cadastrar e tirar acesso continua sendo só da conta da direção.
+            Acesso geral ao Painel. O Financeiro exige autorização nominal e vínculo ativo com a equipe.
+            Só a Direção administra os acessos.
           </span>
         </span>
       </label>
@@ -452,6 +457,7 @@ function ModulosDoPainel({ permissoes, aoMudar, usuario, aoAvisar }) {
             {MODULOS.map((m) => (
               <label key={m.id} className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm text-slate-900">
                 <input type="checkbox" checked={atuais.includes(m.id)}
+                  disabled={m.adicional && !atuais.includes('financeiro') && !atuais.includes(m.id)}
                   onChange={() => marcar(m.id)}
                   className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 text-brand focus:ring-brand-200" />
                 <span className="min-w-0">
@@ -960,7 +966,7 @@ function Conta({ c, sistemas, soltas, acoes, aoMudar, aoAvisar, aoSenha, aoDefin
 
   const trocarModulos = async (permissoes) => {
     if (permissoes.includes("*") &&
-        !confirm(`Dar ACESSO TOTAL a ${nome}?\n\nEla passa a ver TUDO dentro do Painel, inclusive dinheiro: contas a pagar, fluxo, margem por orçamento e a tela de Gestão.\n\nNão inclui esta tela: cadastrar e tirar acesso continua só na conta da direção.`)) {
+        !confirm(`Dar ACESSO TOTAL a ${nome}?\n\nEla passa a ter acesso geral ao Painel, inclusive a valores. O módulo Financeiro exige autorização nominal e vínculo ativo.\n\nNão inclui esta tela: cadastrar e tirar acesso continua só na conta da direção.`)) {
       return;
     }
     try {

@@ -19,6 +19,12 @@ export const MODULOS = [
   { id: "demandas", nome: "Demandas e consultorias", sub: "processos, etapas, pessoas do RH e colaboração restrita aos envolvidos" },
   { id: "reunioes", nome: "Reuniões e treinamentos", sub: "agenda, participantes, atas e arquivos compartilhados da empresa" },
   { id: "calendario-empresa", nome: "Calendário da empresa", sub: "agenda da empresa; dados do RH restritos à equipe autorizada" },
+  { id: "financeiro", nome: "Financeiro", sub: "consulta financeira exclusiva da equipe ativa, com validação do vínculo no servidor" },
+  { id: "financeiro-conferencia", adicional:true, nome: "Financeiro · conferência", sub: "cartões e classificação conferida" },
+  { id: "financeiro-pessoas", adicional:true, nome: "Financeiro · pagamentos individuais", sub: "consulta dos pagamentos por funcionário com vínculo confirmado no RH" },
+  { id: "financeiro-fiscal", adicional:true, nome: "Financeiro · consulta fiscal", sub: "recorte fiscal permitido por empresa" },
+  { id: "financeiro-documentos", adicional:true, nome: "Financeiro · documentos empresariais", sub: "consulta de documentos e veículos dentro do Financeiro, sem editar o acervo" },
+  { id: "financeiro-exportar", adicional:true, nome: "Financeiro · exportação", sub: "baixar cópias autorizadas e exportar o recorte permitido" },
   { id: "contas-atrasadas", nome: "Contas Atrasadas", sub: "quem deve e a cobrança" },
   { id: "orcamentos", nome: "Comercial", sub: "resultados, carteira e próximos atendimentos" },
   { id: "bancos", nome: "Bancos e Pix", sub: "contas, CNPJs e chaves de todas as empresas" },
@@ -41,6 +47,7 @@ export const MODULOS = [
 // Módulos que mostram DINHEIRO. Não muda nada no servidor; serve para a tela
 // avisar a direção do peso do que está marcando.
 export const COM_DINHEIRO = new Set([
+  "financeiro", "financeiro-pessoas", "financeiro-conferencia", "financeiro-fiscal", "financeiro-documentos", "financeiro-exportar",
   "contas-atrasadas", "orcamentos", "bancos", "inventario-valores", "manutencoes",
   // Permuta mostra o crédito do parceiro, o valor de cada O.S. que ele gastou
   // e o saldo. Sem o aviso de R$, quem concede o módulo não vê que está

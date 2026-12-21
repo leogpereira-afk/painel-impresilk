@@ -136,6 +136,10 @@ export function getSessao() {
     // Perfis fictícios para conferir o que cada pessoa vê, sem autenticação
     // real. Este ramo desaparece da compilação publicada.
     const perfil = new URLSearchParams(window.location.search).get('perfil');
+    if (perfil === 'financeiro' || perfil === 'financeiro-basico') return {
+      usuario:'operador-exemplo',nome:'Financeiro · simulação',master:false,
+      permissoes:perfil === 'financeiro' ? ['financeiro','financeiro-conferencia','financeiro-pessoas','financeiro-fiscal','financeiro-exportar','financeiro-documentos','bancos','contas-atrasadas'] : ['financeiro']
+    };
     if (perfil === 'licitacoes-sem-documentos') return {usuario:'compras-demo',nome:'Compras · simulação',master:false,permissoes:['licitacoes']};
     if (perfil === 'planejamento-responsavel') return {usuario:'ana-demo',nome:'Ana Exemplo',master:false,permissoes:['calendario-empresa']};
     if (perfil === 'planejamento-leitura') return {usuario:'leitura-demo',nome:'Consulta · demonstração',master:false,permissoes:['calendario-empresa']};
@@ -245,6 +249,10 @@ export const ehDirecao = (sessao = getSessao()) => !!sessao && sessao.master ===
 export function podeAbrir(modulo, sessao = getSessao()) {
   if (modulo === "inicio") return true;
   if (!sessao) return false;
+  if (modulo === 'financeiro' || modulo?.startsWith?.('financeiro-')) {
+    const lista = sessao.permissoes;
+    return !sessao.trocarSenha && Array.isArray(lista) && lista.includes('financeiro') && lista.includes(modulo);
+  }
   if (sessao.master) return true;
   const p = sessao.permissoes || [];
   return p.includes("*") || p.includes(modulo);

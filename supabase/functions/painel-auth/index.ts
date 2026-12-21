@@ -62,6 +62,7 @@ const MODULOS = ["virada", "ferramenta-ia", "gestao", "contas-atrasadas", "orcam
   // filtro, e a porta de dados abria documento/veiculo/maquina/seguro para
   // qualquer pessoa logada -- inclusive para APAGAR.
   "documentos", "documentos-pessoais",
+  "financeiro", "financeiro-pessoas", "financeiro-fiscal", "financeiro-conferencia", "financeiro-exportar", "financeiro-documentos",
   // 15/09/2026 -- "planilhas". O modulo e PLANO: cada planilha pertence a um
   // setor, e o setor e concedido a parte, nunca como "planilhas:FIN" dentro
   // desta lista. Medido antes de decidir: `somenteValidos` do cliente

@@ -5,7 +5,18 @@ export default defineConfig(({mode}) => ({
   // No GitHub Pages o site vive em /painel-impresilk/: o workflow do Pages
   // define BASE_PATH. Sem ele (dev local), o site fica na raiz.
   base: process.env.BASE_PATH || "/",
-  plugins: [react(), ...(mode === 'review' ? [{
+  plugins: [react(), {
+    // O link direto abre o mesmo login em HTTP 200, inclusive no primeiro
+    // acesso pelo Pages. Só o HTML público é copiado, sem dados ou sessão.
+    name: 'entrada-financeiro',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const inicio = bundle['index.html'];
+      if (inicio?.type !== 'asset') this.error('Entrada principal do Painel ausente.');
+      this.emitFile({type:'asset',fileName:'financeiro/index.html',source:inicio.source});
+    },
+  }, ...(mode === 'review' ? [{
     name: 'review-context-full-reload',
     apply: 'serve',
     enforce: 'pre',
