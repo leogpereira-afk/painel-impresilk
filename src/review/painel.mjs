@@ -1,4 +1,4 @@
-import {respostaCobranca} from './cobranca.mjs';
+import {respostaCobranca,observacoesDemo} from './cobranca.mjs';
 import {respostaVirada} from './virada.mjs';
 import {respostaAgenda,pessoasAgenda} from './compromissos.mjs';
 import {respostaComercial,agendaComercialDemo} from './comercial.mjs';
@@ -228,6 +228,10 @@ export async function respostaPreview(url,opcoes={}){
  const u=new URL(url,location.origin), corpo=opcoes.body ? JSON.parse(opcoes.body) : {};
  const endpoint=u.pathname.split('/').pop();
  const ss=getSessao(),sessao={sub:'demo',nome:'Conta de demonstração',master:ss?.master,perms:ss?.permissoes||[]};
+ if(endpoint==='painel-config'&&corpo.action==='observacoesCobranca'){
+  if(!ss || !temPermissao(sessao,'contas-atrasadas'))return erroPreview('Sem acesso à cobrança.',403);
+  return Response.json(observacoesDemo(corpo,sessao));
+ }
  if(endpoint==='painel-config'&&['ov_rec','cobrancas'].includes(corpo.chave)&&['get','merge'].includes(corpo.action)){
   if(!ss || !temPermissao(sessao,'contas-atrasadas'))return erroPreview('Sem acesso à cobrança.',403);
   return new Response(JSON.stringify(respostaCobranca(corpo)),{headers:{'Content-Type':'application/json'}});

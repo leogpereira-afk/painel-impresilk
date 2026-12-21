@@ -23,7 +23,7 @@ try{
   assert.ok(await p.locator('#rc-os .rc-grupo').count()>0);
   const vendedores=p.locator('#rc-vencidos td[data-label="Vendedor"]');
   assert.equal(await p.locator('#rc-vencidos').getByRole('columnheader',{name:'Vendedor',exact:true}).count(),1);
-  assert.deepEqual(await p.locator('#rc-vencidos th[scope=col]').allTextContents(),['Título','O.S. / NF','Vendedor','Empresa','Vencimento','Dias','Saldo']);
+  assert.deepEqual(await p.locator('#rc-vencidos th[scope=col]').allTextContents(),['Título','O.S. / NF','Vendedor','Empresa','Vencimento','Dias','Motivo do atraso','Saldo']);
   assert.ok((await vendedores.allTextContents()).every(nome=>nome.trim()));
   const salvar=p.getByRole('button',{name:'Salvar PDF'});
   async function baixar(){
@@ -48,13 +48,46 @@ try{
     assert.ok(texto.includes(await p.locator('.rc-recorte b').innerText()));
     return texto;
   }
+  const anotar=p.locator('#rc-vencidos .rc-motivo').first();
+  const dialogo=p.getByRole('dialog',{name:'Motivo do atraso'});
+  const texto=dialogo.getByRole('textbox',{name:'Observação da cobrança'});
+  const gravar=dialogo.getByRole('button',{name:'Salvar observação'});
+  const motivo='Aguardando segunda via do boleto';
+  const antesDasNotas=await p.locator('.rc-totais b').allTextContents();
+  await anotar.click();
+  await texto.fill('    ');
+  assert.ok(await gravar.isDisabled());
+  await texto.fill(motivo);
+  await gravar.click();
+  await anotar.getByText(motivo).waitFor();
+  assert.match(await anotar.innerText(),/Conta de demonstração · \d\d\/\d\d\/\d{4} às \d\d:\d\d/);
+  await p.setViewportSize({width:320,height:800});
+  await anotar.click();
+  assert.equal(await dialogo.locator('article').count(),1);
+  assert.equal(await dialogo.locator('article p').innerText(),motivo);
+  assert.ok(await dialogo.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  if(process.env.NAV_SCREENSHOTS)await p.screenshot({path:process.env.NAV_SCREENSHOTS+'/nota-320.png'});
+  assert.ok(await dialogo.locator('.rc-rodape small').last().evaluate(s=>s.clientHeight<=20));
+  await texto.fill('Segunda via entregue ao financeiro');
+  await gravar.click();
+  await anotar.getByText('Histórico (2)').waitFor();
+  await anotar.click();
+  assert.deepEqual(await dialogo.locator('article p').allTextContents(),['Segunda via entregue ao financeiro',motivo]);
+  await p.keyboard.press('Escape');
+  await dialogo.waitFor({state:'hidden'});
+  assert.equal(await p.locator('#rc-vencidos .rc-motivo').filter({hasText:'Histórico'}).count(),1);
+  assert.equal(await p.locator('#rc-os .rc-motivo').count(),0);
+  assert.deepEqual(await p.locator('.rc-totais b').allTextContents(),antesDasNotas);
   const pdf=await baixar();
+  assert.doesNotMatch(pdf,/Aguardando segunda via|Segunda via entregue|Conta de demonstração/);
   const totaisGerais=await p.locator('.rc-totais b').allTextContents();
   for (const largura of [1440,1250,1150,1024,820,760,390,360,320]){
     await p.setViewportSize({width:largura,height:930});
     if(process.env.NAV_SCREENSHOTS&&[1440,390,1024].includes(largura))await p.screenshot({path:process.env.NAV_SCREENSHOTS+'/rc-'+largura+'.png'});
     const falhas=await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('.atend-barra,.atend-canais,.rc,.rc-bloco,.rc-controles,.rc-totais, .atend-canal')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>[e.className,e.scrollWidth,e.clientWidth]));
     assert.deepEqual(falhas,[],String(largura)+' '+JSON.stringify(falhas));
+    if(largura>740)assert.ok(await p.locator('#rc-vencidos td[data-label="Vencimento"]').first()
+      .evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getClientRects().length===1;}));
     const mapas=await p.locator('.atend-mapas').boundingBox();
     const rc=await botao.boundingBox();
     assert.ok(Math.abs(rc.y-mapas.y)<2&&rc.x+rc.width<=mapas.x, 'atalhos lado a lado '+largura);
@@ -125,6 +158,9 @@ try{
   await p.getByRole('button',{name:'Mapas Mentais'}).click();
   await p.getByRole('button',{name:'Fechar mapas'}).click();
   assert.equal(await filtro.inputValue(),'Ana Exemplo');
+  await filtro.selectOption({value:''});
+  await p.locator('#rc-vencidos .rc-motivo').filter({hasText:'Histórico (2)'}).waitFor();
+  await filtro.selectOption({label:'Ana Exemplo'});
   // O link não escolhe carteira. Um vendedor não recebe o seletor de gestão.
   const proprio=base+'/revisao-local.html?perfil=comercial-carteira';
   await p.goto(proprio+'#/comercial/cobrancas?vendedor=Bruno');
@@ -165,5 +201,5 @@ try{
   assert.equal(await botao.count(),0);
   assert.equal(await p.locator('.rc').count(),0);
   assert.deepEqual(erros,[]);
-  console.log('OK · desktop e celular · direção, supervisão e carteira individual · cinco PDFs, vendedor por título, quatro ordens, seis faixas e cliente · recarga · mapas · acesso negado e escopos inválidos');
+  console.log('OK · desktop e celular · direção, supervisão e carteira individual · observações, histórico e autor por título, cinco PDFs sem notas, vendedor por título, quatro ordens, seis faixas e cliente · recarga · mapas · acesso negado e escopos inválidos');
 }finally{await browser.close();}

@@ -36,3 +36,13 @@ export function respostaCobranca({chave,action,patch={}}){
   }
   return {ok:true,valor:structuredClone(mapa)};
 }
+
+const observacoes=new Map();
+export function observacoesDemo({nova,titulos},sessao){
+  if(nova){
+    const {id,titulo,texto}=nova;
+    if(!observacoes.has(id))observacoes.set(id,{id,titulo,texto,autor:sessao.nome,em:new Date().toISOString()});
+    return {ok:true,itens:[observacoes.get(id)]};
+  }
+  return {ok:true,disponiveis:titulos,itens:[...observacoes.values()].filter(o=>titulos.includes(o.titulo))};
+}

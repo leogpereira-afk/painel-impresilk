@@ -127,3 +127,49 @@
  .rc .rc-titulos tr td[data-label="Empresa"]{text-align:left}
  .rc .rc-titulos tr td[data-label="Vencimento"]{text-align:right}
 }
+
+/* Observações internas por parcela. */
+.rc .rc-motivo{font-size:12px;min-height:32px;text-align:left;color:var(--blue);padding:5px 8px;border-radius:8px;gap:5px}
+.rc .rc-motivo>span{display:grid;gap:3px;max-width:180px;min-width:0;overflow-wrap:anywhere}
+.rc .rc-motivo b{display:flex;align-items:center;gap:5px}
+.rc .rc-motivo>span>span{color:var(--ink);font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.rc .rc-motivo small{font-size:11px}
+.rc .rc-dialogo{position:fixed;inset:0;margin:auto;width:min(510px,calc(100% - 24px));max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:16px;padding:18px 20px;color:var(--ink);background:var(--surface);box-shadow:0 16px 42px #10253830;overflow-wrap:anywhere}
+.rc .rc-dialogo::backdrop{background:#10253880}
+.rc .rc-dialogo :is(.rc-cabecalho,.rc-rodape,.rc-acoes){display:flex;align-items:center;gap:10px;justify-content:space-between}
+.rc .rc-dialogo .rc-cabecalho button{min-height:34px;padding:7px}
+.rc .rc-identificacao{display:grid;gap:2px;margin:14px 0;padding:12px 14px;border-radius:10px;background:var(--sub)}
+.rc .rc-identificacao>b{font-size:14px}
+.rc .rc-dialogo label{font-size:13px;gap:6px}
+.rc .rc-dialogo textarea{font:inherit;font-weight:400;font-size:14px;resize:vertical;border:1px solid var(--border);border-radius:9px;padding:10px;background:var(--surface);color:var(--ink);width:100%;min-height:82px}
+.rc .rc-dialogo textarea:focus{outline:2px solid var(--blue)}
+.rc .rc-dialogo .rc-rodape{align-items:flex-start;margin:7px 0 14px}
+.rc .rc-dialogo .rc-rodape small:last-child{flex:none;white-space:nowrap}
+.rc .rc-dialogo .rc-acoes{justify-content:flex-end;flex-wrap:wrap}
+.rc .rc-dialogo button[type=submit]{background:#153858;color:white;border-color:#153858}
+.rc .rc-dialogo button:disabled{cursor:default}
+.rc .rc-dialogo section{margin-top:20px}
+.rc .rc-dialogo article{margin-top:9px;border-top:1px solid var(--border);padding-top:10px}
+.rc .rc-dialogo article p{white-space:pre-wrap;margin-top:4px}
+@media(min-width:741px){
+ .rc .rc-titulos td[data-label="Motivo do atraso"]{width:18%;min-width:113px}
+ .rc .rc-titulos thead th{overflow-wrap:normal}
+ .rc .rc-titulos td[data-label="Vencimento"]{white-space:nowrap}
+ .rc .rc-titulos td[data-label="Vendedor"]{min-width:75px}
+ .rc .rc-titulos :is(td,th){padding-inline:clamp(6px,.74vw,14px)}
+ .rc .rc-motivo{max-width:100%}
+}
+@media(min-width:741px) and (max-width:1100px){
+ .rc .rc-titulos :is(td,th){padding-inline:5px}
+ .rc .rc-titulos td{font-size:12px}
+ .rc .rc-titulos thead th{letter-spacing:0;font-size:10.5px}
+}
+@media(max-width:740px){
+ .rc .rc-titulos td[data-label="Motivo do atraso"]{grid-column:1/-1;order:2;display:flex;gap:10px;align-items:center;justify-content:space-between}
+ .rc .rc-titulos .rc-motivo{min-height:40px}
+ .rc .rc-dialogo{padding:14px}
+ .rc .rc-dialogo textarea{font-size:16px}
+}
+@media print{
+ .rc .rc-dialogo,.rc .rc-titulos td[data-label="Motivo do atraso"],.rc .rc-titulos thead th:nth-child(7){display:none!important}
+}

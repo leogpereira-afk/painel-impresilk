@@ -2,6 +2,8 @@ import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,ChevronRight,Download,RefreshCw} from 'lucide-react';
 import {useApp} from '../config/store.jsx';
 import {useFiltroCentral} from '../hooks/useFiltroCentral.js';
+import {useObservacoesCobranca} from '../hooks/useObservacoesCobranca.js';
+import {MotivoTitulo,ObservacoesTitulo} from '../components/cobranca/ObservacoesTitulo.jsx';
 import {useFontesCobranca} from '../hooks/useFontesCobranca.js';
 import {diaBrasilia} from '../lib/calc/resumoCarteira.js';
 import {frescor} from '../lib/frescor.js';
@@ -48,12 +50,14 @@ function Titulo({s}){
   </div>;
 }
 
-function Lista({v,s,selecionar}){
+function Lista({v,s,selecionar,obs}){
   const os=s.chave==='os';
-  const colunas=os?['O.S.','Data O.S.','Dias','Vendedor','Empresa','Saldo sem título']:['Título','O.S. / NF','Vendedor','Empresa','Vencimento','Dias','Saldo'];
+  const colunas=os?['O.S.','Data O.S.','Dias','Vendedor','Empresa','Saldo sem título']:['Título','O.S. / NF','Vendedor','Empresa','Vencimento','Dias','Motivo do atraso','Saldo'];
   return <section className="rc-bloco" id={'rc-'+s.chave} tabIndex={-1} aria-label={s.nome}>
     <Titulo s={os?s:v.secoes[0]}/>
     {os?<p className="rc-nota">{v.notasOS.join(' ')}</p>:<Faixas v={v} selecionar={selecionar}/>}
+    {obs?.erro&&<div className="rc-recorte" role="alert"><span>Não foi possível carregar as observações.</span>
+      <button type="button" onClick={obs.repetir}>Tentar novamente</button></div>}
     <div id={os?undefined:'rc-detalhe'}>
       {s.empresas&&<p className="rc-empresas">{s.empresas}</p>}
       {!s.quantidade?<p className="rc-nota">{s.clienteSelecionado?'O título selecionado não está mais entre os vencidos.':!os&&v.recorte?'Nenhum título vencido nesta faixa.':'Nenhum registro para este vendedor.'}</p>:
@@ -72,7 +76,7 @@ function Lista({v,s,selecionar}){
             </th></tr>
             {g.linhas.map(l=>{
               const campos=os?[l.numero,data(l.data),l.dias,l.vendedor,l.empresa,real(l.centavos)]:
-                [l.id,referencia(l),l.vendedor,l.empresa,data(l.data),l.dias,real(l.centavos)];
+                [l.id,referencia(l),l.vendedor,l.empresa,data(l.data),l.dias,<MotivoTitulo key="motivo" linha={l} obs={obs}/>,real(l.centavos)];
               return <Fragment key={l.id||l.numero}>
                 <tr>{campos.map((x,j)=><td key={j} data-label={colunas[j]}>{x}{j===0&&l.interna&&<strong>Interna</strong>}</td>)}</tr>
                 {l.alerta&&<tr className="rc-alerta"><td colSpan={colunas.length}>{l.alerta}</td></tr>}
@@ -197,6 +201,7 @@ export default function CobrancasComercial(){
     else if(base&&!inicial)guardar({base,escopo,sessao});
   },[base,inicial,escopo,sessao,falha,habilitado]);
   const atual=useMemo(()=>base&&relatorioCobrancas({...base,vendedor}),[base,vendedor]);
+  const obs=useObservacoesCobranca(atual);
   const anterior=useMemo(()=>inicial&&base&&Date.parse(inicial.em)<Date.parse(base.em)?
     relatorioCobrancas({...inicial,vendedor}):null,[inicial,base,vendedor]);
   const visao=useMemo(()=>atual&&visaoCobrancas(atual,{em,ordem,selecao,anterior,anteriorEm:inicial?.em,simulacao:modoDemo,
@@ -230,10 +235,11 @@ export default function CobrancasComercial(){
         {visao.secoes.map(s=><button type="button" key={s.chave} aria-controls={'rc-'+s.chave} onClick={()=>s.chave==='vencidos'?abrirVencidos({}):irPara(s.chave)}>
           <span>{s.nome} <ArrowDown size={14}/></span><b>{real(s.centavos)}</b><small>{s.resumo}</small></button>)}
       </nav>
-      <Lista v={visao} s={visao.recorte||visao.secoes[0]} selecionar={abrirVencidos}/>
+      <Lista v={visao} s={visao.recorte||visao.secoes[0]} selecionar={abrirVencidos} obs={obs}/>
       <Lista v={visao} s={visao.secoes[1]}/>
       {visao.porDia.map(s=><Agenda s={s} key={s.chave}/>)}
       <Resumo v={visao}/>
     </>}
+    {obs.linha&&<ObservacoesTitulo key={obs.linha.id} obs={obs}/>}
   </div>;
 }
