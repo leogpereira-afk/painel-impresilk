@@ -1,3 +1,7 @@
+## Comercial · PCP das ordens de serviço · codex · 22/12/2026
+
+Publicação da prévia aprovada pelo dono. Atalho junto a Cobranças, fila operacional vinculada ao PCP e ao Mubisys, histórico de etapas e observações por ordem com acesso de carteira. Validar o servidor antes da interface. Preservar o PCP de instalação, o financeiro, as fotos e as ordens de origem.
+
 ## Comercial · Histórico de atraso por título · codex · 21/12/2026
 
 Publicação do servidor e da tela autorizada pelo dono. Observações internas em títulos vencidos, identificadas pela sessão e pelo horário do servidor. Gravação individual e histórico restrito à carteira. Sem alterar o Mubisys, confirmar pagamentos ou registrar contatos. Manter os PDFs sem anotações internas. Validar o servidor antes da tela.

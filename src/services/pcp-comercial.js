@@ -1,0 +1,45 @@
+import { API } from '../lib/api.js';
+import { comCracha, getToken, mensagemDoStatus } from '../lib/sessao.js';
+import { leituraComPrazo } from './leituraComPrazo.js';
+
+export async function consultarPcpComercial(body, signal) {
+  const leitura = body?.action === 'listar' || body?.action === 'detalhe';
+  if (!leitura && body?.action !== 'observar' && body?.action !== 'mover') {
+    throw Object.assign(new Error('Comando de PCP inválido.'), { status:400 });
+  }
+  async function enviar(sinal) {
+    const resposta = await comCracha(`${API}/painel-pcp-comercial`, {
+      method:'POST', cache:'no-store', signal:sinal,
+      headers:{ 'Content-Type':'application/json' },
+      body:JSON.stringify(body),
+    });
+    const dados = await resposta.json().catch(()=>null);
+    if (!resposta.ok || dados?.erro || dados?.ok === false) {
+      const aviso = dados?.erro || mensagemDoStatus(resposta.status);
+      throw Object.assign(new Error(aviso), { status:resposta.ok ? 502 : resposta.status });
+    }
+    const valida = body.action === 'listar'
+      ? Array.isArray(dados?.ordens) && dados.ordens.every(o=>o?.id != null && typeof o.etapa === 'string')
+      : dados?.ordem?.id != null && String(dados.ordem.id) === String(body.id) &&
+        Array.isArray(dados.observacoes) && Array.isArray(dados.movimentacoes);
+    if (!valida) {
+      const aviso = leitura ? 'Resposta incompleta do PCP. Atualize para conferir.'
+        : 'Não foi possível confirmar a gravação. Confira a O.S. antes de repetir.';
+      throw Object.assign(new Error(aviso), { status:502 });
+    }
+    return dados;
+  }
+  // A sessão pode mudar em outra aba durante a consulta ou a gravação.
+  const sessao = getToken();
+  function validarSessao() {
+    if (sessao !== getToken()) {
+      throw Object.assign(new Error('A sessão mudou. Abra o PCP novamente.'), { status:401 });
+    }
+  }
+  try {
+    // Uma gravação pode ser aceita mesmo se a resposta se perder.
+    return await (leitura ? leituraComPrazo(enviar, { signal }) : enviar(signal));
+  } finally {
+    validarSessao();
+  }
+}

@@ -15,7 +15,7 @@ try{
   const botao=p.getByRole('link',{name:'Cobranças e não faturados',exact:true});
   await botao.click();
   await p.locator('#rc-vencidos .rc-grupo').first().waitFor();
-  assert.equal(await p.locator('.atend-cobrancas + .atend-mapas').count(),1);
+  assert.equal(await p.locator('.atend-cobrancas + .atend-pcp + .atend-mapas').count(),1);
   const filtro=p.getByRole('combobox',{name:'Vendedor',exact:true});
   const ordem=p.getByRole('combobox',{name:'Ordenar por',exact:true});
   assert.equal(await filtro.count(),1);
@@ -88,9 +88,9 @@ try{
     assert.deepEqual(falhas,[],String(largura)+' '+JSON.stringify(falhas));
     if(largura>740)assert.ok(await p.locator('#rc-vencidos td[data-label="Vencimento"]').first()
       .evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getClientRects().length===1;}));
-    const mapas=await p.locator('.atend-mapas').boundingBox();
+    const pcp=await p.getByRole('link',{name:'PCP',exact:true}).boundingBox();
     const rc=await botao.boundingBox();
-    assert.ok(Math.abs(rc.y-mapas.y)<2&&rc.x+rc.width<=mapas.x, 'atalhos lado a lado '+largura);
+    assert.ok(Math.abs(rc.y-pcp.y)<2&&rc.x+rc.width<=pcp.x, 'Cobranças e PCP lado a lado '+largura);
   }
   const faixas=p.locator('.rc-faixas button');
   const registros=p.locator('#rc-detalhe td[data-label="Saldo"]');

@@ -1,0 +1,203 @@
+import { normal, pertence, resolverEscopo, gestorComercial } from '../_shared/comercial.mjs';
+import { dia, somarDias, diasAgenda, canceladaPCP, canceladaNoERP, encerradaERP } from '../_shared/agenda-pcp.ts';
+
+const abertas = new Set(['aguardando','producao','pronto','instalacao','retrabalho']);
+const texto = v => typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+const instante = v => !!v && Number.isFinite(Date.parse(v));
+const lista = v => Array.isArray(v) ? v : [];
+export class ErroPcp extends Error {
+  constructor(status, mensagem) { super(mensagem); this.status=status; }
+}
+export function exigir(condicao, status, mensagem) {
+  if (!condicao) throw new ErroPcp(status,mensagem);
+}
+const negar = 'Acesso ao PCP Comercial não liberado para esta conta.';
+const indisponivel = 'Não foi possível conferir a fila do PCP. Tente novamente.';
+const conflito = 'A ordem mudou em outro acesso. Atualize e confira antes de repetir.';
+async function consultar(q) {
+  const {data,error}=await q;
+  exigir(!error,503,indisponivel);
+  return data;
+}
+export const permiteComercial = s => !!s?.sub && (gestorComercial(s) || lista(s.perms).includes('orcamentos'));
+
+// O catálogo e os papéis vêm do servidor mesmo se a aba ficou aberta
+// quando o vínculo do vendedor ou o acesso ao PCP foram alterados.
+export async function acessoAtual(sb,sessao) {
+  exigir(permiteComercial(sessao),403,negar);
+  const [pessoa,conta,base,config] = await Promise.all([
+    consultar(sb.from('acesso_conta').select('id,nome,ativo,trocar_senha,valido_ate').eq('usuario',sessao.sub).maybeSingle()),
+    consultar(sb.from('painel_contas').select('nome,permissoes,vendedor_id').eq('usuario',sessao.sub).maybeSingle()),
+    consultar(sb.from('painel_cache').select('valor').eq('chave','comercial_catalogo').maybeSingle()),
+    consultar(sb.from('painel_registros').select('registro').eq('colecao','comercial_config').eq('id','regras').maybeSingle()),
+  ]);
+  const master=sessao.master===true;
+  exigir(pessoa?.id && pessoa.ativo===true && !pessoa.trocar_senha &&
+    (!pessoa.valido_ate || dia(pessoa.valido_ate)>=dia(new Date())),403,negar);
+  const papeis=await consultar(sb.from('acesso_papel').select('sistema,papel,login,ativo')
+    .eq('conta_id',pessoa.id).in('sistema',['painel','pcp']));
+  const painel=lista(papeis).find(p=>p.sistema==='painel');
+  exigir(painel?.ativo===true&&(!painel.login||painel.login===sessao.sub),403,negar);
+  // O curinga do Comercial não delega movimentação do PCP.
+  let podeMover=master;
+  const papel=lista(papeis).find(p=>p.sistema==='pcp');
+  if(!master && papel?.ativo===true && ['admin','pcp'].includes(papel.papel)) {
+    const equipe=await consultar(sb.from('equipe_contas').select('ativo,papel,trocar_senha')
+      .eq('sistema','pcp').eq('usuario',papel.login||sessao.sub).maybeSingle());
+    podeMover=equipe?.ativo===true && !equipe.trocar_senha && equipe.papel===papel.papel;
+  }
+  const s={sub:sessao.sub,master,perms:lista(conta?.permissoes),vend:conta?.vendedor_id||''};
+  exigir(permiteComercial(s),403,negar);
+  // Uma permissão ampliada só vale após a nova sessão.
+  if(!master&&!gestorComercial(sessao))s.perms=['orcamentos'];
+  const catalogo=base?.valor;
+  exigir(catalogo?.completo===true&&Array.isArray(catalogo.vendedores),503,indisponivel);
+  let escopo;
+  try { escopo=resolverEscopo(s,catalogo,config?.registro||{}); }
+  catch { throw new ErroPcp(403,'Confira o vínculo com seu vendedor do Mubisys na Central Comercial.'); }
+  const geral=escopo.ids===null;
+  exigir(geral || (escopo.nomes.length===1&&escopo.nomes[0]&&escopo.vendedores.length===1),403,
+    'A carteira não tem um vendedor único. Consulte a direção.');
+  const proprio=escopo.vendedores.find(v=>String(v.id)===String(escopo.vendedorId));
+  const meuVendedor=proprio && escopo.nomes.includes(normal(proprio.nome)) ? texto(proprio.nome) : null;
+  return {escopo,geral,meuVendedor,podeMover,podeAnotar:true,usuario:s.sub,
+    autor:texto(pessoa.nome||conta?.nome||s.sub).slice(0,150)};
+}
+
+function emVisita(o,hoje) {
+  if(o.tipo==='interno'||o.horaRetorno||o.retornoEm||!(o.horaSaida||o.saidaEm))return false;
+  const r=o.regularizacaoSaida,ref=r?.saidaReferencia;
+  if(r?.situacao==='regularizada' && (ref ?
+    ref.em===(o.saidaEm||'') && (ref.em||ref.dia===dia(o.instalacao?.data)) && ref.hora===(o.horaSaida||'') :
+    r.saidaOriginal && r.saidaOriginal===o.saidaEm))return false;
+  const saida=dia(o.saidaEm)||dia(o.instalacao?.data);
+  const dias=diasAgenda(o);
+  return !!saida&&(saida===hoje||(saida<hoje&&dias.includes(saida)&&dias.includes(hoje)));
+}
+
+// O PCP mantém as baixas, a agenda e a saída. Um pedido pronto para
+// retirada não é uma entrega. Pagamentos e notas fiscais não participam.
+export function origem(o,hoje) {
+  if(!o.pcpId||o.ambigua)return 'conferir';
+  if((o.retrabalho && (o.filhaAberta??!o.dataResolvido))||o.osOriginal||o.retrabalhoERP)return 'retrabalho';
+  if(emVisita(o,hoje))return 'instalacao';
+  if(o.liberadoPCP && (o.tipo==='interno'||o.paradoClienteEm||o.avisadoEm))return 'pronto';
+  if(['producao','em producao','concluido','concluida','pausado','pausada'].includes(normal(o.statusERP))||o.liberadoPCP)return 'producao';
+  return 'aguardando';
+}
+
+// Uma anotação não muda a etapa. Fatos operacionais novos prevalecem sobre
+// o último ajuste manual, sem tocar em check-in, liberação ou baixa.
+function marco(o,base) {
+  return JSON.stringify([base,o.statusERP,o.liberadoPCP,o.saidaEm,o.horaSaida,o.retornoEm,
+    o.horaRetorno,o.paradoClienteEm,o.avisadoEm,o.dataResolvido,o.retrabalho,o.filhaAberta]);
+}
+function autorizada(o,a) {
+  if(o.canceladaERP||canceladaPCP(o)||canceladaNoERP(o)||/^cancelad[ao]$/.test(normal(o.statusERP)))return false;
+  if(a.geral)return true;
+  const nomes=[o.vendedorERP,o.vendedor].map(normal).filter(Boolean);
+  return !o.ambigua && nomes.length>0 && nomes.every(vendedor=>pertence({vendedor},a.escopo));
+}
+function pendencia(o,etapa) {
+  if(o.ambigua||o.origemId&&o.pcpId!==o.origemId)return 'Confira o vínculo desta O.S. no PCP.';
+  if(!o.pcpId)return 'O.S. aberta no Mubisys, aguardando vínculo com o PCP.';
+  if(o.erpComSaldo||o.erpSaiuDaCarteiraEm)return 'O ERP sinalizou encerramento. O PCP ainda precisa conferir a entrega.';
+  if(normal(o.statusERP).startsWith('pausad'))return 'O.S. pausada no Mubisys.';
+  if(etapa==='producao'&&o.liberadoPCP&&o.tipo!=='interno')return 'Liberada para instalação. Aguardando saída da equipe.';
+  return '';
+}
+export function projetar(o,a,hoje) {
+  if(!autorizada(o,a))return null;
+  const diarioValido=!o.ambigua&&(!o.origemId||o.origemId===o.pcpId);
+  const base=origem(o,hoje);
+  const ajuste=diarioValido&&o.ajuste;
+  const aplicado=abertas.has(ajuste?.etapa)&&ajuste.marco===marco(o,base);
+  const finalizada=!!dia(o.finalizadaEm);
+  const etapa=finalizada?'finalizado':aplicado?ajuste.etapa:base;
+  const podeAnotar=!!(a.podeAnotar&&o.pcpId&&diarioValido);
+  const vendedor=texto(o.vendedorERP||o.vendedor);
+  const nome=a.escopo.vendedores.find(v=>normal(v.nome)===normal(vendedor))?.nome;
+  const divergencia=o.vendedorERP&&o.vendedor&&normal(o.vendedorERP)!==normal(o.vendedor);
+  return {id:o.numero,numero:o.numero,cliente:texto(o.cliente)||'Cliente não informado',
+    telefone:o.ambigua?'':texto(o.whatsapp).slice(0,50),vendedor:o.ambigua?'':texto(nome||vendedor),
+    etapa,concluidaEm:finalizada?o.finalizadaEm:null,
+    totalObservacoes:diarioValido?Number(o.totalObservacoes)||0:0,
+    pendencia:divergencia?'Confira o vendedor. O cadastro comercial e o PCP divergem.':
+      finalizada?'':pendencia(o,etapa),
+    podeAnotar,podeMover:!!(podeAnotar&&a.podeMover&&abertas.has(etapa)),
+    versao:[o.carimbo||'',o.rev||0,etapa].join('|')};
+}
+
+function detalhe(o,a,hoje) {
+  const ordem=projetar(o,a,hoje);
+  exigir(ordem,404,'O.S. indisponível nesta carteira.');
+  const j=ordem.podeAnotar?o.diario:null;
+  const observacoes=lista(j?.observacoes).map(({autor,em,texto})=>({autor,em,texto}));
+  const movimentacoes=lista(j?.movimentacoes).map(({autor,em,de,para})=>({autor,em,de,para}));
+  if(ordem.concluidaEm)movimentacoes.push({autor:encerradaERP(o)?'Mubisys':texto(o.finalizadoPor)||'PCP',em:o.finalizadaEm,para:'finalizado'});
+  else if(instante(o.reabertaEm))movimentacoes.push({autor:texto(o.reabertaPor)||'PCP',em:o.reabertaEm,de:'finalizado',para:ordem.etapa});
+  else if(o.erpCarteira?.aberta===true&&instante(o.erpCarteira.em))movimentacoes.push({autor:'Mubisys',em:o.erpCarteira.em,de:null,para:ordem.etapa});
+  movimentacoes.sort((x,y)=>Date.parse(y.em)-Date.parse(x.em));
+  return {ordem,observacoes,movimentacoes};
+}
+export function preparar(o,a,b,agora) {
+  const hoje=dia(agora);
+  const ordem=projetar(o,a,hoje);
+  exigir(ordem,404,'O.S. indisponível nesta carteira.');
+  exigir(ordem.podeAnotar,409,'Confira o vínculo da O.S. com o PCP antes de registrar alterações.');
+  const mover=b.action==='mover';
+  exigir(!mover||a.podeMover,403,'A movimentação exige permissão de gestão do PCP.');
+  exigir(typeof b.chave==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(b.chave),400,'Identificação da gravação inválida.');
+  const j=o.diario||{};
+  const eventos=[...lista(j.observacoes),...lista(j.movimentacoes)];
+  const salvo=eventos.find(e=>e.chave===b.chave);
+  const mensagem=typeof b.texto==='string'?b.texto.trim():'';
+  if(salvo){
+    exigir(salvo.usuario===a.usuario&&(mover?salvo.para===b.etapa&&!!salvo.para:salvo.texto===mensagem&&!!mensagem),409,conflito);
+    return null;
+  }
+  const proximo={...j,origemId:o.pcpId,rev:(j.rev||0)+1};
+  const cabecalho={autor:a.autor,usuario:a.usuario,em:agora,chave:b.chave};
+  if(mover){
+    exigir(ordem.podeMover&&ordem.versao===b.versao,409,conflito);
+    exigir(abertas.has(b.etapa)&&b.etapa!==ordem.etapa,400,'Escolha outra etapa aberta.');
+    proximo.ajuste={etapa:b.etapa,marco:marco(o,origem(o,hoje))};
+    proximo.movimentacoes=[{...cabecalho,de:ordem.etapa,para:b.etapa},...lista(j.movimentacoes)];
+  }else{
+    exigir(b.action==='observar'&&mensagem&&mensagem.length<=1000&&!mensagem.includes('\u0000'),400,'Escreva uma observação de até 1.000 caracteres.');
+    proximo.observacoes=[{...cabecalho,texto:mensagem},...lista(j.observacoes)];
+  }
+  return proximo;
+}
+
+export async function executarPcp(sb,a,b,agora=new Date().toISOString()){
+  const hoje=dia(agora);
+  exigir(['listar','detalhe','observar','mover'].includes(b?.action),400,'Comando de PCP inválido.');
+  const listar=b.action==='listar';
+  const periodo=b.periodo??30;
+  exigir(!listar||[0,1,7,30].includes(periodo),400,'Período inválido.');
+  exigir(listar||typeof b.id==='string'&&b.id.trim()&&b.id.length<=100,400,'O.S. inválida.');
+  const desde=listar&&periodo?somarDias(hoje,1-periodo):null;
+  // O corte definitivo usa o fuso da empresa. O dia extra cobre timestamps UTC.
+  const fonte=await consultar(sb.rpc('painel_pcp_comercial_fila',{p_id:listar?null:b.id,p_desde:desde?somarDias(desde,-1):null}));
+  exigir(fonte?.temBase===true&&Array.isArray(fonte.ordens),503,indisponivel);
+  if(listar){
+    const ordens=fonte.ordens.map(o=>projetar(o,a,hoje)).filter(o=>o&&(!desde||!o.concluidaEm||dia(o.concluidaEm)>=desde));
+    const sync=fonte.sincronizacao;
+    const atualizadoEm=instante(sync?.em)?sync.em:null;
+    const atraso=!atualizadoEm||!sync.ok||!sync.completa||Date.parse(agora)-Date.parse(atualizadoEm)>7200000;
+    return {ordens,meuVendedor:a.meuVendedor,podeMover:a.podeMover,podeAnotar:a.podeAnotar,geral:a.geral,
+      atualizadoEm,consultadoEm:agora,aviso:atraso?'Sincronização do PCP pendente. Confira a última atualização antes de confirmar a entrega.':''};
+  }
+  const o=fonte.ordens.find(l=>l.numero===b.id);
+  exigir(o,404,'O.S. indisponível nesta carteira.');
+  if(b.action==='detalhe')return detalhe(o,a,hoje);
+  const proximo=preparar(o,a,b,agora);
+  if(!proximo)return detalhe(o,a,hoje);
+  const {data,error}=await sb.rpc('painel_pcp_comercial_gravar',{
+    p_id:o.numero,p_pcp_id:o.pcpId,p_carimbo:o.carimbo,p_registro:proximo,p_anterior:o.diario??null,
+  });
+  if(error?.code==='40001')throw new ErroPcp(409,conflito);
+  exigir(!error&&data?.rev===proximo.rev,503,'Não foi possível confirmar a gravação. Atualize o histórico.');
+  return detalhe({...o,diario:data,rev:data.rev,origemId:data.origemId,ajuste:data.ajuste,totalObservacoes:lista(data.observacoes).length},a,hoje);
+}

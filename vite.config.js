@@ -15,6 +15,7 @@ export default defineConfig(({mode}) => ({
       const inicio = bundle['index.html'];
       if (inicio?.type !== 'asset') this.error('Entrada principal do Painel ausente.');
       this.emitFile({type:'asset',fileName:'financeiro/index.html',source:inicio.source});
+      this.emitFile({type:'asset',fileName:'comercial/pcp/index.html',source:inicio.source});
     },
   }, ...(mode === 'review' ? [{
     name: 'review-context-full-reload',

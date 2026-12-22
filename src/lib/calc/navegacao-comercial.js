@@ -28,12 +28,14 @@ export function podeVerCobrancas(pode) {
   return pode('orcamentos') && pode('contas-atrasadas') && ['produtos','permutas','campanhas'].some(pode);
 }
 
+export const SECAO_PCP=Object.freeze({id:'pcp',nome:'PCP',caminho:'/comercial/pcp',modulo:'orcamentos'});
 const SECAO_EMAIL=Object.freeze({id:'email',nome:'Meu e-mail',caminho:'/comercial/email',modulo:'orcamentos'});
 
 export function secaoComercialAtual(pathname='') {
   const path=pathname.replace(/\/$/,'');
   // Entrada no cabeçalho, sem duplicar o atalho na barra de seções.
   if(path===SECAO_COBRANCAS.caminho)return SECAO_COBRANCAS;
+  if(path===SECAO_PCP.caminho)return SECAO_PCP;
   if(path==='/comercial/email')return SECAO_EMAIL;
   return SECOES_COMERCIAIS.find(s=>s.caminho===path)||null;
 }

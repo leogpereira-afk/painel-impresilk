@@ -7,7 +7,7 @@ import {ENDERECO_DIRETO} from '../src/lib/sistemas.js';
 const require=createRequire(import.meta.url);
 const {build}=createRequire(require.resolve('vite'))('esbuild');
 const SRC=fileURLToPath(new URL('../src/',import.meta.url));
-const paginas=['Comercial','CobrancasComercial','Compromissos','Bancos','GlossarioComercial','ContasAtrasadas','FerramentaBrief','DashboardComercial'];
+const paginas=['Comercial','CobrancasComercial','PcpComercial','Compromissos','Bancos','GlossarioComercial','ContasAtrasadas','FerramentaBrief','DashboardComercial'];
 let tela;
 async function renderizar(permissoes,caminho){
   if(!tela){
@@ -58,8 +58,21 @@ test('acesso direto a Dashboard, cobranças ou e-mail comercial sem permissão n
 
 test('navegação completa conserva ordem e só monta a ferramenta selecionada',async()=>{
   const html=await renderizar(['*'],'/comercial/dashboard?aba=produtos&ano=2026');
-  assert.deepEqual(links(html),['/comercial/cobrancas','https://web.whatsapp.com/','/comercial/email','/comercial','/comercial/compromissos','/comercial/bancos','/comercial/glossario','/comercial/contas-atrasadas','/comercial/brief',`${ENDERECO_DIRETO.compras}#/acompanhamento`,'/comercial/dashboard?aba=produtos&amp;ano=2026']);
+  assert.deepEqual(links(html),['/comercial/cobrancas','/comercial/pcp','https://web.whatsapp.com/','/comercial/email','/comercial','/comercial/compromissos','/comercial/bancos','/comercial/glossario','/comercial/contas-atrasadas','/comercial/brief',`${ENDERECO_DIRETO.compras}#/acompanhamento`,'/comercial/dashboard?aba=produtos&amp;ano=2026']);
   assert.deepEqual([...html.matchAll(/data-tela="([^"]+)"/g)].map(m=>m[1]),['DashboardComercial']);
+});
+
+test('PCP abre só com acesso comercial, independente de cobrança e sem duplicação na barra de seções',async()=>{
+  for(const permissoes of [['orcamentos'],['*']]){
+    const html=await renderizar(permissoes,'/comercial/pcp/');
+    assert.deepEqual([...html.matchAll(/data-tela="([^"]+)"/g)].map(m=>m[1]),['PcpComercial']);
+    assert.equal(links(html).filter(l=>l==='/comercial/pcp').length,1);
+    assert.match(html,/atend-pcp[^>]+aria-current="page".*Mapas Mentais/s);
+    if(permissoes[0]==='orcamentos')assert.ok(!links(html).includes('/comercial/cobrancas'));
+  }
+  const negada=await renderizar(['bancos','contas-atrasadas'],'/comercial/pcp');
+  assert.match(negada,/Acesso não liberado/);
+  assert.doesNotMatch(negada,/data-tela=|atend-pcp/);
 });
 
 test('Comercial abre diretamente o acompanhamento em nova aba sem copiar seus filtros',async()=>{

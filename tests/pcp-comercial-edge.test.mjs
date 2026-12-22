@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildSync} from 'esbuild';
+import {randomUUID} from 'node:crypto';
+
+const js=buildSync({entryPoints:['supabase/functions/painel-pcp-comercial/fila.mjs'],
+  platform:'node',bundle:true,format:'esm',write:false}).outputFiles[0].text;
+const {acessoAtual,projetar,executarPcp}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+
+const agora='2026-12-22T15:00:00.000Z',hoje=agora.slice(0,10);
+const vendedor={id:'v1',nome:'Vendedora A'};
+const individual={escopo:{ids:['v1'],nomes:['vendedora a'],vendedores:[vendedor]},geral:false,
+  podeAnotar:true,podeMover:false,meuVendedor:vendedor.nome,usuario:'v1',autor:'Vendedora A'};
+const gerente={...individual,geral:true,podeMover:true,usuario:'dir',autor:'Direção',escopo:{ids:null,vendedores:[vendedor]}};
+const fonte={pcpId:'legado-teste',numero:'500',carimbo:agora,cliente:'Cliente teste',vendedor:'Vendedora A',
+  tipo:'interno',statusERP:'PRODUCAO',whatsapp:'3800000000',totalObservacoes:0};
+function banco(itens=[{...fonte}]){
+  const gravacoes=[];
+  const rpc=async(nome,params)=>{
+    if(nome==='painel_pcp_comercial_fila')return {data:{ordens:itens,temBase:true,sincronizacao:{ok:true,completa:true,em:agora}}};
+    assert.equal(nome,'painel_pcp_comercial_gravar');
+    const o=itens.find(l=>l.numero===params.p_id);
+    assert.equal(params.p_pcp_id,o.pcpId);
+    assert.deepEqual(params.p_anterior,o.diario??null);
+    const d=params.p_registro;
+    gravacoes.push(params);
+    Object.assign(o,{diario:d,origemId:d.origemId,rev:d.rev,ajuste:d.ajuste,totalObservacoes:d.observacoes?.length||0});
+    return {data:d};
+  };
+  return {itens,gravacoes,rpc,rodar:(b,a=gerente)=>executarPcp({rpc},a,b,agora)};
+}
+const detalhe={action:'detalhe',id:fonte.numero};
+
+test('prioridade da baixa e do cancelamento, sem depender de pagamento',()=>{
+  const etapa=campos=>projetar({...fonte,...campos},gerente,hoje)?.etapa;
+  assert.equal(etapa({statusERP:'PENDENTE'}),'aguardando');
+  assert.equal(etapa({statusFinanceiro:'Pago',entregueEm:hoje}),'producao');
+  assert.equal(etapa({statusERP:'CONCLUIDO'}),'producao');
+  assert.equal(etapa({statusERP:'CONCLUIDO',liberadoPCP:true}),'pronto');
+  assert.equal(etapa({tipo:'externo',liberadoPCP:true,instalacao:{data:hoje}}),'producao');
+  assert.equal(etapa({tipo:'externo',saidaEm:agora}),'instalacao');
+  assert.equal(etapa({tipo:'externo',saidaEm:agora,horaRetorno:'12:00'}),'producao');
+  assert.equal(etapa({tipo:'externo',saidaEm:'2026-12-21',instalacao:{data:'2026-12-21',duracaoDias:2}}),'instalacao');
+  assert.equal(etapa({tipo:'externo',saidaEm:'2026-12-21'}),'producao');
+  assert.equal(etapa({retrabalho:true}),'retrabalho');
+  assert.equal(etapa({retrabalho:true,dataResolvido:hoje}),'producao');
+  assert.equal(etapa({retrabalho:true,finalizadaEm:agora}),'finalizado');
+  assert.equal(etapa({cancelamento:{ativo:true,motivo:'teste'}}),undefined);
+  assert.equal(etapa({finalizadaEm:agora,baixaAutoERP:{em:agora,status:'CANCELADA'}}),undefined);
+  assert.equal(etapa({pcpId:null}),'conferir');
+  assert.equal(etapa({erpSaiuDaCarteiraEm:agora}),'producao');
+  assert.equal(etapa({erpComSaldo:true}),'producao');
+});
+
+test('listagem, detalhe e ações revalidam a carteira sem expor o diário ou campos internos',async()=>{
+  const b=banco([{...fonte,fotos:['privado'],diario:{observacoes:[{texto:'interno'}]},valor:912},
+    {...fonte,numero:'501',vendedor:'Outro'}, {...fonte,numero:'502',vendedorERP:'Outro'},
+    {...fonte,numero:'503',ambigua:true}]);
+  const d=await b.rodar({action:'listar',geral:true,vendedor:'Outro'},individual);
+  assert.deepEqual(d.ordens.map(o=>o.numero),['500']);
+  assert.doesNotMatch(JSON.stringify(d),/privado|interno|912|diario|whatsapp|pcpId/);
+  for(const id of ['501','502','503','999'])for(const action of ['detalhe','observar','mover'])
+    await assert.rejects(b.rodar({action,id},individual),{status:404});
+  await assert.rejects(b.rodar({...detalhe,action:'mover',podeMover:true},individual),{status:403});
+  assert.equal((await b.rodar({...detalhe,id:'503'})).ordem.telefone,'');
+  assert.equal(b.gravacoes.length,0);
+});
+
+test('observação idempotente, histórico de etapa, atualização operacional, baixa e reabertura',async()=>{
+  const b=banco();
+  const nota={...detalhe,action:'observar',chave:randomUUID(),autor:'Forjado',em:'2020-01-01',texto:' Avisar ao terminar. '};
+  const inicial=await b.rodar(detalhe);
+  await b.rodar(nota,individual);
+  const d=await b.rodar(nota,individual);
+  assert.deepEqual(d.observacoes,[{autor:'Vendedora A',em:agora,texto:'Avisar ao terminar.'}]);
+  assert.equal(b.gravacoes.length,1);
+  await assert.rejects(b.rodar({...nota,texto:'teste'},individual),{status:409});
+  const mov={...detalhe,action:'mover',etapa:'pronto',versao:d.ordem.versao,chave:randomUUID()};
+  await assert.rejects(b.rodar({...mov,versao:inicial.ordem.versao}),{status:409});
+  await assert.rejects(b.rodar({...mov,etapa:'finalizado'}),{status:400});
+  const mudou=await b.rodar(mov);
+  assert.equal(mudou.ordem.etapa,'pronto');
+  assert.deepEqual(mudou.movimentacoes,[{autor:'Direção',em:agora,de:'producao',para:'pronto'}]);
+  await b.rodar(mov);
+  assert.equal(b.gravacoes.length,2);
+  const [o]=b.itens;
+  o.erpComSaldo=true;
+  assert.match((await b.rodar(detalhe)).ordem.pendencia,/conferir a entrega/);
+  o.finalizadaEm=agora;
+  const fim=await b.rodar(detalhe);
+  assert.equal(fim.ordem.etapa,'finalizado');
+  assert.equal(fim.ordem.podeMover,false);
+  assert.deepEqual(fim.observacoes,d.observacoes);
+  o.finalizadaEm='';o.reabertaEm=agora;
+  const volta=await b.rodar(detalhe);
+  assert.equal(volta.ordem.etapa,'pronto');
+  assert.deepEqual(volta.observacoes,d.observacoes);
+  o.tipo='externo';o.saidaEm=agora;
+  assert.equal((await b.rodar(detalhe)).ordem.etapa,'instalacao');
+});
+
+test('mantém abertas antigas e recorta por dia da empresa apenas as finalizadas',async()=>{
+  const b=banco([{...fonte,criadoEm:'2020-02-02'},{...fonte,numero:'300',finalizadaEm:'2026-12-22T02:59:00Z'},
+    {...fonte,numero:'400',finalizadaEm:'2026-12-22T03:00:00Z'}]);
+  assert.deepEqual((await b.rodar({action:'listar',periodo:1})).ordens.map(o=>o.numero),['500','400']);
+  assert.equal((await b.rodar({action:'listar',periodo:0})).ordens.length,3);
+  for(const data of [null,{ordens:[]},{temBase:false,ordens:[]}]){
+    await assert.rejects(executarPcp({rpc:async()=>({data})},gerente,{action:'listar'}),{status:503});
+  }
+});
+
+test('não salva texto vazio, etapa fabricada ou ordem sem vínculo e informa conflito de versão',async()=>{
+  const b=banco();
+  for(const texto of ['   ','x'.repeat(1001),{},'\u0000']){
+    await assert.rejects(b.rodar({...detalhe,action:'observar',chave:randomUUID(),texto}),{status:400});
+  }
+  const nota={...detalhe,action:'observar',chave:randomUUID(),texto:'Mensagem'};
+  await assert.rejects(executarPcp({rpc:(n,p)=>n.endsWith('_gravar')?{error:{code:'40001'}}:b.rpc(n,p)},gerente,nota,agora),{status:409});
+  b.itens[0].pcpId=null;
+  await assert.rejects(b.rodar(nota),{status:409});
+  assert.equal(b.gravacoes.length,0);
+});
+
+test('sessão, permissão comercial atual, vínculo de vendedor e papel do PCP são independentes',async()=>{
+  const fonte={
+    acesso_conta:{id:10,ativo:true,nome:'Equipe'},
+    acesso_papel:[{sistema:'painel',ativo:true},{sistema:'pcp',ativo:true,papel:'montagem'}],
+    painel_contas:{permissoes:['orcamentos'],vendedor_id:'v1'},
+    painel_cache:{valor:{completo:true,vendedores:[vendedor]}},
+    painel_registros:{registro:{}},equipe_contas:{ativo:true,papel:'pcp'},
+  };
+  const sb={from:t=>({select(){return this},eq(){return this},in(){return {data:fonte[t]}},maybeSingle(){return {data:fonte[t]}}})};
+  const s={sub:'teste',perms:['orcamentos']};
+  assert.equal((await acessoAtual(sb,s)).podeMover,false);
+  fonte.acesso_papel[1].papel='pcp';
+  const autorizado=await acessoAtual(sb,s);
+  assert.equal(autorizado.geral,false);
+  assert.equal(autorizado.podeMover,true);
+  fonte.painel_contas.permissoes=[];
+  await assert.rejects(acessoAtual(sb,s),{status:403});
+  fonte.painel_contas.permissoes=['*'];
+  fonte.acesso_papel[1].ativo=false;
+  const supervisor=await acessoAtual(sb,{...s,perms:['*']});
+  assert.equal(supervisor.geral,true);
+  assert.equal(supervisor.podeMover,false);
+  fonte.painel_contas.permissoes=['orcamentos'];fonte.painel_contas.vendedor_id='';
+  fonte.acesso_papel[0].vendedor_id='v1'; // vínculo antigo não supre o cadastro comercial
+  await assert.rejects(acessoAtual(sb,s),{status:403});
+  fonte.acesso_conta.ativo=false;
+  await assert.rejects(acessoAtual(sb,{...s,master:true}),{status:403});
+});

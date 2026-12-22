@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {MOVIVEIS,contatoPcp,momentoPcp,permiteAnotar,permiteMover,recortePcp} from '../src/lib/pcp-comercial.js';
+
+const exemplo = (numero,etapa,campos={})=>({
+  id:'os-'+numero,numero:String(numero),cliente:'Cliente Exemplo '+numero,
+  vendedor:'Equipe A',telefone:'',etapa,versao:1,...campos,
+});
+const ordens = [
+  exemplo(7,'aguardando',{cliente:'Loja Ipê',telefone:'(38) 90000-0101'}),
+  exemplo(25,'instalacao',{vendedor:'Equipe B'}),
+  exemplo(21,'producao'),
+  exemplo(11,'conferir',{vendedor:null}),
+  exemplo(18,'pronto'),
+  exemplo(20,'retrabalho'),
+  exemplo(23,'finalizado',{concluidaEm:'2026-05-02'}),
+  exemplo(9,'finalizado',{concluidaEm:'2026-05-05'}),
+  exemplo(27,'cancelada'),
+];
+const recorte=(f={},n=8)=>recortePcp(ordens,f,n);
+const numeros=r=>r.linhas.map(o=>o.numero);
+
+test('o PCP mantém O.S. sem vínculo em abertas e separa finais e canceladas',()=>{
+  const r=recorte();
+  assert.deepEqual(numeros(r),['25','21','20','18','11','7']);
+  assert.deepEqual(r.totais,{abertas:6,aguardando:1,producao:1,pronto:1,instalacao:1,retrabalho:1,finalizado:2});
+  assert.deepEqual(numeros(recorte({aba:'finalizado'})),['9','23']);
+  for(const aba of MOVIVEIS){
+    assert.equal(recorte({aba}).total,1);
+    assert.equal(recorte({aba}).linhas[0].etapa,aba);
+  }
+});
+
+test('filtros por telefone, nome sem acento, O.S. e vendedor atualizam todos os contadores antes de paginar',()=>{
+  assert.deepEqual(numeros(recorte({busca:' IPE '})),['7']);
+  assert.deepEqual(numeros(recorte({busca:'38 900000101'})),['7']);
+  assert.deepEqual(numeros(recorte({busca:'25'})),['25']);
+  assert.deepEqual(numeros(recorte({vendedor:'Sem vendedor'})),['11']);
+  const r=recorte({vendedor:'Equipe A',pagina:2},2);
+  assert.equal(r.totais.abertas,4);
+  assert.equal(r.totais.instalacao,0);
+  assert.equal(r.totais.finalizado,2);
+  assert.equal(r.paginas,2);
+  assert.deepEqual(numeros(r),['18','7']);
+  assert.equal(recorte({vendedor:'Equipe A',aba:'instalacao'}).total,0);
+});
+
+test('a última página encolhe com a baixa e a reabertura respeita o estado atual da origem',()=>{
+  const abertas=[1,2,3].map(n=>exemplo(n,'producao'));
+  const pagina=()=>recortePcp(abertas,{pagina:2},2);
+  assert.deepEqual(numeros(pagina()),['1']);
+  abertas[0]={...abertas[0],etapa:'finalizado',concluidaEm:'2026-05-03'};
+  assert.equal(pagina().atual,1);
+  assert.deepEqual(numeros(pagina()),['3','2']);
+  assert.equal(pagina().totais.finalizado,1);
+  abertas[0]={...abertas[0],etapa:'retrabalho',concluidaEm:null};
+  assert.deepEqual(numeros(pagina()),['1']);
+  assert.equal(pagina().totais.retrabalho,1);
+  assert.equal(pagina().totais.finalizado,0);
+});
+
+test('movimentação manual exige autorização, versão e etapa válida',()=>{
+  const permitido={podeMover:true},ordem=exemplo(1,'pronto');
+  assert.equal(permiteMover(permitido,ordem),true);
+  assert.equal(permiteMover(permitido,{...ordem,podeMover:false}),false);
+  assert.equal(permiteMover({},ordem),false);
+  assert.equal(permiteMover(permitido,{...ordem,versao:null}),false);
+  for(const etapa of ['finalizado','conferir','cancelada','outra']){
+    assert.ok(!MOVIVEIS.includes(etapa));
+    assert.equal(permiteMover(permitido,{...ordem,etapa}),false);
+  }
+});
+
+test('observações exigem acesso geral à ação e permissão da ordem, inclusive no histórico',()=>{
+  const fonte={podeAnotar:true},ordem=exemplo(1,'finalizado');
+  assert.equal(permiteAnotar(fonte,ordem),true);
+  assert.equal(permiteAnotar(fonte,{...ordem,podeAnotar:false}),false);
+  assert.equal(permiteAnotar(fonte,{...ordem,etapa:'conferir'}),false);
+  assert.equal(permiteAnotar({},ordem),false);
+});
+
+test('WhatsApp só abre conversa com um telefone válido, sem mensagem automática',()=>{
+  assert.deepEqual(contatoPcp('+55 (38) 90000-0101'),{texto:'(38) 90000-0101',url:'https://wa.me/5538900000101'});
+  assert.equal(contatoPcp('38 90000-0101 / 90000-0102').url,'');
+  assert.equal(contatoPcp('Ramal 123').url,'');
+  assert.deepEqual(contatoPcp(null),{texto:'Sem telefone',url:''});
+});
+
+test('conclusão e histórico usam horário de Brasília sem deslocar datas sem horário',()=>{
+  assert.equal(momentoPcp('2026-05-03'),'03/05/2026');
+  assert.equal(momentoPcp('2026-05-03T01:45:00Z'),'02/05/2026 · 22:45');
+  assert.equal(momentoPcp('2026-05-03T01:45:00Z',true),'22:45');
+  assert.equal(momentoPcp(''),'—');
+});
