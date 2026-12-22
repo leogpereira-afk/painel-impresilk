@@ -184,7 +184,7 @@ Deno.serve(async (req: Request) => {
       const respostas = await Promise.all(linhas.slice(i, i + 20).map((o: any) => sb.from("painel_ordens")
         .update({ comercial: { ...(o.comercial || {}), cancelada: true }, atualizado_em: new Date().toISOString() }).eq("id", o.id).select("id")));
       const falha = respostas.find((r: any) => r.error);
-      if (falha) return json({ erro: falha.error.message }, 500);
+      if (falha?.error) return json({ erro: falha.error.message }, 500);
       marcadas += respostas.reduce((n: number, r: any) => n + (r.data || []).length, 0);
     }
     return json({ ok: true, marcadas });
@@ -241,6 +241,13 @@ Deno.serve(async (req: Request) => {
       : json({ chave: chaveLida, valor: data?.valor ?? null, existe: !!data });
   }
 
+  // Escrita restrita à carteira integral. A ação genérica de leitura
+  // não aceita essa chave e a função devolve só a quantidade confirmada.
+  if (body.chave === "pcp_comercial_carteira" && !body.action) {
+    const {data, error} = await sb.rpc("painel_pcp_comercial_sincronizar", {p_carteira:body.valor});
+    if (error || !Number.isInteger(data) || data < 1) return json({erro:"Carteira de O.S. não confirmada."},409);
+    return json({ok:true, chave:body.chave, itens:data});
+  }
   const chave = String(body.chave ?? "");
   if (!CHAVES.has(chave)) return json({ erro: `chave nao permitida: ${chave}` }, 400);
   // valor null NAO grava: e assim que uma fonte que falhou preserva o valor

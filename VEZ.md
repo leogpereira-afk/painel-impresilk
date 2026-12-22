@@ -1,6 +1,6 @@
 ## Comercial · PCP das ordens de serviço · codex · 22/12/2026
 
-Correção aprovada pelo dono. Conferir a lista pelo identificador de cada O.S. ativa no PCP de instalação, incluindo retrabalhos e cadastros sem número. Mostrar finalizadas durante 72 horas. Preservar ordens de origem, histórico e acesso por vendedor.
+Correção aprovada pelo dono. A referência de Todas em aberto é a lista de O.S. do Mubisys mostrada pelo dono. Sincronizar apenas números e situações no Comercial. Preservar as baixas locais, o histórico, a janela de 72 horas em Finalizado e o acesso por vendedor.
 
 Publicação da prévia aprovada pelo dono. Atalho junto a Cobranças, fila operacional vinculada ao PCP e ao Mubisys, histórico de etapas e observações por ordem com acesso de carteira. Validar o servidor antes da interface. Preservar o PCP de instalação, o financeiro, as fotos e as ordens de origem.
 

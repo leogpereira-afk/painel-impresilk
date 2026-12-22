@@ -6,7 +6,8 @@ import { PGlite } from '@electric-sql/pglite';
 
 const db = new PGlite();
 const sql = ['20261222212048_pcp_comercial_consulta','20261222213350_pcp_comercial_contatos',
-  '20261222220417_pcp_comercial_carteira']
+  '20261222220417_pcp_comercial_carteira',
+  '20261222222200_pcp_comercial_sincronizar','20261222222201_pcp_comercial_mubisys']
   .map(nome=>readFileSync(new URL('../supabase/migrations/'+nome+'.sql',import.meta.url),'utf8')).join('\n');
 const ler = async (q, args = []) => (await db.query(q, args)).rows;
 const chaveDe = id => 'pcp:' + createHash('sha256').update(id,'utf8').digest('hex');
@@ -22,6 +23,8 @@ const detalhe = async id => {
 const gravar = async ({ chave, pcpId, carimbo }, registro, anterior = null) =>
   (await ler('select public.painel_pcp_comercial_gravar($1,$2,$3,$4,$5) as dados',
     [chave, pcpId, carimbo, registro, anterior]))[0].dados;
+const sincronizar = async (ordens, em='2026-01-02T12:00:00Z', completa=true) =>
+  (await ler('select public.painel_pcp_comercial_sincronizar($1) n',[{em,ordens,completa}]))[0].n;
 const numeros = async (...args) => (await fila(...args)).ordens.map(o => o.numero).sort();
 const conflito = async operacao => {
   await db.exec('savepoint tentativa');
@@ -38,7 +41,7 @@ before(async () => {
   await db.exec(`
     create role anon;
     create role authenticated;
-    create role service_role;
+    create role service_role bypassrls;
     create table pcp_registros (
       colecao text, id text, registro jsonb, apagado boolean not null default false,
       atualizado_em timestamptz not null default now(), primary key (colecao,id)
@@ -72,7 +75,7 @@ beforeEach(async () => {
     insert into pcp_meta values ('sync_status',
       '{"ok":true,"carteiraCompleta":false,"ultimaCarteiraCompleta":"2026-12-20T01:02:03Z","ultimoSucesso":{"em":"2026-12-21T01:02:03Z"},"interno":"segredo"}');
     insert into pcp_registros (colecao,id,registro,apagado) values
-      ('os','legado','{"numero":" 101 ","cliente":"Loja A","vendedor":"Pessoa A","whatsapp":"Contato A","dataEntrada":"2020-01-01","instalacao":{"data":"2026-12-21","obs":"interno"},"layoutFotoId":"foto-a","fotosRetornoIds":["foto-b"],"obsPCP":"reservado","valorTotal":100,"itens":[{"id":"item-a"}]}',false),
+      ('os','legado','{"numero":" 101 ","origemMubisys":true,"cliente":"Loja A","vendedor":"Pessoa A","whatsapp":"Contato A","dataEntrada":"2020-01-01","instalacao":{"data":"2026-12-21","obs":"interno"},"layoutFotoId":"foto-a","fotosRetornoIds":["foto-b"],"obsPCP":"reservado","valorTotal":100,"itens":[{"id":"item-a"}]}',false),
       ('os','baixada','{"numero":"102","finalizadaEm":"2026-09-25T14:00:00Z"}',false),
       ('os','recente','{"numero":"103","finalizadaEm":"2026-12-01T13:00:00Z"}',false),
       ('os','apagada','{"numero":"104"}',true),
@@ -83,12 +86,14 @@ beforeEach(async () => {
       '{"completo":true,"clientes":{"c1":{"id":"c1","telefone":"Telefone CRM"},"c2":{"id":"outro","telefone":"Contato indevido"}}}');
     set local role service_role;
   `);
+  await sincronizar({101:'PRODUCAO'},'2026-01-01T12:00:00Z');
 });
 afterEach(async () => db.exec('rollback'));
 after(async () => db.close());
 
-test('as duas funções exigem o papel de serviço e preservam os privilégios do chamador', async () => {
+test('as funções exigem o papel de serviço e preservam os privilégios do chamador', async () => {
   for (const assinatura of [
+    'public.painel_pcp_comercial_sincronizar(jsonb)',
     'public.painel_pcp_comercial_fila(text,date)',
     'public.painel_pcp_comercial_gravar(text,text,timestamptz,jsonb,jsonb)',
   ]) {
@@ -101,19 +106,21 @@ test('as duas funções exigem o papel de serviço e preservam os privilégios d
 });
 
 test('filtra só as finalizadas por data, preserva abertas antigas e informa a última carteira completa', async () => {
-  assert.deepEqual(await numeros(), ['','101','102','103']);
+  assert.deepEqual(await numeros(), ['101','102','103']);
   const dados = await fila(null, '2026-12-01');
-  assert.deepEqual(dados.ordens.map(o => o.numero).sort(), ['','101','103']);
+  assert.deepEqual(dados.ordens.map(o => o.numero).sort(), ['101','103']);
   for(const o of dados.ordens)assert.equal(o.chave,chaveDe(o.pcpId));
   assert.equal(dados.temBase, true);
-  assert.deepEqual(dados.sincronizacao, { ok: true, completa: false, em: '2026-12-20T01:02:03Z' });
+  assert.deepEqual({...dados.sincronizacao,em:new Date(dados.sincronizacao.em).toISOString()}, { ok:true,completa:true,em:'2026-01-01T12:00:00.000Z' });
   assert.deepEqual(await numeros(chaveDe('baixada'), '2026-12-01'), []);
   assert.deepEqual(await numeros(chaveDe('baixada')), ['102']);
   assert.deepEqual(await numeros(chaveDe('apagada')), []);
   assert.deepEqual(await numeros('101'), []);
   assert.deepEqual(await numeros('legado'), []);
   await db.exec(`update pcp_registros set apagado=true where colecao='os'`);
-  assert.equal((await fila()).temBase, false);
+  assert.equal((await fila()).ordens[0].chave,'mubi:101');
+  await db.exec('reset role; truncate painel_pcp_comercial_carteira; set local role service_role;');
+  assert.equal((await fila()).temBase,false);
 });
 
 test('cobrança não cria O.S. no PCP nem ressuscita as apagadas, mesmo com confirmação recente do ERP', async () => {
@@ -136,7 +143,7 @@ test('cobrança não cria O.S. no PCP nem ressuscita as apagadas, mesmo com conf
       ))) from painel_ordens;
     set local role service_role;
   `);
-  assert.deepEqual(await numeros(null,'2026-12-21'), ['','101']);
+  assert.deepEqual(await numeros(null,'2026-12-21'), ['101']);
   const os = await detalhe('legado');
   assert.equal(os.whatsapp, 'Contato A');
   assert.equal(os.vendedorERP, 'Pessoa B');
@@ -166,9 +173,10 @@ test('identifica duplicatas antes do filtro, preserva a principal com parcial co
       ('i','101','Outro','Outro','{"tipo":"Normal","clienteId":"c1"}');
     set local role service_role;
   `);
+  await sincronizar(Object.fromEntries([101,301,302,303,304,305,306].map(n=>[n,'PRODUCAO'])));
   const { ordens } = await fila(null,'2026-12-21');
   const porId = new Map(ordens.map(o=>[o.pcpId,o]));
-  assert.equal(ordens.length,8);
+  assert.equal(ordens.length,7);
   assert.equal(porId.has('duplicada'),false);
   const local = porId.get('legado');
   assert.equal(local.numeroRepetido,true);
@@ -192,78 +200,71 @@ test('identifica duplicatas antes do filtro, preserva a principal com parcial co
   assert.equal((await detalhe('mae')).filhaAberta,false);
 });
 
-test('sem número, a O.S. conserva a própria chave, o diário e o vínculo após receber número e baixa', async () => {
+
+test('a carteira contém uma linha por número, inclui a baixa local, exclui os extras e não altera o PCP',async()=>{
   await db.exec(`
     reset role;
-    insert into pcp_registros(colecao,id,registro) values ('os','retirada sem número','{"cliente":"Retirada"}');
-    insert into painel_ordens values ('v','','Indevido','Outro','{"tipo":"Normal","clienteId":"c1"}');
+    insert into pcp_registros (colecao,id,registro) values
+      ('os','outra','{"numero":"101","cliente":"Cliente B","whatsapp":"Telefone B"}'),
+      ('os','fora','{"numero":"401","origemMubisys":true,"erpSaiuDaCarteiraEm":"2026-01-01"}');
+    insert into painel_registros values ('pcp_comercial','101','{"origemId":"legado","rev":1}');
     set local role service_role;
   `);
-  const vazia = await detalhe('vazia');
-  const semNumero = await detalhe('retirada sem número');
-  assert.deepEqual(await numeros(null,'2026-12-21'),['','','101']);
-  assert.notEqual(vazia.chave,semNumero.chave);
-  for (const os of [vazia,semNumero]) {
-    assert.equal(os.numero,'');
-    assert.equal(os.vendedorERP,undefined);
-    assert.equal(os.whatsapp,undefined);
-    assert.equal(os.ambigua,false);
-  }
-  const nota = {origemId:semNumero.pcpId,rev:1,observacoes:[{texto:'Aberta sem número'}]};
-  await gravar(semNumero,nota);
-  assert.equal((await detalhe(vazia.pcpId)).diario,null);
-  await db.exec(`update pcp_registros set registro=registro||'{"numero":" 501 ","finalizadaEm":"2026-12-20T12:00:00Z"}',
-    atualizado_em=atualizado_em+interval '1 second' where id='retirada sem número'`);
-  const baixa = await detalhe(semNumero.pcpId);
-  assert.equal(baixa.numero,'501');
-  assert.equal(baixa.chave,semNumero.chave);
-  assert.deepEqual(baixa.diario,nota);
-  assert.deepEqual(await numeros(null,'2026-12-21'),['','101']);
-  await db.exec(`update pcp_registros set registro=registro-'finalizadaEm' where id='retirada sem número'`);
-  assert.deepEqual(await numeros(null,'2026-12-21'),['','101','501']);
-  assert.deepEqual((await detalhe(semNumero.pcpId)).diario,nota);
+  const antes=await ler('select * from pcp_registros order by id');
+  assert.equal(await sincronizar({101:'PRODUCAO',102:'PENDENTE',103:'PAUSADO',999:'CONCLUIDO'}),4);
+  assert.deepEqual(await numeros(null,'2026-12-21'),['101','102','103','999']);
+  const original=await detalhe('legado');
+  assert.equal(original.diario.origemId,'legado');
+  assert.equal(original.whatsapp,'Contato A');
+  assert.deepEqual(await numeros(chaveDe('outra')),[]);
+  for(const id of ['fora','vazia'])assert.deepEqual(await numeros(chaveDe(id)),[]);
+  const os=await detalhe('baixada');
+  assert.equal(os.baixaLocalEm,'2026-09-25T14:00:00Z');
+  assert.equal(os.abertaMubisys,true);
+  assert.equal(os.finalizadaEm,undefined);
+  assert.equal(os.statusERP,'PENDENTE');
+  const nova=(await fila('mubi:999')).ordens[0];
+  assert.equal(nova.pcpId,undefined);
+  assert.equal(nova.statusERP,'CONCLUIDO');
+  assert.equal(nova.diario,null);
+  await sincronizar({101:'PRODUCAO',999:'PRODUCAO'},'2026-01-03T12:00:00Z');
+  assert.deepEqual(await numeros(null,'2026-12-01'),['101','103','999']);
+  assert.equal((await detalhe('recente')).finalizadaEm,'2026-12-01T13:00:00Z');
+  assert.deepEqual(await ler('select * from pcp_registros order by id'),antes);
 });
 
-test('duas O.S. abertas de mesmo número conservam os dados próprios e somente a original reutiliza o diário antigo', async () => {
+test('número ambíguo não mistura observações, e a gravação continua vinculada à origem',async()=>{
   await db.exec(`
     reset role;
-    insert into pcp_registros(colecao,id,registro)
-      values ('os','irma','{"numero":"101","cliente":"Loja B","vendedor":"Pessoa B","retrabalho":true}');
-    insert into painel_ordens values ('a','101','Loja ERP','Pessoa ERP','{"tipo":"Normal","clienteId":"c1"}');
+    insert into pcp_registros (colecao,id,registro)
+      values ('os','irma','{"numero":"101","origemMubisys":true,"whatsapp":"Outro contato"}');
+    insert into painel_registros values ('pcp_comercial','101','{"origemId":"legado","rev":1}');
     set local role service_role;
   `);
-  const antes = await detalhe('legado');
-  const antigo = {origemId:'legado',rev:1,observacoes:[{texto:'Anotação anterior'}]};
-  await ler("insert into painel_registros values ('pcp_comercial','101',$1)",[antigo]);
-  const os = await detalhe('legado');
-  const irma = await detalhe('irma');
-  assert.deepEqual(await numeros(null,'2026-12-21'),['','101','101']);
-  assert.notEqual(os.chave,irma.chave);
-  for (const o of [os,irma]) {
-    assert.equal(o.numeroRepetido,true);
-    assert.equal(o.ambigua,false);
-    assert.equal(o.vendedorERP,undefined);
+  assert.deepEqual(await numeros(null,'2026-12-21'),['101']);
+  const os=(await fila('mubi:101')).ordens[0];
+  assert.equal(os.pcpId,undefined);
+  assert.equal(os.whatsapp,undefined);
+  assert.equal(os.diario,null);
+  assert.deepEqual(await numeros(chaveDe('legado')),[]);
+  await conflito(()=>gravar({...os,pcpId:'legado'},{origemId:'legado'}));
+  await db.exec("update pcp_registros set apagado=true where id='irma'");
+  assert.equal((await detalhe('legado')).diario.origemId,'legado');
+});
+
+test('carga parcial, antiga, vazia ou inválida preserva a carteira privada anterior',async()=>{
+  const orig={101:'PRODUCAO',102:'PENDENTE',103:'PAUSADO',105:'CONCLUIDO'};
+  await sincronizar(orig);
+  for(const args of [[orig],[orig,'2026-01-05',false],[{},'2026-01-05'],[{'bad':'PRODUCAO'},'2026-01-05'],[{101:'ENTREGUE'},'2026-01-05'],[{101:'PRODUCAO'},'2026-01-05']]){
+    await db.exec('savepoint tentativa');
+    await assert.rejects(sincronizar(...args));
+    await db.exec('rollback to savepoint tentativa');
   }
-  assert.deepEqual([os.cliente,os.vendedor,os.whatsapp],['Loja A','Pessoa A','Contato A']);
-  assert.deepEqual([irma.cliente,irma.vendedor,irma.whatsapp],['Loja B','Pessoa B',undefined]);
-  assert.deepEqual(os.diario,antigo);
-  assert.equal(irma.diario,null);
-  assert.equal(irma.totalObservacoes,0);
-  const nova = {origemId:irma.pcpId,rev:1,observacoes:[{texto:'Correção'}]};
-  const atualizado = {...antigo,rev:2,observacoes:[...antigo.observacoes,{texto:'Segunda anotação'}]};
-  await conflito(()=>gravar(antes,atualizado,null));
-  await gravar(irma,nova);
-  await gravar(os,atualizado,antigo);
-  await conflito(()=>gravar(os,{...antigo,rev:3},antigo));
-  assert.deepEqual(await ler("select id,registro from painel_registros where colecao='pcp_comercial' order by id"),[
-    {id:'101',registro:atualizado},{id:irma.chave,registro:nova},
-  ]);
-  assert.deepEqual((await detalhe('legado')).diario,atualizado);
-  assert.deepEqual((await detalhe('irma')).diario,nova);
-  await db.exec("update pcp_registros set apagado=true where id='legado'");
-  assert.deepEqual(await numeros(os.chave),[]);
-  assert.equal((await detalhe('irma')).numeroRepetido,false);
-  assert.deepEqual((await detalhe('irma')).diario,nova);
+  assert.deepEqual((await ler('select ordens from painel_pcp_comercial_carteira'))[0].ordens,orig);
+  for(const role of ['anon','authenticated']) {
+    const [p]=await ler("select has_table_privilege($1,'public.painel_pcp_comercial_carteira','select,update,insert,delete') ler",[role]);
+    assert.equal(p.ler,false);
+  }
 });
 
 test('grava apenas no diário correto, sem expor o texto na fila ou tocar nas fotos e nos campos de origem', async () => {

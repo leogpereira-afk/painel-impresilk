@@ -81,6 +81,23 @@ test('conta por registro do PCP e não cruza dados ou observações de números 
   await assert.rejects(b.rodar({...detalhe,id:'pcp:c'},individual),{status:404});
 });
 
+test('Mubisys controla as abertas, até na baixa manual local ou antes do vínculo com o PCP',async()=>{
+  const ativa={...fonte,abertaMubisys:true,baixaLocalEm:'2026-09-10T12:00:00Z'};
+  const nova={...ativa,baixaLocalEm:null,pcpId:null,chave:'mubi:599',numero:'599',statusERP:'PENDENTE'};
+  const b=banco([ativa,nova,{...fonte,numero:'551',abertaMubisys:false},
+    {...fonte,numero:'600',abertaMubisys:false,finalizadaEm:agora},
+    {...fonte,numero:'700',abertaMubisys:false,finalizadaEm:'2026-10-01T08:00:00Z'}]);
+  const {ordens}=await b.rodar({action:'listar'});
+  assert.deepEqual(ordens.map(o=>[o.numero,o.etapa]),[['500','producao'],['599','aguardando'],['600','finalizado']]);
+  assert.match(ordens[0].pendencia,/baixa.*PCP.*Mubisys/i);
+  assert.equal(ordens[0].concluidaEm,null);
+  assert.equal(ordens[1].podeMover,false);
+  assert.equal(ordens[1].podeAnotar,false);
+  assert.equal((await b.rodar({action:'detalhe',id:nova.chave})).ordem.numero,'599');
+  await assert.rejects(b.rodar({action:'detalhe',id:'551'}),{status:404});
+  assert.equal(b.gravacoes.length,0);
+});
+
 test('listagem, detalhe e ações revalidam a carteira sem expor o diário ou campos internos',async()=>{
   const b=banco([{...fonte,fotos:['privado'],diario:{observacoes:[{texto:'interno'}]},valor:912},
     {...fonte,numero:'501',vendedor:'Outro'}, {...fonte,numero:'502',vendedorERP:'Outro'},

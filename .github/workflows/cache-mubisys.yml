@@ -133,3 +133,12 @@ jobs:
         env:
           PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
         run: node scripts/conferir-atualizacao.mjs --depois
+      # Fila comercial separada das seis fontes e da gravação do PCP de instalação.
+      - name: Atualizar as O.S. abertas do PCP Comercial
+        if: steps.estado.outputs.recarregar != 'false' && github.event.schedule != '0 7 * * *' && github.event.schedule != '0 8 * * 0' && !inputs.historico && !inputs.realizado
+        env:
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }}
+          MUBI_BASE_URL: ${{ secrets.MUBI_BASE_URL }}
+          MUBI_PUBLIC_KEY: ${{ secrets.MUBI_PUBLIC_KEY }}
+          MUBI_TOKEN: ${{ secrets.MUBI_TOKEN }}
+        run: node scripts/carregar-pcp-comercial.mjs

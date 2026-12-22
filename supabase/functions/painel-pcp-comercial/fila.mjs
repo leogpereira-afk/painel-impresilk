@@ -78,7 +78,7 @@ function emVisita(o,hoje) {
 // O PCP mantém as baixas, a agenda e a saída. Um pedido pronto para
 // retirada não é uma entrega. Pagamentos e notas fiscais não participam.
 export function origem(o,hoje) {
-  if(!o.pcpId||o.ambigua)return 'conferir';
+  if((!o.pcpId&&!o.abertaMubisys)||o.ambigua)return 'conferir';
   if((o.retrabalho && (o.filhaAberta??!o.dataResolvido))||o.osOriginal||o.retrabalhoERP)return 'retrabalho';
   if(emVisita(o,hoje))return 'instalacao';
   if(o.liberadoPCP && (o.tipo==='interno'||o.paradoClienteEm||o.avisadoEm))return 'pronto';
@@ -92,21 +92,25 @@ function marco(o,base) {
   return JSON.stringify([base,o.statusERP,o.liberadoPCP,o.saidaEm,o.horaSaida,o.retornoEm,
     o.horaRetorno,o.paradoClienteEm,o.avisadoEm,o.dataResolvido,o.retrabalho,o.filhaAberta]);
 }
-// O PCP conta O.S. por registro. A sinalização comercial sozinha não é
-// uma baixa, e as pendências de conferência do ERP continuam em Ativos.
+// A carteira integral vem da consulta protegida. A baixa manual da
+// instalação não retira uma O.S. que o Comercial ainda vê no Mubisys.
 const chaveOrdem = o => o.chave || o.numero;
 function autorizada(o,a) {
-  if(!o.pcpId||canceladaPCP(o)||canceladaNoERP(o)||
-    (o.cancelamento?.cancelar===true&&texto(o.cancelamento.motivo)))return false;
+  if(o.abertaMubisys===false&&!o.finalizadaEm)return false;
+  if(o.abertaMubisys!==true&&(!o.pcpId||canceladaPCP(o)||canceladaNoERP(o)||
+    (o.cancelamento?.cancelar===true&&texto(o.cancelamento.motivo))))return false;
   if(a.geral)return true;
   const nomes=[o.vendedorERP,o.vendedor].map(normal).filter(Boolean);
   return !o.ambigua && nomes.length>0 && nomes.every(vendedor=>pertence({vendedor},a.escopo));
 }
 function pendencia(o,etapa) {
   if(o.ambigua||o.origemId&&o.pcpId!==o.origemId)return 'Confira o vínculo desta O.S. no PCP.';
+  if(o.abertaMubisys&&!o.pcpId)return 'O.S. no Mubisys sem vínculo único com o PCP. Somente consulta.';
+  if(o.abertaMubisys&&o.baixaLocalEm)return 'Baixa no PCP de instalação. A O.S. continua aberta no Mubisys.';
+  if(o.abertaMubisys&&canceladaPCP(o))return 'Cancelada na instalação. A O.S. continua aberta no Mubisys.';
   if(!texto(o.numero))return 'O.S. sem número no PCP. Confira o cadastro de origem.';
   if(o.numeroRepetido)return 'Outra O.S. tem o mesmo número. Os dados e o histórico desta ordem são independentes.';
-  if(o.erpComSaldo||o.erpSaiuDaCarteiraEm)return 'O ERP sinalizou encerramento. O PCP ainda precisa conferir a entrega.';
+  if(!o.abertaMubisys&&(o.erpComSaldo||o.erpSaiuDaCarteiraEm))return 'O ERP sinalizou encerramento. O PCP ainda precisa conferir a entrega.';
   if(normal(o.statusERP).startsWith('pausad'))return 'O.S. pausada no Mubisys.';
   if(etapa==='producao'&&o.liberadoPCP&&o.tipo!=='interno')return 'Liberada para instalação. Aguardando saída da equipe.';
   return '';
@@ -117,7 +121,7 @@ export function projetar(o,a,hoje) {
   const base=origem(o,hoje);
   const ajuste=diarioValido&&o.ajuste;
   const aplicado=abertas.has(ajuste?.etapa)&&ajuste.marco===marco(o,base);
-  const finalizada=!!o.finalizadaEm;
+  const finalizada=!o.abertaMubisys&&!!o.finalizadaEm;
   const etapa=finalizada?'finalizado':aplicado?ajuste.etapa:base;
   const podeAnotar=!!(a.podeAnotar&&o.pcpId&&diarioValido);
   const vendedor=texto(o.vendedorERP||o.vendedor);
@@ -192,7 +196,7 @@ export async function executarPcp(sb,a,b,agora=new Date().toISOString()){
     const atualizadoEm=instante(sync?.em)?sync.em:null;
     const atraso=!atualizadoEm||!sync.ok||!sync.completa||Date.parse(agora)-Date.parse(atualizadoEm)>7200000;
     return {ordens,meuVendedor:a.meuVendedor,podeMover:a.podeMover,podeAnotar:a.podeAnotar,geral:a.geral,
-      atualizadoEm,consultadoEm:agora,aviso:atraso?'Sincronização do PCP pendente. Confira a última atualização antes de confirmar a entrega.':''};
+      atualizadoEm,consultadoEm:agora,aviso:atraso?'Sincronização com o Mubisys pendente. Confira o horário da última atualização.':''};
   }
   const o=fonte.ordens.find(l=>chaveOrdem(l)===b.id);
   exigir(o,404,'O.S. indisponível nesta carteira.');
