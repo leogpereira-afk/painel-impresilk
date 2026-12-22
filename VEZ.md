@@ -1,5 +1,7 @@
 ## Comercial · PCP das ordens de serviço · codex · 22/12/2026
 
+Correção aprovada pelo dono. Conferir a lista pelo identificador de cada O.S. ativa no PCP de instalação, incluindo retrabalhos e cadastros sem número. Mostrar finalizadas durante 72 horas. Preservar ordens de origem, histórico e acesso por vendedor.
+
 Publicação da prévia aprovada pelo dono. Atalho junto a Cobranças, fila operacional vinculada ao PCP e ao Mubisys, histórico de etapas e observações por ordem com acesso de carteira. Validar o servidor antes da interface. Preservar o PCP de instalação, o financeiro, as fotos e as ordens de origem.
 
 ## Comercial · Histórico de atraso por título · codex · 21/12/2026

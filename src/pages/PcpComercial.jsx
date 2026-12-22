@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {
-  ArrowLeft,CalendarDays,ChevronDown,ChevronLeft,ChevronRight,CircleAlert,CircleCheck,
+  ArrowLeft,ChevronDown,ChevronLeft,ChevronRight,CircleAlert,CircleCheck,
   Clock3,Factory,History,Layers,MessageCircle,MessageSquare,PackageCheck,Plus,RefreshCw,
   RotateCcw,Search,SearchX,Users,Wrench,X,
 } from 'lucide-react';
@@ -11,7 +11,7 @@ import {
 import './PcpComercial.css';
 
 const ICONES=[Layers,Clock3,Factory,PackageCheck,Wrench,RotateCcw,CircleCheck];
-const PERIODOS=[[30,'Últimos 30 dias'],[7,'Últimos 7 dias'],[1,'Hoje'],[0,'Todo o período']];
+const JANELA_FINALIZADAS='Últimos 3 dias';
 const INICIAL={aba:'abertas',busca:'',vendedor:'',meus:false,pagina:1};
 const semAcesso=e=>e?.status===401||e?.status===403;
 const tituloEtapa=etapa=>ETAPAS_PCP[etapa]||ETAPAS_PCP.conferir;
@@ -24,7 +24,6 @@ function useOrdens(consultar){
   const [erro,falhou]=useState('');
   const leitura=useRef(null);
   const envio=useRef(null);
-  const periodo=useRef(30);
 
   const bloquear=useCallback(()=>{
     leitura.current?.abort();
@@ -33,17 +32,16 @@ function useOrdens(consultar){
     falhou('Acesso indisponível. Confira a sua sessão.');
   },[]);
 
-  const atualizar=useCallback(async (dias=periodo.current)=>{
+  const atualizar=useCallback(async ()=>{
     if(leitura.current||envio.current)return;
     const ctrl=new AbortController();
     leitura.current=ctrl;
     carregar(true);
     try{
-      const d=await consultar({action:'listar',periodo:dias},ctrl.signal);
+      const d=await consultar({action:'listar'},ctrl.signal);
       if(ctrl.signal.aborted)return;
       if(!Array.isArray(d?.ordens))throw Error('Consulta incompleta.');
-      periodo.current=dias;
-      guardar({...d,periodo:dias});
+      guardar(d);
       falhou('');
     }catch(e){
       if(!ctrl.signal.aborted){
@@ -291,7 +289,7 @@ export default function PcpComercial({consultar,onVoltar}){
       {ABAS_PCP.map((etapa,i)=>{
         const Icone=ICONES[i];
         return <button type="button" key={etapa} aria-pressed={aba===etapa} data-cor={i}
-          title={etapa==='finalizado'?PERIODOS.find(([dias])=>dias===fonte.periodo)?.[1]:undefined}
+          title={etapa==='finalizado'?JANELA_FINALIZADAS:undefined}
           onClick={()=>aplicar({aba:etapa})}>
           <b><Icone size={17} aria-hidden="true"/>{recorte.totais[etapa]}</b>
           <span>{ETAPAS_PCP[etapa]}</span>
@@ -320,12 +318,9 @@ export default function PcpComercial({consultar,onVoltar}){
             <input type="checkbox" role="switch" checked={meus||!fonte.geral} disabled={!fonte.geral} onChange={e=>aplicar({meus:e.target.checked})}/>
             Meus pedidos
           </label>}
-          {finais&&<label className="pc-choice pc-period"><CalendarDays size={16} aria-hidden="true"/>
-            <select aria-label="Período de conclusão" disabled={atualizando||gravando} value={fonte.periodo}
-              onChange={e=>{aplicar({});atualizar(Number(e.target.value));}}>
-              {PERIODOS.map(([n,t])=><option key={n} value={n}>{t}</option>)}
-            </select><ChevronDown size={14} aria-hidden="true"/>
-          </label>}
+          {finais&&<span className="pc-date pc-period" title="A O.S. sai da lista 72 horas após a conclusão.">
+            <Clock3 size={15} aria-hidden="true"/>{JANELA_FINALIZADAS}
+          </span>}
         </div>
         {aviso&&<Aviso erro={aviso.erro} fechar={()=>avisar(null)}>{aviso.texto}</Aviso>}
         {gravando&&!ordem&&<Aviso>Salvando etapa…</Aviso>}

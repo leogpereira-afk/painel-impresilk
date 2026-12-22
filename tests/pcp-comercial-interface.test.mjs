@@ -59,6 +59,28 @@ test('a última página encolhe com a baixa e a reabertura respeita o estado atu
   assert.equal(pagina().totais.finalizado,0);
 });
 
+test('quando a consulta de três dias perde uma conclusão, a última página e os totais encolhem sem reabrir a O.S.',()=>{
+  const recentes=[
+    exemplo(1,'finalizado',{concluidaEm:'2026-05-03T15:00:00Z'}),
+    exemplo(2,'finalizado',{concluidaEm:'2026-05-04T15:00:00Z'}),
+    exemplo(3,'finalizado',{concluidaEm:'2026-05-05T15:00:00Z'}),
+    exemplo(4,'producao'),
+  ];
+  const filtro={aba:'finalizado',pagina:2};
+  const anterior=recortePcp(recentes,filtro,2);
+  assert.deepEqual(numeros(anterior),['1']);
+  assert.equal(anterior.totais.finalizado,3);
+  // Na próxima consulta o servidor já omite a O.S. que completou 72 horas.
+  const atualizadas=recentes.slice(1);
+  const atual=recortePcp(atualizadas,filtro,2);
+  assert.equal(atual.atual,1);
+  assert.deepEqual(numeros(atual),['3','2']);
+  assert.equal(atual.totais.finalizado,2);
+  assert.equal(atual.totais.abertas,1);
+  assert.deepEqual(numeros(recortePcp(atualizadas,{},2)),['4']);
+  assert.equal(recortePcp(atualizadas,{...filtro,busca:'1'},2).total,0);
+});
+
 test('movimentação manual exige autorização, versão e etapa válida',()=>{
   const permitido={podeMover:true},ordem=exemplo(1,'pronto');
   assert.equal(permiteMover(permitido,ordem),true);

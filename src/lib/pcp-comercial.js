@@ -23,7 +23,7 @@ const normalizar=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,''
 const comparar=new Intl.Collator('pt-BR',{numeric:true});
 const instante=s=>Date.parse(s)||0;
 
-// O servidor delimita a carteira e o período das concluídas. A busca e os
+// O servidor delimita a carteira e as 72 horas das concluídas. A busca e os
 // contadores consideram todas as linhas permitidas, antes de paginar a tela.
 export function recortePcp(ordens,{aba='abertas',busca='',vendedor='',pagina=1},tamanho){
   const totais=Object.fromEntries(ABAS_PCP.map(k=>[k,0]));

@@ -92,15 +92,20 @@ function marco(o,base) {
   return JSON.stringify([base,o.statusERP,o.liberadoPCP,o.saidaEm,o.horaSaida,o.retornoEm,
     o.horaRetorno,o.paradoClienteEm,o.avisadoEm,o.dataResolvido,o.retrabalho,o.filhaAberta]);
 }
+// O PCP conta O.S. por registro. A sinalização comercial sozinha não é
+// uma baixa, e as pendências de conferência do ERP continuam em Ativos.
+const chaveOrdem = o => o.chave || o.numero;
 function autorizada(o,a) {
-  if(o.canceladaERP||canceladaPCP(o)||canceladaNoERP(o)||/^cancelad[ao]$/.test(normal(o.statusERP)))return false;
+  if(!o.pcpId||canceladaPCP(o)||canceladaNoERP(o)||
+    (o.cancelamento?.cancelar===true&&texto(o.cancelamento.motivo)))return false;
   if(a.geral)return true;
   const nomes=[o.vendedorERP,o.vendedor].map(normal).filter(Boolean);
   return !o.ambigua && nomes.length>0 && nomes.every(vendedor=>pertence({vendedor},a.escopo));
 }
 function pendencia(o,etapa) {
   if(o.ambigua||o.origemId&&o.pcpId!==o.origemId)return 'Confira o vínculo desta O.S. no PCP.';
-  if(!o.pcpId)return 'O.S. aberta no Mubisys, aguardando vínculo com o PCP.';
+  if(!texto(o.numero))return 'O.S. sem número no PCP. Confira o cadastro de origem.';
+  if(o.numeroRepetido)return 'Outra O.S. tem o mesmo número. Os dados e o histórico desta ordem são independentes.';
   if(o.erpComSaldo||o.erpSaiuDaCarteiraEm)return 'O ERP sinalizou encerramento. O PCP ainda precisa conferir a entrega.';
   if(normal(o.statusERP).startsWith('pausad'))return 'O.S. pausada no Mubisys.';
   if(etapa==='producao'&&o.liberadoPCP&&o.tipo!=='interno')return 'Liberada para instalação. Aguardando saída da equipe.';
@@ -112,13 +117,13 @@ export function projetar(o,a,hoje) {
   const base=origem(o,hoje);
   const ajuste=diarioValido&&o.ajuste;
   const aplicado=abertas.has(ajuste?.etapa)&&ajuste.marco===marco(o,base);
-  const finalizada=!!dia(o.finalizadaEm);
+  const finalizada=!!o.finalizadaEm;
   const etapa=finalizada?'finalizado':aplicado?ajuste.etapa:base;
   const podeAnotar=!!(a.podeAnotar&&o.pcpId&&diarioValido);
   const vendedor=texto(o.vendedorERP||o.vendedor);
   const nome=a.escopo.vendedores.find(v=>normal(v.nome)===normal(vendedor))?.nome;
   const divergencia=o.vendedorERP&&o.vendedor&&normal(o.vendedorERP)!==normal(o.vendedor);
-  return {id:o.numero,numero:o.numero,cliente:texto(o.cliente)||'Cliente não informado',
+  return {id:chaveOrdem(o),numero:texto(o.numero)||'Sem número',cliente:texto(o.cliente)||'Cliente não informado',
     telefone:o.ambigua?'':texto(o.whatsapp).slice(0,50),vendedor:o.ambigua?'':texto(nome||vendedor),
     etapa,concluidaEm:finalizada?o.finalizadaEm:null,
     totalObservacoes:diarioValido?Number(o.totalObservacoes)||0:0,
@@ -174,28 +179,28 @@ export async function executarPcp(sb,a,b,agora=new Date().toISOString()){
   const hoje=dia(agora);
   exigir(['listar','detalhe','observar','mover'].includes(b?.action),400,'Comando de PCP inválido.');
   const listar=b.action==='listar';
-  const periodo=b.periodo??30;
-  exigir(!listar||[0,1,7,30].includes(periodo),400,'Período inválido.');
   exigir(listar||typeof b.id==='string'&&b.id.trim()&&b.id.length<=100,400,'O.S. inválida.');
-  const desde=listar&&periodo?somarDias(hoje,1-periodo):null;
-  // O corte definitivo usa o fuso da empresa. O dia extra cobre timestamps UTC.
-  const fonte=await consultar(sb.rpc('painel_pcp_comercial_fila',{p_id:listar?null:b.id,p_desde:desde?somarDias(desde,-1):null}));
+  // O SQL pré-filtra por dia. O corte exato é pelo instante da baixa,
+  // inclusive para abas antigas que ainda solicitam o histórico completo.
+  const limite=Date.parse(agora)-72*60*60*1000;
+  const desde=listar?somarDias(dia(new Date(limite)),-1):null;
+  const fonte=await consultar(sb.rpc('painel_pcp_comercial_fila',{p_id:listar?null:b.id,p_desde:desde}));
   exigir(fonte?.temBase===true&&Array.isArray(fonte.ordens),503,indisponivel);
   if(listar){
-    const ordens=fonte.ordens.map(o=>projetar(o,a,hoje)).filter(o=>o&&(!desde||!o.concluidaEm||dia(o.concluidaEm)>=desde));
+    const ordens=fonte.ordens.map(o=>projetar(o,a,hoje)).filter(o=>o&&(!o.concluidaEm||Date.parse(o.concluidaEm)>limite));
     const sync=fonte.sincronizacao;
     const atualizadoEm=instante(sync?.em)?sync.em:null;
     const atraso=!atualizadoEm||!sync.ok||!sync.completa||Date.parse(agora)-Date.parse(atualizadoEm)>7200000;
     return {ordens,meuVendedor:a.meuVendedor,podeMover:a.podeMover,podeAnotar:a.podeAnotar,geral:a.geral,
       atualizadoEm,consultadoEm:agora,aviso:atraso?'Sincronização do PCP pendente. Confira a última atualização antes de confirmar a entrega.':''};
   }
-  const o=fonte.ordens.find(l=>l.numero===b.id);
+  const o=fonte.ordens.find(l=>chaveOrdem(l)===b.id);
   exigir(o,404,'O.S. indisponível nesta carteira.');
   if(b.action==='detalhe')return detalhe(o,a,hoje);
   const proximo=preparar(o,a,b,agora);
   if(!proximo)return detalhe(o,a,hoje);
   const {data,error}=await sb.rpc('painel_pcp_comercial_gravar',{
-    p_id:o.numero,p_pcp_id:o.pcpId,p_carimbo:o.carimbo,p_registro:proximo,p_anterior:o.diario??null,
+    p_id:chaveOrdem(o),p_pcp_id:o.pcpId,p_carimbo:o.carimbo,p_registro:proximo,p_anterior:o.diario??null,
   });
   if(error?.code==='40001')throw new ErroPcp(409,conflito);
   exigir(!error&&data?.rev===proximo.rev,503,'Não foi possível confirmar a gravação. Atualize o histórico.');

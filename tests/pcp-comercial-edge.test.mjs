@@ -19,7 +19,7 @@ function banco(itens=[{...fonte}]){
   const rpc=async(nome,params)=>{
     if(nome==='painel_pcp_comercial_fila')return {data:{ordens:itens,temBase:true,sincronizacao:{ok:true,completa:true,em:agora}}};
     assert.equal(nome,'painel_pcp_comercial_gravar');
-    const o=itens.find(l=>l.numero===params.p_id);
+    const o=itens.find(l=>(l.chave||l.numero)===params.p_id);
     assert.equal(params.p_pcp_id,o.pcpId);
     assert.deepEqual(params.p_anterior,o.diario??null);
     const d=params.p_registro;
@@ -46,10 +46,39 @@ test('prioridade da baixa e do cancelamento, sem depender de pagamento',()=>{
   assert.equal(etapa({retrabalho:true,dataResolvido:hoje}),'producao');
   assert.equal(etapa({retrabalho:true,finalizadaEm:agora}),'finalizado');
   assert.equal(etapa({cancelamento:{ativo:true,motivo:'teste'}}),undefined);
+  assert.equal(etapa({cancelamento:{cancelar:true,motivo:'teste'}}),undefined);
+  assert.equal(etapa({cancelamento:{ativo:true,motivo:'  '}}),'producao');
+  assert.equal(etapa({canceladaERP:true,statusERP:'CANCELADA'}),'aguardando');
   assert.equal(etapa({finalizadaEm:agora,baixaAutoERP:{em:agora,status:'CANCELADA'}}),undefined);
-  assert.equal(etapa({pcpId:null}),'conferir');
+  assert.equal(etapa({pcpId:null}),undefined);
   assert.equal(etapa({erpSaiuDaCarteiraEm:agora}),'producao');
   assert.equal(etapa({erpComSaldo:true}),'producao');
+});
+
+test('conta por registro do PCP e não cruza dados ou observações de números repetidos ou em branco',async()=>{
+  const itens=[
+    {...fonte,chave:'pcp:a',numeroRepetido:true},
+    {...fonte,chave:'pcp:b',pcpId:'filha',numeroRepetido:true,osOriginal:'500',whatsapp:'outro'},
+    {...fonte,chave:'pcp:c',pcpId:'local',numero:'',cliente:'',vendedor:'',osOriginal:'500'},
+    {...fonte,chave:'pcp:d',pcpId:'erp',numero:'600',erpSaiuDaCarteiraEm:agora},
+    {...fonte,chave:'pcp:e',pcpId:'baixa',numero:'700',finalizadaEm:agora},
+    {...fonte,numero:'800',pcpId:null},
+  ];
+  const b=banco(itens);
+  const r=await b.rodar({action:'listar'});
+  assert.deepEqual(r.ordens.map(o=>o.id),['pcp:a','pcp:b','pcp:c','pcp:d','pcp:e']);
+  assert.equal(r.ordens[2].numero,'Sem número');
+  assert.equal(r.ordens[1].etapa,'retrabalho');
+  assert.equal(r.ordens.filter(o=>o.etapa!=='finalizado').length,4);
+  assert.equal(r.ordens[0].telefone,fonte.whatsapp);
+  assert.equal(r.ordens[1].telefone,'outro');
+  await assert.rejects(b.rodar(detalhe),{status:404});
+  const nota={action:'observar',chave:randomUUID(),texto:'Contato da segunda ordem',id:'pcp:b'};
+  await b.rodar(nota);
+  assert.equal(b.gravacoes[0].p_id,'pcp:b');
+  assert.equal((await b.rodar({...detalhe,id:'pcp:a'})).observacoes.length,0);
+  assert.equal((await b.rodar({...detalhe,id:'pcp:b'})).observacoes[0].texto,nota.texto);
+  await assert.rejects(b.rodar({...detalhe,id:'pcp:c'},individual),{status:404});
 });
 
 test('listagem, detalhe e ações revalidam a carteira sem expor o diário ou campos internos',async()=>{
@@ -99,11 +128,18 @@ test('observação idempotente, histórico de etapa, atualização operacional, 
   assert.equal((await b.rodar(detalhe)).ordem.etapa,'instalacao');
 });
 
-test('mantém abertas antigas e recorta por dia da empresa apenas as finalizadas',async()=>{
-  const b=banco([{...fonte,criadoEm:'2020-02-02'},{...fonte,numero:'300',finalizadaEm:'2026-12-22T02:59:00Z'},
-    {...fonte,numero:'400',finalizadaEm:'2026-12-22T03:00:00Z'}]);
-  assert.deepEqual((await b.rodar({action:'listar',periodo:1})).ordens.map(o=>o.numero),['500','400']);
-  assert.equal((await b.rodar({action:'listar',periodo:0})).ordens.length,3);
+test('a baixa sai da tela ao completar 72 h até em abas antigas, sem apagar histórico ou cortar abertas',async()=>{
+  const b=banco([{...fonte,criadoEm:'2020-02-02'},
+    {...fonte,numero:'300',finalizadaEm:'2026-12-19T12:00:00-03:00'},
+    {...fonte,numero:'400',finalizadaEm:'2026-12-19T15:00:00.001Z'},
+    {...fonte,numero:'600',finalizadaEm:'2026-12-21T15:03:00Z'},
+    {...fonte,numero:'700',finalizadaEm:'2026-10-01T08:00:00Z'}]);
+  for(const periodo of [undefined,0,1,7,30]){
+    const {ordens}=await b.rodar({action:'listar',periodo});
+    assert.deepEqual(ordens.map(o=>o.numero),['500','400','600']);
+  }
+  assert.equal((await b.rodar({...detalhe,id:'300'})).ordem.etapa,'finalizado');
+  assert.equal(b.gravacoes.length,0);
   for(const data of [null,{ordens:[]},{temBase:false,ordens:[]}]){
     await assert.rejects(executarPcp({rpc:async()=>({data})},gerente,{action:'listar'}),{status:503});
   }
@@ -117,7 +153,7 @@ test('não salva texto vazio, etapa fabricada ou ordem sem vínculo e informa co
   const nota={...detalhe,action:'observar',chave:randomUUID(),texto:'Mensagem'};
   await assert.rejects(executarPcp({rpc:(n,p)=>n.endsWith('_gravar')?{error:{code:'40001'}}:b.rpc(n,p)},gerente,nota,agora),{status:409});
   b.itens[0].pcpId=null;
-  await assert.rejects(b.rodar(nota),{status:409});
+  await assert.rejects(b.rodar(nota),{status:404});
   assert.equal(b.gravacoes.length,0);
 });
 
