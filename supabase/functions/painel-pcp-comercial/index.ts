@@ -21,9 +21,10 @@ Deno.serve(async (req:Request)=>{
       return json({erro:'Entre novamente no Painel.',semSessao:true},401);
     }
     const raw=await req.text();
-    if(raw.length>10000)return json({erro:'Solicitação muito grande.'},413);
+    if(raw.length>1020000)return json({erro:'Solicitação muito grande.'},413);
     let pedido;
     try { pedido=JSON.parse(raw); } catch { return json({erro:'Pedido inválido.'},400); }
+    if(raw.length>10000&&pedido?.action!=='anexar')return json({erro:'Solicitação muito grande.'},413);
     const acesso=await acessoAtual(sb,sessao);
     return json(await executarPcp(sb,acesso,pedido));
   } catch(error) {

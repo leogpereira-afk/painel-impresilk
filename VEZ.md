@@ -1,3 +1,7 @@
+## Comercial · Fluxo Comercial, Designer, fotos e métricas do PCP · codex · 23/12/2026
+
+Implementação e publicação autorizadas pelo dono. Preservar filas e registros anteriores. Movimentação limitada à carteira autorizada de cada usuário, visão de todas as ordens para os dois acessos solicitados, indicadores e nomes de responsáveis restritos à gestão. Validar a prévia fictícia e publicar banco e servidor antes da tela. Anexos privados separados das fotografias de instalação, sem reescrever O.S. nem fichas de RH.
+
 ## Comercial · Métricas de etapas e vínculo de retrabalho · codex · 23/12/2026
 
 Implementação local solicitada pelo dono. Medir o tempo por passagem de cada O.S., separar horários conhecidos de observações da sincronização e vincular o retrabalho à ficha profissional informada pela equipe. Métricas reservadas à gestão, sem abrir dados pessoais aos vendedores. Preservar o histórico, as baixas e as fichas originais do RH.

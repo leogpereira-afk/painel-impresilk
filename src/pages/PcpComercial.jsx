@@ -2,23 +2,30 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {
   ArrowLeft,ChevronDown,ChevronLeft,ChevronRight,CircleAlert,CircleCheck,
   ChartNoAxesCombined,Clock3,Factory,GripVertical,History,MessageCircle,MessageSquare,PackageCheck,Plus,RefreshCw,
-  RotateCcw,Search,SearchX,Users,Wrench,X,
+  BriefcaseBusiness,PenTool,RotateCcw,Search,SearchX,Users,Wrench,X,
 } from 'lucide-react';
 import {useFiltroCentral} from '../hooks/useFiltroCentral.js';
 import {
-  ABAS_PCP,ETAPAS_PCP,MOVIVEIS,contatoPcp,momentoPcp,nomeVendedor,permiteAnotar,permiteMover,recortePcp,
+  ABAS_PCP,ETAPAS_PCP,MOVIVEIS,contatoPcp,corEtapa,momentoPcp,nomeVendedor,permiteAnotar,permiteMover,recortePcp,
 } from '../lib/pcp-comercial.js';
 import './PcpComercial.css';
 import {useArrastePcp} from './useArrastePcp.js';
 import {AtribuirResponsavel,FormularioRetrabalho,PainelRetrabalho} from './PcpRetrabalho.jsx';
 import {MetricasPcp,TemposDaOrdem} from './PcpMetricas.jsx';
+import {BotaoFotos,FotosPcp} from './PcpFotos.jsx';
 
-const ICONES=[Clock3,Factory,Wrench,PackageCheck,RotateCcw,CircleCheck];
+const ICONES={aguardando:BriefcaseBusiness,designer:PenTool,producao:Factory,instalacao:Wrench,
+  pronto:PackageCheck,retrabalho:RotateCcw,finalizado:CircleCheck};
 const JANELA_FINALIZADAS='Últimos 3 dias';
 const INICIAL={aba:null,busca:'',vendedor:'',meus:false,pagina:1,somenteBaixa:false,tamanho:0};
 const semAcesso=e=>e?.status===401||e?.status===403;
 const tituloEtapa=etapa=>ETAPAS_PCP[etapa]||ETAPAS_PCP.conferir;
-const corEtapa=etapa=>({aguardando:1,producao:2,instalacao:4,pronto:3,retrabalho:5,finalizado:6})[etapa];
+function descreverEvento(item){
+  if(typeof item.aguardaAprovacao==='boolean'){
+    return item.aguardaAprovacao?'Aguardando aprovação da arte':'Espera pela aprovação da arte encerrada';
+  }
+  return [item.de&&tituloEtapa(item.de),tituloEtapa(item.para)].filter(Boolean).join(' → ');
+}
 
 function useOrdens(consultar){
   const [fonte,guardar]=useState(null);
@@ -82,7 +89,8 @@ function useOrdens(consultar){
     try{
       const d=await consultar(body);
       if(envio.current!==body||d?.ordem?.id!==body.id)throw Error('Resposta sem confirmação.');
-      guardar(f=>f&&({...f,ordens:f.ordens.map(o=>o.id===body.id?d.ordem:o)}));
+      guardar(f=>f&&({...f,ordens:f.ordens.map(o=>o.id===body.id?
+        {...d.ordem,totalFotos:d.ordem.totalFotos??o.totalFotos}:o)}));
       return d;
     }catch(e){
       if(envio.current===body){
@@ -141,7 +149,8 @@ function Aviso({children,erro=false,fechar}){
   </div>;
 }
 
-function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,verEtapas,verTempos,rascunhos,gestao}){
+function Historico({ordem,consultar,podeAnotar,podeMover,salvar,bloquear,fechar,gravando,verEtapas,verTempos,
+  verFotos,atualizar,rascunhos,gestao}){
   const ref=useRef(null);
   const tentativa=useRef(null);
   const [detalhe,guardar]=useState(null);
@@ -149,6 +158,8 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,v
   const [erro,falhou]=useState('');
   const [etapas,trocar]=useState(verEtapas);
   const [rodada,repetir]=useState(0);
+  const [enviando,setEnviando]=useState(false);
+  const ocupado=gravando||enviando;
   const visto=useRef(null);
   const {id,numero,versao,totalObservacoes}=ordem;
   const editavel=podeAnotar&&detalhe?.ordem.podeAnotar!==false;
@@ -177,7 +188,7 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,v
   async function enviar(e){
     e.preventDefault();
     const anotacao=texto.trim();
-    if(!anotacao||!editavel||gravando||!detalhe)return;
+    if(!anotacao||!editavel||ocupado||!detalhe)return;
     falhou('');
     try{
       if(tentativa.current?.texto!==anotacao)tentativa.current={action:'observar',id,texto:anotacao,chave:crypto.randomUUID()};
@@ -196,10 +207,23 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,v
     visto.current=d.ordem;
     guardar(d);
   }
+  async function mudarAprovacao(e){
+    if(ocupado||!detalhe||!podeMover||detalhe.ordem.etapa!=='designer')return;
+    falhou('');
+    try{
+      const d=await salvar({action:'aprovacao',id,versao:detalhe.ordem.versao,chave:crypto.randomUUID(),
+        aguardaAprovacao:e.target.checked});
+      visto.current=d.ordem;
+      guardar(d);
+    }catch(erro){
+      falhou(erro?.status===409?'A O.S. mudou. Confira a situação da arte antes de tentar novamente.':
+        'Não foi possível confirmar a situação da arte. Atualize o histórico.');
+    }
+  }
   const eventos=detalhe&&(etapas?detalhe.movimentacoes:detalhe.observacoes);
-  const atual=detalhe?.ordem||ordem;
+  const atual=detalhe?{...detalhe.ordem,totalFotos:ordem.totalFotos??detalhe.ordem.totalFotos}:ordem;
   const sair=()=>{
-    if(gravando)return;
+    if(ocupado)return;
     if(texto.trim())rascunhos.set(id,texto);
     else rascunhos.delete(id);
     fechar();
@@ -208,38 +232,45 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,v
     onCancel={e=>{e.preventDefault();sair();}} onClick={e=>{if(e.target===e.currentTarget&&e.clientX<ref.current.getBoundingClientRect().left)sair();}}>
     <div className="pc-drawer-head">
       <h2 id="pc-ordem"><MessageSquare size={19} aria-hidden="true"/>O.S. {numero}</h2>
-      <button className="pc-icon" type="button" disabled={gravando} onClick={sair} aria-label="Fechar histórico"><X size={16}/></button>
+      <button className="pc-icon" type="button" disabled={ocupado} onClick={sair} aria-label="Fechar histórico"><X size={16}/></button>
     </div>
     <h3>{atual.cliente}</h3>
     <div className="pc-info"><Vendedor ordem={atual}/><Telefone ordem={atual}/></div>
     {atual.etapa&&<Situacao ordem={atual}/>}
+    {atual.etapa==='designer'&&<label className="pc-approval">
+      <input type="checkbox" checked={!!atual.aguardaAprovacao} onChange={mudarAprovacao}
+        disabled={ocupado||!detalhe||!podeMover||atual.podeMover===false}/>
+      Aguardando aprovação da arte
+    </label>}
     {atual.pendencia&&<p className="pc-muted">{atual.pendencia}</p>}
     {gestao&&<TemposDaOrdem iniciarAberto={verTempos} consultar={consultar} id={id} revisao={atual.versao} aoErroSessao={bloquear}/>}
+    <FotosPcp ordem={atual} consultar={consultar} aoErroSessao={bloquear} aoAtualizar={atualizar}
+      iniciarAberto={verFotos} aoEnviar={setEnviando}/>
     <div className="pc-log-tabs" role="group" aria-label="Histórico da ordem">
       <button type="button" aria-pressed={!etapas} onClick={()=>trocar(false)}>Observações ({detalhe?.observacoes.length??totalObservacoes})</button>
       <button type="button" aria-pressed={etapas} onClick={()=>trocar(true)}>Histórico de etapas</button>
     </div>
-    {erro&&<Aviso erro>{erro} <button type="button" disabled={gravando} onClick={()=>{visto.current=null;guardar(null);falhou('');repetir(n=>n+1);}}>Atualizar histórico</button></Aviso>}
+    {erro&&<Aviso erro>{erro} <button type="button" disabled={ocupado} onClick={()=>{visto.current=null;guardar(null);falhou('');repetir(n=>n+1);}}>Atualizar histórico</button></Aviso>}
     {!detalhe&&!erro&&<p role="status">Consultando histórico…</p>}
     {!etapas&&editavel&&<form onSubmit={enviar}>
-      <textarea rows={3} maxLength={1000} required value={texto} disabled={gravando} aria-label="Nova observação"
+      <textarea rows={3} maxLength={1000} required value={texto} disabled={ocupado} aria-label="Nova observação"
         placeholder="Escreva uma observação…" onChange={e=>escrever(e.target.value)}/>
       <div className="pc-editor"><span>{texto.length}/1000</span>
-        <button type="submit" disabled={!detalhe||!texto.trim()||gravando}><Plus size={15} aria-hidden="true"/>{gravando?'Salvando…':'Salvar observação'}</button>
+        <button type="submit" disabled={!detalhe||!texto.trim()||ocupado}><Plus size={15} aria-hidden="true"/>{gravando?'Salvando…':'Salvar observação'}</button>
       </div>
     </form>}
     {eventos&&<div aria-live="polite">{eventos.length?<ol className="pc-log">
       {eventos.map((item,i)=><li key={item.em+'-'+i}>
         {etapas?<span className="pc-avatar" data-cor="2"><History size={14} aria-hidden="true"/></span>:<Avatar nome={item.autor||'Equipe'}/>}
         <div><header><b>{item.autor}</b><time dateTime={item.em}>{momentoPcp(item.em)}</time></header>
-        <p>{etapas?[item.de&&tituloEtapa(item.de),tituloEtapa(item.para)].filter(Boolean).join(' → '):item.texto}</p>
+        <p>{etapas?descreverEvento(item):item.texto}</p>
         {item.desfeita&&<strong>Movimentação desfeita</strong>}
         {item.desfaz&&<strong>Etapa anterior restaurada</strong>}
         {item.motivo&&<p><b>{item.setor} · {item.tipoFalha}</b><br/>{item.motivo}</p>}
         {gestao&&item.motivo&&!item.desfeita&&!item.desfaz&&<>
           <p><strong>Responsável pela falha</strong> · {item.responsavel?item.responsavel.nome+' · Ficha '+item.responsavel.id:'Em apuração'}</p>
           {item.eventoId&&<AtribuirResponsavel movimento={item} consultar={consultar} aoErroSessao={bloquear}
-            salvando={gravando} aoConfirmar={atribuir}/>}
+            salvando={ocupado} aoConfirmar={atribuir}/>}
         </>}</div>
       </li>)}
     </ol>:<p className="pc-empty">{etapas?'Nenhuma mudança de etapa registrada.':'Nenhuma observação nesta O.S.'}</p>}</div>}
@@ -273,11 +304,12 @@ export default function PcpComercial({consultar,onVoltar}){
   const [formulario,registrar]=useState(null);
   const [aviso,avisar]=useState(null);
   const {fonte,atualizando,gravando,erro,atualizar,salvar,bloquear}=useOrdens(consultar);
-  const painel=!!(fonte?.geral&&visao!=='fila');
+  const gestao=fonte?.gestao??fonte?.geral;
+  const painel=!!(gestao&&visao!=='fila');
   const {busca,meus,somenteBaixa}=filtro;
   const aba=Object.hasOwn(ETAPAS_PCP,filtro.aba)?filtro.aba:'aguardando';
   const finais=aba==='finalizado';
-  const vendedor=fonte?.geral?(meus?fonte.meuVendedor:filtro.vendedor):'';
+  const vendedor=fonte?.geral?(meus&&fonte.meuVendedor?fonte.meuVendedor:filtro.vendedor):'';
   const ordem=selecao&&fonte&&(fonte.ordens.find(o=>o.id===selecao.id)||(painel&&selecao.registro));
   const vendedores=useMemo(()=>[...new Set(fonte?.ordens.map(nomeVendedor))].sort((a,b)=>a.localeCompare(b,'pt-BR')),[fonte]);
   const tamanho=filtro.tamanho||(compacto?15:25);
@@ -349,12 +381,14 @@ export default function PcpComercial({consultar,onVoltar}){
         e?.status===400?e.message:'Não foi possível confirmar a mudança de etapa. Confira a atualização.');
     }
   }
-  const undo=aviso?.desfazer;
+  const alteracao=aviso?.desfazer;
+  const undo=alteracao&&fonte?.ordens.some(o=>o.id===alteracao.ordem.id&&o.versao===alteracao.ordem.versao&&permiteMover(fonte,o))
+    ?alteracao:null;
   const sincronizacao=fonte?.atualizadoEm||fonte?.consultadoEm;
   const rotuloHora=fonte?.atualizadoEm?'Atualizado às ':'Consulta às ';
   return <div ref={raiz} className="pcpcom" data-individual={fonte?.geral===false||undefined}>
     <div className="pc-heading">
-      {fonte?.geral&&<div className="pc-views" role="group" aria-label="Visões do PCP">
+      {gestao&&<div className="pc-views" role="group" aria-label="Visões do PCP">
         <button type="button" aria-pressed={!painel} onClick={()=>exibir('fila')}>
           <Factory size={16} aria-hidden="true"/>Ordens de serviço</button>
         <button type="button" aria-pressed={visao==='metricas'} onClick={()=>exibir('metricas')}>
@@ -382,9 +416,29 @@ export default function PcpComercial({consultar,onVoltar}){
       registrar={candidatas.length&&!erro?()=>registrar({ordem:null}):null} aoErroSessao={bloquear}/>}
       {erro&&<Aviso erro>{erro}</Aviso>}</>:<>
     <h1 className="pc-sr">Ordens de serviço</h1>
+    {fonte&&<div className="pc-tools" role="search" aria-label="Filtrar ordens de serviço">
+      <label className="pc-search"><Search size={16} aria-hidden="true"/>
+        <input type="search" autoComplete="off" value={busca} onChange={e=>aplicar({busca:e.target.value})}
+          maxLength={90} aria-label="Buscar por O.S., cliente ou telefone" placeholder="Buscar por O.S., cliente ou telefone"/>
+      </label>
+      {fonte.geral&&<label className="pc-choice"><Users size={16} aria-hidden="true"/>
+        <select aria-label="Filtrar por vendedor" value={vendedor||''} onChange={e=>aplicar({vendedor:e.target.value,meus:false})}>
+          <option value="">Todos os vendedores</option>
+          {vendedor&&!vendedores.includes(vendedor)&&<option>{vendedor}</option>}
+          {vendedores.map(v=><option key={v}>{v}</option>)}
+        </select><ChevronDown size={14} aria-hidden="true"/>
+      </label>}
+      {fonte.geral&&fonte.meuVendedor&&<label className="pc-mine" title={fonte.meuVendedor}>
+        <input type="checkbox" role="switch" checked={meus} onChange={e=>aplicar({meus:e.target.checked})}/>
+        Meus pedidos
+      </label>}
+      {finais&&<span className="pc-date pc-period" title="A O.S. sai da lista 72 horas após a conclusão.">
+        <Clock3 size={15} aria-hidden="true"/>{JANELA_FINALIZADAS}
+      </span>}
+    </div>}
     {fonte&&<div className="pc-tabs" role="group" aria-label="Etapas das ordens de serviço">
-      {ABAS_PCP.map((etapa,i)=>{
-        const Icone=ICONES[i];
+      {ABAS_PCP.map(etapa=>{
+        const Icone=ICONES[etapa];
         return <button type="button" key={etapa} aria-pressed={aba===etapa} data-cor={corEtapa(etapa)} data-etapa={etapa}
           title={etapa==='finalizado'?JANELA_FINALIZADAS:undefined}
           onClick={()=>paginar({aba:etapa,somenteBaixa:false})}>
@@ -399,26 +453,6 @@ export default function PcpComercial({consultar,onVoltar}){
         <button type="button" disabled={atualizando||gravando} onClick={()=>atualizar()}>Tentar novamente</button></Aviso>}
       {fonte&&<>
         {fonte.aviso&&<Aviso>{fonte.aviso}</Aviso>}
-        <div className="pc-tools">
-          <label className="pc-search"><Search size={16} aria-hidden="true"/>
-            <input type="search" autoComplete="off" value={busca} onChange={e=>aplicar({busca:e.target.value})}
-              maxLength={90} aria-label="Buscar por O.S., cliente ou telefone" placeholder="Buscar por O.S., cliente ou telefone"/>
-          </label>
-          {fonte.geral&&<label className="pc-choice"><Users size={16} aria-hidden="true"/>
-            <select aria-label="Filtrar por vendedor" value={vendedor||''} onChange={e=>aplicar({vendedor:e.target.value,meus:false})}>
-              <option value="">Todos os vendedores</option>
-              {vendedor&&!vendedores.includes(vendedor)&&<option>{vendedor}</option>}
-              {vendedores.map(v=><option key={v}>{v}</option>)}
-            </select><ChevronDown size={14} aria-hidden="true"/>
-          </label>}
-          {fonte.geral&&fonte.meuVendedor&&<label className="pc-mine" title={fonte.meuVendedor}>
-            <input type="checkbox" role="switch" checked={meus} onChange={e=>aplicar({meus:e.target.checked})}/>
-            Meus pedidos
-          </label>}
-          {finais&&<span className="pc-date pc-period" title="A O.S. sai da lista 72 horas após a conclusão.">
-            <Clock3 size={15} aria-hidden="true"/>{JANELA_FINALIZADAS}
-          </span>}
-        </div>
         <div className="pc-results">
           {recorte.conferir>0&&<button type="button" aria-pressed={aba==='conferir'}
             onClick={()=>aplicar({aba:'conferir',somenteBaixa:false})}>Conferir vínculo · {recorte.conferir}</button>}
@@ -428,12 +462,13 @@ export default function PcpComercial({consultar,onVoltar}){
           {(busca||somenteBaixa)&&<span aria-live="polite">{recorte.total} de {aba==='conferir'?recorte.conferir:recorte.carteira[aba]} {finais?'finalizadas':'na etapa'}</span>}
         </div>
         <table className="pc-table" aria-label="Ordens de serviço" aria-busy={atualizando}>
-          <thead><tr>{['O.S.','Cliente','Telefone','Vendedor',finais?'Conclusão':'Situação','Observações'].map(s=>
+          <thead><tr>{['O.S.','Cliente','Telefone','Vendedor',finais?'Conclusão':'Situação','Fotos e notas'].map(s=>
             <th key={s} scope="col">{s}</th>)}</tr></thead>
           <tbody>{recorte.linhas.map(o=><tr key={o.id} {...(permiteMover(fonte,o)?linha(o):{})}>
             <td>{permiteMover(fonte,o)&&<span className="pc-grip" aria-hidden="true"><GripVertical size={16}/></span>}
               <button className="pc-number" type="button" aria-haspopup="dialog" aria-label={'Detalhes da O.S. '+o.numero} onClick={()=>abrir({id:o.id,verEtapas:o.etapa==='retrabalho'})}>{o.numero}</button></td>
             <td>{o.cliente||'Cliente não informado'}
+              {o.etapa==='designer'&&o.aguardaAprovacao&&<small className="pc-flag pc-await">Aguardando aprovação</small>}
               {o.baixaLocal&&<small className="pc-flag" title={o.pendencia}>Conferir baixa local</small>}
               {o.setor&&<small className="pc-flag">{o.setor}{aba==='retrabalho'?' · '+o.motivo:''}</small>}
               {rascunhos.current.has(o.id)&&<small className="pc-flag">Rascunho</small>}
@@ -441,10 +476,13 @@ export default function PcpComercial({consultar,onVoltar}){
             <td><Telefone ordem={o}/></td>
             <td><Vendedor ordem={o}/></td>
             <td><Situacao ordem={o} mover={permiteMover(fonte,o)?mover:null} ocupado={gravando||!!erro}/></td>
-            <td><button type="button" className={'pc-notes'+(o.totalObservacoes?' has-notes':'')} onClick={()=>abrir({id:o.id})}
-              aria-label={'Observações da O.S. '+o.numero+' ('+o.totalObservacoes+')'} aria-haspopup="dialog">
-              <MessageSquare size={15} aria-hidden="true"/>{o.totalObservacoes||<Plus size={12} aria-hidden="true"/>}
-            </button></td>
+            <td><div className="pc-actions">
+              <BotaoFotos ordem={o} abrir={()=>abrir({id:o.id,verFotos:true})}/>
+              <button type="button" className={'pc-notes'+(o.totalObservacoes?' has-notes':'')} onClick={()=>abrir({id:o.id})}
+                aria-label={'Observações da O.S. '+o.numero+' ('+o.totalObservacoes+')'} aria-haspopup="dialog">
+                <MessageSquare size={15} aria-hidden="true"/>{o.totalObservacoes||<Plus size={12} aria-hidden="true"/>}
+              </button>
+            </div></td>
           </tr>)}</tbody>
         </table>
         {!recorte.total&&<div className="pc-empty"><SearchX size={24} aria-hidden="true"/>
@@ -457,19 +495,21 @@ export default function PcpComercial({consultar,onVoltar}){
       </>}
     </div>
     </>}
-    {fonte&&!formulario&&!ordem&&(aviso||gravando)&&<div className="pc-feedback">
+    {fonte&&!formulario&&!ordem&&((aviso&&(!alteracao||undo))||gravando)&&<div className="pc-feedback">
       {gravando?<Aviso>Salvando etapa…</Aviso>:<Aviso erro={aviso.erro} fechar={()=>avisar(null)}>
         {aviso.texto}
-        {undo?.ordem.etapa==='retrabalho'&&fonte.geral&&!painel&&<button type="button" onClick={()=>exibir('retrabalho')}>Ver no painel</button>}
+        {undo?.ordem.etapa==='retrabalho'&&<button type="button" onClick={()=>abrir({id:undo.ordem.id,verFotos:true})}>Anexar fotos</button>}
+        {undo?.ordem.etapa==='retrabalho'&&gestao&&!painel&&<button type="button" onClick={()=>exibir('retrabalho')}>Ver no painel</button>}
         {undo&&<button type="button" disabled={!!erro} onClick={()=>mudar(undo.ordem,undo.anterior,{desfazerDe:undo.chave})}>
           <RotateCcw size={14} aria-hidden="true"/>Desfazer</button>}
       </Aviso>}
     </div>}
-    {fonte?.podeMover&&formulario&&<FormularioRetrabalho ordem={formulario.ordem} ordens={candidatas} consultar={consultar} aoErroSessao={bloquear}
+    {fonte?.podeMover&&formulario&&<FormularioRetrabalho gestao={gestao} ordem={formulario.ordem} ordens={candidatas} consultar={consultar} aoErroSessao={bloquear}
       aoCancelar={()=>registrar(null)} aoConfirmar={(campos,o)=>mudar(o,'retrabalho',campos)}
       salvando={gravando} erro={formulario.erro||erro}/>}
-    {ordem&&<Historico key={[ordem.id,fonte.geral,fonte.podeMover].join('|')} ordem={ordem} consultar={consultar} podeAnotar={permiteAnotar(fonte,ordem)}
-      verEtapas={!!selecao.verEtapas} verTempos={visao==='metricas'} rascunhos={rascunhos.current} gestao={fonte.geral}
+    {ordem&&<Historico key={[ordem.id,fonte.geral,gestao,fonte.podeMover].join('|')} ordem={ordem} consultar={consultar} podeAnotar={permiteAnotar(fonte,ordem)}
+      verFotos={!!selecao.verFotos} atualizar={atualizar} podeMover={permiteMover(fonte,ordem)}
+      verEtapas={!!selecao.verEtapas} verTempos={visao==='metricas'} rascunhos={rascunhos.current} gestao={gestao}
       salvar={salvar} bloquear={bloquear} fechar={()=>abrir(null)} gravando={gravando}/>}
   </div>;
 }

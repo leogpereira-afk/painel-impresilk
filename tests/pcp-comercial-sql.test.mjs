@@ -8,7 +8,7 @@ const db = new PGlite();
 const sql = ['20261222212048_pcp_comercial_consulta','20261222213350_pcp_comercial_contatos',
   '20261222220417_pcp_comercial_carteira',
   '20261222222200_pcp_comercial_sincronizar','20261222222201_pcp_comercial_mubisys',
-  '20261223103500_pcp_comercial_tempos']
+  '20261223103500_pcp_comercial_tempos','20261223104000_pcp_comercial_visao']
   .map(nome=>readFileSync(new URL('../supabase/migrations/'+nome+'.sql',import.meta.url),'utf8')).join('\n');
 const ler = async (q, args = []) => (await db.query(q, args)).rows;
 const chaveDe = id => 'pcp:' + createHash('sha256').update(id,'utf8').digest('hex');
@@ -43,6 +43,7 @@ before(async () => {
     create role anon;
     create role authenticated;
     create role service_role bypassrls;
+    create table acesso_conta(id uuid primary key);
     create table pcp_registros (
       colecao text, id text, registro jsonb, apagado boolean not null default false,
       atualizado_em timestamptz not null default now(), primary key (colecao,id)
@@ -320,6 +321,15 @@ const metricas = async (id=null,desde=null) =>
   (await ler('select public.painel_pcp_comercial_metricas($1,$2) as dados',[id,desde]))[0].dados;
 const amostras = async (id='legado') => ler(
   'select em,estado from painel_pcp_comercial_amostras where chave=$1 order by id',[chaveDe(id)]);
+
+test('o servidor só lê exceções, com vínculo de conta e sem acesso público',async()=>{
+  const [r]=await ler(`select relrowsecurity,has_table_privilege('service_role',oid,'select') leitura,
+    has_table_privilege('service_role',oid,'update,insert,delete') escrita,
+    has_table_privilege('authenticated',oid,'select,insert,update,delete') autenticado,
+    has_table_privilege('anon',oid,'select,insert,update,delete') anon
+    from pg_class where oid='public.painel_pcp_comercial_visao'::regclass`);
+  assert.deepEqual(r,{relrowsecurity:true,leitura:true,escrita:false,autenticado:false,anon:false});
+});
 
 test('amostra no servidor só em mudanças e registra uma interrupção por ausência',async()=>{
   const [primeira]=await amostras();

@@ -1,0 +1,36 @@
+.pcpcom .pcf-atalho{
+  width:44px;height:32px;gap:3px;flex-shrink:0;border:1px solid var(--pc-line);background:var(--pc-paper);border-radius:8px;
+  color:var(--pc-muted);font-size:11px;font-weight:650;white-space:nowrap
+}
+.pcpcom .pcf-atalho[data-anexos]{color:var(--pc-accent);border-color:transparent;background:var(--pc-soft)}
+.pcpcom .pcf-atalho:enabled:hover{color:var(--pc-accent);border-color:var(--pc-accent)}
+.pcf-fotos{margin:12px 0;border-radius:10px;background:var(--pc-wash);font-size:12px;padding:0 11px}
+.pcf-fotos[open]{padding-bottom:10px}
+.pcf-fotos summary{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:39px;font-weight:650;color:var(--pc-accent)}
+.pcf-fotos summary::-webkit-details-marker{display:none}
+.pcf-fotos summary:focus-visible{outline:2px solid var(--pc-accent)}
+.pcf-fotos summary svg:last-child{margin-left:auto}
+.pcf-fotos[open] summary svg:last-child{transform:rotate(180deg)}
+.pcf-fotos summary b{padding:1px 6px;background:var(--pc-soft);border-radius:7px;line-height:1.6}
+.pcf-origem{display:grid;grid-template-columns:1fr 1.25fr;gap:6px}
+.pcf-origem button,.pcf-paginas button{background:var(--pc-paper);color:var(--pc-accent);border:1px solid var(--pc-line);border-radius:8px;min-height:36px;padding:5px 7px}
+.pcf-fotos button:enabled:hover{filter:brightness(.94)}
+.pcf-fotos p{margin-top:7px;overflow-wrap:anywhere;white-space:pre-wrap}
+.pcf-fotos p button{color:var(--pc-accent)}
+.pcf-fotos [role=status]{color:var(--pc-green)}
+.pcf-fotos figure{margin:8px 0 0;min-width:0}
+.pcf-fotos figcaption small{display:block;color:var(--pc-muted);font-size:11px;margin-top:5px}
+.pcf-fotos .pcf-quadro{position:relative;display:flex;justify-content:center;align-items:center;width:100%;background:var(--pc-paper);border-radius:9px;min-height:90px;overflow:hidden}
+.pcf-fotos .pcf-quadro img{width:100%;height:195px;object-fit:contain}
+.pcf-quadro span{position:absolute;right:7px;bottom:7px;color:white;background:#17243dbd;border-radius:7px;padding:6px}
+.pcf-paginas{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:9px}
+.pcf-paginas button{min-width:38px}
+.pcf-pendente{display:grid;grid-template-columns:56px 1fr 30px;align-items:center;gap:6px;padding-top:8px}
+.pcf-pendente img{width:56px;height:56px;object-fit:cover;border-radius:7px}
+.pcf-fotos .pcf-pendente textarea{min-height:56px;padding:7px;font-size:12px}
+.pcf-pendente button{height:32px;color:var(--pc-red)}
+.pcf-enviar{margin-top:8px;width:100%;min-height:38px;padding:7px 9px;background:var(--pc-active);color:white;border-radius:8px}
+.pcf-fotos .pcf-modal{position:fixed;inset:0;margin:auto;padding:14px;width:min(94vw,1000px);max-height:95dvh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:14px;background:var(--pc-paper);color:var(--pc-ink)}
+.pcf-modal::backdrop{background:#0a1629c9}
+.pcf-modal header{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:650}
+.pcf-modal .pcf-quadro img{height:auto;max-height:67dvh;width:100%;touch-action:pinch-zoom}

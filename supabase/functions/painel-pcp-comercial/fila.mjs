@@ -3,8 +3,10 @@ import { dia, somarDias, diasAgenda, canceladaPCP, canceladaNoERP, encerradaERP 
 import { causa, historico, motivoValido, movimentosEfetivos, ocorrenciasDaOrdem, responsavelAtual } from './retrabalho.mjs';
 import { equipePcp } from './pessoas.mjs';
 import { medirPassagens, saidaRegularizada } from './tempos.mjs';
+import { contarFotosPcp, fotosPcp } from './fotos.mjs';
 
-const abertas = new Set(['aguardando','producao','pronto','instalacao','retrabalho']);
+const abertas = new Set(['aguardando','designer','producao','instalacao','pronto','retrabalho']);
+const comandosFoto=new Set(['anexar','foto','fotos']);
 const texto = v => typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
 const instante = v => !!v && Number.isFinite(Date.parse(v));
 const lista = v => Array.isArray(v) ? v : [];
@@ -18,7 +20,8 @@ const negar = 'Acesso ao PCP Comercial não liberado para esta conta.';
 const indisponivel = 'Não foi possível conferir a fila do PCP. Tente novamente.';
 const conflito = 'A ordem mudou em outro acesso. Atualize e confira antes de repetir.';
 const uuid=v=>typeof v==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(v);
-const podeAtribuir=a=>a.geral===true&&a.podeMover===true;
+const gestao=a=>a.geral===true&&a.gestao!==false;
+const podeAtribuir=a=>gestao(a)&&a.podeMover===true;
 async function pessoas(sb,id){
   try{return await equipePcp(sb,id);}
   catch{throw new ErroPcp(503,'Não foi possível consultar a equipe no RH. Tente novamente.');}
@@ -51,17 +54,9 @@ export async function acessoAtual(sb,sessao) {
   exigir(pessoa?.id && pessoa.ativo===true && !pessoa.trocar_senha &&
     (!pessoa.valido_ate || dia(pessoa.valido_ate)>=dia(new Date())),403,negar);
   const papeis=await consultar(sb.from('acesso_papel').select('sistema,papel,login,ativo')
-    .eq('conta_id',pessoa.id).in('sistema',['painel','pcp']));
+    .eq('conta_id',pessoa.id).in('sistema',['painel']));
   const painel=lista(papeis).find(p=>p.sistema==='painel');
   exigir(painel?.ativo===true&&(!painel.login||painel.login===sessao.sub),403,negar);
-  // O curinga do Comercial não delega movimentação do PCP.
-  let podeMover=master;
-  const papel=lista(papeis).find(p=>p.sistema==='pcp');
-  if(!master && papel?.ativo===true && ['admin','pcp'].includes(papel.papel)) {
-    const equipe=await consultar(sb.from('equipe_contas').select('ativo,papel,trocar_senha')
-      .eq('sistema','pcp').eq('usuario',papel.login||sessao.sub).maybeSingle());
-    podeMover=equipe?.ativo===true && !equipe.trocar_senha && equipe.papel===papel.papel;
-  }
   const s={sub:sessao.sub,master,perms:lista(conta?.permissoes),vend:conta?.vendedor_id||''};
   exigir(permiteComercial(s),403,negar);
   // Uma permissão ampliada só vale após a nova sessão.
@@ -71,12 +66,17 @@ export async function acessoAtual(sb,sessao) {
   let escopo;
   try { escopo=resolverEscopo(s,catalogo,config?.registro||{}); }
   catch { throw new ErroPcp(403,'Confira o vínculo com seu vendedor do Mubisys na Central Comercial.'); }
-  const geral=escopo.ids===null;
-  exigir(geral || (escopo.nomes.length===1&&escopo.nomes[0]&&escopo.vendedores.length===1),403,
+  const gerente=escopo.ids===null;
+  exigir(gerente || (escopo.nomes.length===1&&escopo.nomes[0]&&escopo.vendedores.length===1),403,
     'A carteira não tem um vendedor único. Consulte a direção.');
   const proprio=escopo.vendedores.find(v=>String(v.id)===String(escopo.vendedorId));
   const meuVendedor=proprio && escopo.nomes.includes(normal(proprio.nome)) ? texto(proprio.nome) : null;
-  return {escopo,geral,meuVendedor,podeMover,podeAnotar:true,usuario:s.sub,
+  // O acesso ampliado é individual, exclusivo desta fila e não confere poderes de gestão.
+  const permissao=gerente?null:await consultar(sb.from('painel_pcp_comercial_visao')
+    .select('conta_id').eq('conta_id',pessoa.id).maybeSingle());
+  const geral=gerente||permissao?.conta_id===pessoa.id;
+  if(geral&&!gerente)escopo={...escopo,vendedores:catalogo.vendedores};
+  return {escopo,geral,gestao:gerente,meuVendedor,podeMover:true,podeAnotar:true,usuario:s.sub,
     autor:texto(pessoa.nome||conta?.nome||s.sub).slice(0,150)};
 }
 
@@ -143,7 +143,8 @@ export function projetar(o,a,hoje) {
   return {id:chaveOrdem(o),numero:texto(o.numero)||'Sem número',cliente:texto(o.cliente)||'Cliente não informado',
     telefone:o.ambigua?'':texto(o.whatsapp).slice(0,50),vendedor:o.ambigua?'':texto(nome||vendedor),
     etapa,concluidaEm:finalizada?o.finalizadaEm:null,baixaLocal:!!(o.abertaMubisys&&o.baixaLocalEm),
-    ...((a.geral||a.podeMover)&&aplicado&&etapa==='retrabalho'?causa(ajuste):null),
+    ...(gestao(a)&&aplicado&&etapa==='retrabalho'?causa(ajuste):null),
+    ...(etapa==='designer'?{aguardaAprovacao:aplicado&&ajuste.aguardaAprovacao===true}:{}),
     totalObservacoes:diarioValido?Number(o.totalObservacoes)||0:0,
     pendencia:divergencia?'Confira o vendedor. O cadastro comercial e o PCP divergem.':
       finalizada?'':pendencia(o,etapa),
@@ -156,7 +157,8 @@ function detalhe(o,a,hoje) {
   exigir(ordem,404,'O.S. indisponível nesta carteira.');
   const j=ordem.podeAnotar?o.diario:null;
   const observacoes=lista(j?.observacoes).map(({autor,em,texto})=>({autor,em,texto}));
-  const movimentacoes=historico(lista(j?.movimentacoes),a.geral||a.podeMover,a.geral,podeAtribuir(a),lista(j?.atribuicoes));
+  const movimentacoes=historico(lista(j?.movimentacoes),gestao(a),gestao(a),podeAtribuir(a),lista(j?.atribuicoes));
+  for(const {autor,em,aguardaAprovacao} of lista(j?.aprovacoes))movimentacoes.push({autor,em,aguardaAprovacao});
   if(ordem.concluidaEm)movimentacoes.push({autor:encerradaERP(o)?'Mubisys':texto(o.finalizadoPor)||'PCP',em:o.finalizadaEm,para:'finalizado'});
   else if(instante(o.reabertaEm))movimentacoes.push({autor:texto(o.reabertaPor)||'PCP',em:o.reabertaEm,de:'finalizado',para:ordem.etapa});
   else if(o.erpCarteira?.aberta===true&&instante(o.erpCarteira.em))movimentacoes.push({autor:'Mubisys',em:o.erpCarteira.em,de:null,para:ordem.etapa});
@@ -176,18 +178,21 @@ export async function preparar(o,a,b,agora,sb) {
   const ordem=projetar(o,a,hoje);
   exigir(ordem,404,'O.S. indisponível nesta carteira.');
   exigir(ordem.podeAnotar,409,'Confira o vínculo da O.S. com o PCP antes de registrar alterações.');
-  const mover=b.action==='mover',atribuir=b.action==='atribuir';
-  exigir(!mover||a.podeMover,403,'A movimentação exige permissão de gestão do PCP.');
+  const mover=b.action==='mover',atribuir=b.action==='atribuir',aprovar=b.action==='aprovacao';
+  exigir(!(mover||aprovar)||a.podeMover,403,'A movimentação exige acesso à carteira do PCP.');
+  exigir(!mover||b.responsavelId==null||podeAtribuir(a),403,negar);
   exigir(!atribuir||podeAtribuir(a),403,negar);
   exigir(uuid(b.chave),400,'Identificação da gravação inválida.');
   const j=o.diario||{};
   const atribuicoes=lista(j.atribuicoes);
-  const eventos=[...lista(j.observacoes),...lista(j.movimentacoes),...atribuicoes];
+  const aprovacoes=lista(j.aprovacoes);
+  const eventos=[...lista(j.observacoes),...lista(j.movimentacoes),...atribuicoes,...aprovacoes];
   const salvo=eventos.find(e=>e.chave===b.chave);
   const mensagem=typeof b.texto==='string'?b.texto.trim():'';
   const justificativa=typeof b.justificativa==='string'?b.justificativa.trim():'';
   if(salvo){
-    const igual=atribuir?salvo.eventoId===b.eventoId&&salvo.justificativa===justificativa&&
+    const igual=aprovar?typeof b.aguardaAprovacao==='boolean'&&salvo.aguardaAprovacao===b.aguardaAprovacao:
+      atribuir?salvo.eventoId===b.eventoId&&salvo.justificativa===justificativa&&
       (salvo.responsavel?.id??null)===b.responsavelId:
       mover?mesmaMovimentacao(salvo,b):salvo.texto===mensagem&&!!mensagem;
     exigir(salvo.usuario===a.usuario&&igual,409,conflito);
@@ -195,7 +200,13 @@ export async function preparar(o,a,b,agora,sb) {
   }
   const proximo={...j,origemId:o.pcpId,rev:(j.rev||0)+1};
   const cabecalho={autor:a.autor,usuario:a.usuario,em:agora,chave:b.chave};
-  if(atribuir){
+  if(aprovar){
+    exigir(ordem.podeMover&&ordem.etapa==='designer'&&ordem.versao===b.versao,409,conflito);
+    const {aguardaAprovacao}=b;
+    exigir(typeof aguardaAprovacao==='boolean'&&aguardaAprovacao!==ordem.aguardaAprovacao,400,'Escolha outra situação de aprovação.');
+    proximo.aprovacoes=[{...cabecalho,aguardaAprovacao},...aprovacoes];
+    proximo.ajuste={...j.ajuste,aguardaAprovacao};
+  }else if(atribuir){
     exigir(ordem.versao===b.versao,409,conflito);
     exigir(uuid(b.eventoId)&&b.responsavelId!==undefined&&motivoValido(b.justificativa),400,
       'Confirme a ocorrência, escolha a ficha ou Em apuração e justifique em até 500 caracteres.');
@@ -211,12 +222,14 @@ export async function preparar(o,a,b,agora,sb) {
     const anteriores=lista(j.movimentacoes);
     const atual=marco(o,origem(o,hoje));
     const mov={...cabecalho,de:ordem.etapa,para:b.etapa};
+    if(ordem.aguardaAprovacao)mov.aguardavaAprovacao=true;
     let dados=null;
     if(b.desfazerDe!==undefined){
       const ultimo=anteriores[0];
       exigir(ultimo?.chave&&ultimo.chave===b.desfazerDe&&!ultimo.desfazerDe&&ultimo.usuario===a.usuario&&
         ultimo.para===ordem.etapa&&ultimo.de===b.etapa&&j.ajuste?.marco===atual,409,conflito);
       mov.desfazerDe=ultimo.chave;
+      if(b.etapa==='designer'&&ultimo.aguardavaAprovacao)dados={aguardaAprovacao:true};
       if(b.etapa==='retrabalho'){
         const entrada=movimentosEfetivos(anteriores.slice(1))[0];
         if(entrada?.para==='retrabalho')dados=causa(entrada);
@@ -281,7 +294,7 @@ function etapaObservada(estado,em){
 }
 
 async function metricas(sb,a,b,agora,hoje){
-  exigir(a.geral===true,403,'As métricas são reservadas à gestão comercial.');
+  exigir(gestao(a),403,'As métricas são reservadas à gestão comercial.');
   const id=b.id??null;
   exigir(id===null||typeof id==='string'&&id.trim()&&id.length<=100,400,'O.S. inválida.');
   const fonte=await consultar(sb.rpc('painel_pcp_comercial_metricas',{
@@ -295,7 +308,8 @@ async function metricas(sb,a,b,agora,hoje){
     if(!ordem||ordem.etapa==='conferir')continue;
     const vinculo=o.pcpId&&!o.ambigua&&(!o.origemId||o.origemId===o.pcpId);
     const {id:chave,numero,cliente,vendedor,etapa,concluidaEm}=ordem;
-    ordens.push({id:chave,numero,cliente,vendedor,etapa,concluidaEm,
+    const abertaEm=vinculo&&instante(o.abertaEm)&&Date.parse(o.abertaEm)<=Date.parse(concluidaEm||agora)?o.abertaEm:null;
+    ordens.push({id:chave,numero,cliente,vendedor,etapa,concluidaEm,abertaEm,aguardaAprovacao:!!ordem.aguardaAprovacao,
       passagens:vinculo?medirPassagens(o,ordem,agora,etapaObservada):[]});
   }
   return {ordens,consultadoEm:agora};
@@ -303,15 +317,15 @@ async function metricas(sb,a,b,agora,hoje){
 
 export async function executarPcp(sb,a,b,agora=new Date().toISOString()){
   const hoje=dia(agora);
-  exigir(['listar','detalhe','observar','mover','retrabalhos','pessoas','atribuir','metricas'].includes(b?.action),400,'Comando de PCP inválido.');
+  exigir(comandosFoto.has(b?.action)||['listar','detalhe','observar','mover','retrabalhos','pessoas','atribuir','metricas','aprovacao'].includes(b?.action),400,'Comando de PCP inválido.');
   if(b.action==='metricas')return metricas(sb,a,b,agora,hoje);
   if(b.action==='pessoas'){
-    exigir(a.podeMover===true,403,negar);
+    exigir(podeAtribuir(a),403,negar);
     return {pessoas:await pessoas(sb)};
   }
   exigir(b.action!=='atribuir'||podeAtribuir(a),403,negar);
   const painel=b.action==='retrabalhos',listar=b.action==='listar'||painel;
-  exigir(!painel||a.geral===true,403,'O painel de retrabalho é reservado à gestão comercial.');
+  exigir(!painel||gestao(a),403,'O painel de retrabalho é reservado à gestão comercial.');
   exigir(listar||typeof b.id==='string'&&b.id.trim()&&b.id.length<=100,400,'O.S. inválida.');
   // O SQL pré-filtra por dia. O corte exato é pelo instante da baixa,
   // inclusive para abas antigas que ainda solicitam o histórico completo.
@@ -325,11 +339,13 @@ export async function executarPcp(sb,a,b,agora=new Date().toISOString()){
     const sync=fonte.sincronizacao;
     const atualizadoEm=instante(sync?.em)?sync.em:null;
     const atraso=!atualizadoEm||!sync.ok||!sync.completa||Date.parse(agora)-Date.parse(atualizadoEm)>7200000;
-    return {ordens,meuVendedor:a.meuVendedor,podeMover:a.podeMover,podeAnotar:a.podeAnotar,geral:a.geral,
+    await contarFotosPcp(sb,ordens);
+    return {ordens,meuVendedor:a.meuVendedor,podeMover:a.podeMover,podeAnotar:a.podeAnotar,geral:a.geral,gestao:gestao(a),
       atualizadoEm,consultadoEm:agora,aviso:atraso?'Sincronização com o Mubisys pendente. Confira o horário da última atualização.':''};
   }
   const o=fonte.ordens.find(l=>chaveOrdem(l)===b.id);
   exigir(o,404,'O.S. indisponível nesta carteira.');
+  if(comandosFoto.has(b.action))return fotosPcp(sb,a,b,projetar(o,a,hoje),agora,exigir);
   if(b.action==='detalhe')return detalhe(o,a,hoje);
   const proximo=await preparar(o,a,b,agora,sb);
   if(!proximo)return detalhe(o,a,hoje);

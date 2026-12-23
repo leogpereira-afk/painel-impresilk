@@ -3,8 +3,8 @@ import { comCracha, getToken, mensagemDoStatus } from '../lib/sessao.js';
 import { leituraComPrazo } from './leituraComPrazo.js';
 
 export async function consultarPcpComercial(body, signal) {
-  const leitura = ['listar','detalhe','retrabalhos','pessoas','metricas'].includes(body?.action);
-  if (!leitura && !['observar','mover','atribuir'].includes(body?.action)) {
+  const leitura = ['listar','detalhe','retrabalhos','pessoas','metricas','fotos','foto'].includes(body?.action);
+  if (!leitura && !['observar','mover','atribuir','aprovacao','anexar'].includes(body?.action)) {
     throw Object.assign(new Error('Comando de PCP inválido.'), { status:400 });
   }
   async function enviar(sinal) {
@@ -18,7 +18,10 @@ export async function consultarPcpComercial(body, signal) {
       const aviso = dados?.erro || mensagemDoStatus(resposta.status);
       throw Object.assign(new Error(aviso), { status:resposta.ok ? 502 : resposta.status });
     }
-    const valida = body.action === 'pessoas'
+    const valida = body.action==='fotos'?Array.isArray(dados?.fotos)&&dados.fotos.every(f=>typeof f?.id==='string'&&f.id)
+      : body.action==='foto'?dados?.foto?.id===body.fotoId&&dados?.foto?.imagem?.startsWith('data:image/jpeg;base64,')
+      : body.action==='anexar'?dados?.ok===true&&!!body.fotoId&&dados?.id===body.fotoId
+      : body.action === 'pessoas'
       ? Array.isArray(dados?.pessoas) && dados.pessoas.every(p=>typeof p?.id==='string'&&p.id&&p.nome)
       : body.action === 'listar' || body.action === 'metricas'
       ? Array.isArray(dados?.ordens) && dados.ordens.every(o=>o?.id != null && typeof o.etapa === 'string')

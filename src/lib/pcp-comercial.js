@@ -1,12 +1,13 @@
 import {numeroWhatsApp} from './calc/whatsAppComercial.js';
 
 export const ETAPAS_PCP = {
-  aguardando:'Aguardando produção', producao:'Produção',
+  aguardando:'Comercial', designer:'Designer', producao:'Produção',
   instalacao:'Em instalação', pronto:'Pronto aguardando cliente', retrabalho:'Retrabalho',
   finalizado:'Finalizado', conferir:'Conferir vínculo',
 };
 export const ABAS_PCP = Object.keys(ETAPAS_PCP).filter(k=>k!=='conferir');
 export const MOVIVEIS = ABAS_PCP.filter(k=>k!=='finalizado');
+export const corEtapa=etapa=>({aguardando:1,designer:7,producao:2,instalacao:4,pronto:3,retrabalho:5,finalizado:6})[etapa];
 export const nomeVendedor = o=>o.vendedor?.trim()||'Sem vendedor';
 export const permiteAnotar = (fonte,o)=>fonte?.podeAnotar===true&&o.podeAnotar!==false&&o.etapa!=='conferir';
 export const permiteMover = (fonte,o)=>fonte?.podeMover===true&&o.podeMover!==false&&o.versao!=null&&MOVIVEIS.includes(o.etapa);

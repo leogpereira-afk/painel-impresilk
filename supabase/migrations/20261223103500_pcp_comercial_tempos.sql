@@ -53,7 +53,8 @@ returns jsonb language sql immutable security invoker set search_path=pg_catalog
           'hora',o#>>'{regularizacaoSaida,saidaReferencia,hora}') end,
         'saidaOriginal',o#>>'{regularizacaoSaida,saidaOriginal}') end,
       'ajuste',case when o->>'origemId'=o->>'pcpId' and o->>'ambigua' is distinct from 'true' and o ? 'ajuste' then jsonb_build_object(
-        'etapa',o#>>'{ajuste,etapa}','marco',o#>>'{ajuste,marco}') end
+        'etapa',o#>>'{ajuste,etapa}','marco',o#>>'{ajuste,marco}',
+        'aguardaAprovacao',o#>'{ajuste,aguardaAprovacao}') end
   ))
 $$;
 revoke all on function public.painel_pcp_comercial_referencias(jsonb) from public,anon,authenticated;
@@ -127,6 +128,8 @@ returns jsonb language sql stable security invoker set search_path=pg_catalog,pu
           'em',o#>>'{erpCarteira,em}','aberta',o#>'{erpCarteira,aberta}') end
       )) ||
       jsonb_build_object(
+        'abertaEm',(select r.registro->>'criadoEm' from public.pcp_registros r
+          where r.colecao='os' and r.id=o->>'pcpId' and not r.apagado),
         'amostras',coalesce((select jsonb_agg(jsonb_build_object('em',a.em,'estado',a.estado) order by a.em,a.id)
           from public.painel_pcp_comercial_amostras a where a.chave=o->>'chave'),'[]'::jsonb),
         'movimentos',public.painel_pcp_comercial_movimentos(o,false)

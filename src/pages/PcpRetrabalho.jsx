@@ -10,7 +10,7 @@ export {AtribuirResponsavel} from './PcpResponsavel.jsx';
 const INICIAL={dias:30,vendedor:'',situacao:'',setor:'',tipoFalha:'',responsavelId:''};
 const quantidade=(n,um,muitos)=>n+' '+(n===1?um:muitos);
 
-export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,salvando,erro,consultar,aoErroSessao}){
+export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,salvando,erro,consultar,aoErroSessao,gestao}){
   const ref=useRef(null);
   const id=useId();
   const [escolhida,selecionar]=useState(()=>ordem?{...ordem}:null);
@@ -25,7 +25,7 @@ export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,sal
   const falta=!escolhida?'Escolha a O.S. que precisa de correção.':
     mudou?'A O.S. mudou. Feche e confira a etapa antes de continuar.':
     !setor?'Informe o setor. Se ainda não souber, escolha Em apuração.':
-    responsavel===undefined?'Escolha a ficha da pessoa ou marque Em apuração.':
+    responsavel===undefined?(gestao?'Escolha a ficha da pessoa ou marque Em apuração.':'Confirme o encaminhamento para apuração.'):
     !campos?'Escreva o que precisa ser corrigido.':'';
   useEffect(()=>{
     const dialogo=ref.current;
@@ -72,8 +72,12 @@ export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,sal
           </select>
         </label>
       </div>
-      <CampoResponsavel consultar={consultar} aoErroSessao={aoErroSessao} escolha={responsavel}
-        selecionar={definirResponsavel} salvando={salvando}/>
+      {gestao?<CampoResponsavel consultar={consultar} aoErroSessao={aoErroSessao} escolha={responsavel}
+        selecionar={definirResponsavel} salvando={salvando}/>:
+        <label><span><input type="checkbox" required checked={responsavel===null} disabled={salvando}
+          onChange={e=>definirResponsavel(e.target.checked?null:undefined)}/> Em apuração</span>
+          <small>A gestão vai conferir a responsabilidade. Descreva a falha sem citar nomes.</small>
+        </label>}
       <div>
         <label>Motivo do retrabalho
           <textarea required maxLength={500} rows={4} value={motivo} disabled={salvando} onChange={e=>escrever(e.target.value)}

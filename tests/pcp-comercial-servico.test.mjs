@@ -22,6 +22,17 @@ const lista = { ordens:[], geral:false, podeAnotar:true, podeMover:false };
 const detalhe = { ordem:{id:'op-14'}, observacoes:[], movimentacoes:[] };
 const ok = dados=>({ok:true, status:200, json:async()=>dados});
 
+test('fotos e aprovação respeitam a sessão e a confirmação específica de cada comando',async()=>{
+  for(const [action,dados] of [['fotos',{fotos:[]}],['foto',{foto:{id:'f',imagem:'data:image/jpeg;base64,QA=='}}],
+    ['anexar',{ok:true,id:'f'}],['aprovacao',detalhe]]){
+    const corpo={action,id:'op-14',fotoId:'f'};
+    const s=servico(ok(dados));
+    assert.deepEqual(await s.consultar(corpo),dados);
+    assert.equal(s.chamadas.length,1);
+    await assert.rejects(servico(ok({})).consultar(corpo),{status:502});
+  }
+});
+
 test('tempos e pessoas exigem respostas completas e a correção tem uma única tentativa de escrita',async()=>{
   for(const [action,dados] of [
     ['pessoas',{pessoas:[{id:'f1',nome:'Equipe A'}]}],

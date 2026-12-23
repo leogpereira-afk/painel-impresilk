@@ -11,7 +11,7 @@ const codigo=buildSync({
 }).outputFiles[0].text;
 const ordem={id:'exemplo',numero:'567',etapa:'aguardando',versao:'a',podeMover:true};
 
-function ambiente(){
+function ambiente(origem=ordem){
   const efeitos=[],refs=[],envios=[];
   let indice=0,alvo=null,flutuante;
   const react={useRef:v=>refs[indice++]??={current:v},useLayoutEffect:fn=>efeitos.push(fn())};
@@ -29,11 +29,11 @@ function ambiente(){
   const raiz={current:{...elemento(),contains:el=>el===tr||abas.includes(el),querySelectorAll:()=>abas,querySelector:()=>null}};
   const pacote={exports:{}};
   runInNewContext(codigo,{window,document,AbortController,module:pacote,require:()=>react});
-  const render=(ordens=[ordem],desabilitado=false)=>{
+  const render=(ordens=[origem],desabilitado=false)=>{
     indice=0;
     return pacote.exports.useArrastePcp({raiz,ordens,desabilitado,mover:(o,k)=>envios.push([o.id,k])});
   };
-  const props=render().linha(ordem);
+  const props=render().linha(origem);
   const ponteiro={pointerId:5,clientX:120,clientY:350,button:0,buttons:1,pointerType:'mouse'};
   const enviar=(tipo,extra={},onde=window)=>onde.dispatchEvent(Object.assign(new Event(tipo),ponteiro,extra));
   return {envios,render,tr,
@@ -56,8 +56,17 @@ test('a soltura em outra etapa é a única ação que envia a ordem',()=>{
     const a=ambiente();
     a.pressionar();a.andar();assert.deepEqual(a.envios,[]);
     a.soltar(destino);a.soltar(destino);
-    const valido=['producao','instalacao','pronto','retrabalho'].includes(destino);
+    const valido=['designer','producao','instalacao','pronto','retrabalho'].includes(destino);
     assert.deepEqual(a.envios,valido?[[ordem.id,destino]]:[],destino);
+    a.limpo();
+  }
+});
+test('Designer aceita retornos de produção e saída para qualquer outra etapa ativa, inclusive pelo toque',()=>{
+  for(const [de,para] of [['producao','designer'],['retrabalho','designer'],['aguardando','designer'],
+    ...['aguardando','producao','instalacao','pronto','retrabalho'].map(destino=>['designer',destino])]){
+    const a=ambiente({...ordem,etapa:de});
+    a.pressionar({pointerType:'touch'},'.pc-grip');a.andar();a.soltar(para);
+    assert.deepEqual(a.envios,[[ordem.id,para]]);
     a.limpo();
   }
 });

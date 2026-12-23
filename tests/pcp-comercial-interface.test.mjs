@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ABAS_PCP,MOVIVEIS,contatoPcp,momentoPcp,permiteAnotar,permiteMover,recortePcp} from '../src/lib/pcp-comercial.js';
+import {ABAS_PCP,ETAPAS_PCP,MOVIVEIS,contatoPcp,momentoPcp,permiteAnotar,permiteMover,recortePcp} from '../src/lib/pcp-comercial.js';
 
 const exemplo = (numero,etapa,campos={})=>({
   id:'os-'+numero,numero:String(numero),cliente:'Cliente Exemplo '+numero,
@@ -9,6 +9,7 @@ const exemplo = (numero,etapa,campos={})=>({
 const ordens = [
   exemplo(7,'aguardando',{cliente:'Loja Ipê',telefone:'(38) 90000-0101'}),
   exemplo(25,'instalacao',{vendedor:'Equipe B'}),
+  exemplo(26,'designer',{vendedor:'Equipe C',aguardaAprovacao:true}),
   exemplo(21,'producao'),
   exemplo(11,'conferir',{vendedor:null}),
   exemplo(18,'pronto'),
@@ -20,9 +21,23 @@ const ordens = [
 const recorte=(f={},n=8)=>recortePcp(ordens,f,n);
 const numeros=r=>r.linhas.map(o=>o.numero);
 
-test('somente seis etapas, instalação antes da retirada e nenhuma aba de total',()=>{
-  assert.deepEqual(ABAS_PCP,['aguardando','producao','instalacao','pronto','retrabalho','finalizado']);
-  assert.deepEqual(MOVIVEIS,['aguardando','producao','instalacao','pronto','retrabalho']);
+test('sete etapas começam em Comercial, Designer e Produção sem renomear o identificador original',()=>{
+  assert.deepEqual(ABAS_PCP,['aguardando','designer','producao','instalacao','pronto','retrabalho','finalizado']);
+  assert.deepEqual(MOVIVEIS,['aguardando','designer','producao','instalacao','pronto','retrabalho']);
+  assert.deepEqual(ABAS_PCP.map(k=>ETAPAS_PCP[k]),['Comercial','Designer','Produção','Em instalação',
+    'Pronto aguardando cliente','Retrabalho','Finalizado']);
+});
+
+test('a aprovação pertence à etapa Designer e não cria outra ordem nem altera a carteira do vendedor',()=>{
+  const f={aba:'designer',vendedor:'Equipe C'};
+  const r=recorte(f);
+  assert.deepEqual(numeros(r),['26']);
+  assert.equal(r.carteira.abertas,1);
+  assert.equal(r.carteira.designer,1);
+  assert.equal(r.linhas[0].aguardaAprovacao,true);
+  assert.equal(permiteMover({podeMover:true,geral:false},r.linhas[0]),true);
+  assert.equal(recorte({...f,vendedor:'Equipe A'}).total,0);
+  assert.equal(recorte({...f,aba:'producao'}).carteira.designer,1);
 });
 
 test('a busca aceita o prefixo da O.S. e telefone com DDI sem perder o filtro de vendedor',()=>{
@@ -46,8 +61,8 @@ test('busca e conferência de baixa preservam os totais da carteira por etapa',(
 
 test('o PCP mantém O.S. sem vínculo em abertas e separa finais e canceladas',()=>{
   const r=recorte();
-  assert.deepEqual(numeros(r),['25','21','20','18','11','7']);
-  assert.deepEqual(r.totais,{abertas:6,aguardando:1,producao:1,pronto:1,instalacao:1,retrabalho:1,finalizado:2});
+  assert.deepEqual(numeros(r),['26','25','21','20','18','11','7']);
+  assert.deepEqual(r.totais,{abertas:7,aguardando:1,designer:1,producao:1,pronto:1,instalacao:1,retrabalho:1,finalizado:2});
   assert.deepEqual(numeros(recorte({aba:'finalizado'})),['9','23']);
   for(const aba of MOVIVEIS){
     assert.equal(recorte({aba}).total,1);

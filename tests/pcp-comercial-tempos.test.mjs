@@ -99,11 +99,12 @@ test('card acumula reentradas por O.S., separa tempos em curso e exclui parciais
   assert.equal(p.visitas.length,4);
   assert.equal(r.tempo,'1 h');
   const {etapas}=resumoTempos({ordens:[o,{etapa:'producao',passagens:[]}],consultadoEm:hora(20)});
-  assert.equal(etapas[1].media,7200000);
-  assert.equal(etapas[1].abertas.length,2);
-  assert.equal(etapas[1].parciais,1);
-  assert.equal(etapas[1].estimadas,1);
-  assert.equal(etapas[1].concluidas.length,2);
+  const producao=etapas.find(g=>g.etapa==='producao');
+  assert.equal(producao.media,7200000);
+  assert.equal(producao.abertas.length,2);
+  assert.equal(producao.parciais,1);
+  assert.equal(producao.estimadas,1);
+  assert.equal(producao.concluidas.length,2);
   assert.equal(duracaoPcp(27*3600000+5*60000),'27 h 05 min');
   assert.equal(duracaoPcp(null),'—');
 });
@@ -113,7 +114,7 @@ test('o filtro de hoje usa o fechamento em Brasília e nunca o relógio do naveg
     {etapa:'instalacao',inicio:'2026-12-23T02:59:59Z',fim:'2026-12-23T03:00:00Z'},
   ]};
   const {etapas}=resumoTempos({ordens:[o],consultadoEm:hora(20)},1);
-  assert.equal(etapas[1].media,null);
-  assert.equal(etapas[2].media,1000);
-  assert.equal(etapas[3].abertas.length,1);
+  assert.equal(etapas.find(g=>g.etapa==='producao').media,null);
+  assert.equal(etapas.find(g=>g.etapa==='instalacao').media,1000);
+  assert.equal(etapas.find(g=>g.etapa==='pronto').abertas.length,1);
 });

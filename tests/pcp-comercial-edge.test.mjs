@@ -17,6 +17,7 @@ const fonte={pcpId:'legado-teste',numero:'500',carimbo:agora,cliente:'Cliente te
 function banco(itens=[{...fonte}]){
   const gravacoes=[];
   const rpc=async(nome,params)=>{
+    if(nome==='painel_pcp_comercial_fotos_contar')return {data:{}};
     if(nome==='painel_pcp_comercial_fila')return {data:{ordens:itens,temBase:true,sincronizacao:{ok:true,completa:true,em:agora}}};
     assert.equal(nome,'painel_pcp_comercial_gravar');
     const o=itens.find(l=>(l.chave||l.numero)===params.p_id);
@@ -174,7 +175,7 @@ test('não salva texto vazio, etapa fabricada ou ordem sem vínculo e informa co
   assert.equal(b.gravacoes.length,0);
 });
 
-test('sessão, permissão comercial atual, vínculo de vendedor e papel do PCP são independentes',async()=>{
+test('cada conta move em sua carteira e a visão ampliada não concede gestão nem amplia o Comercial',async()=>{
   const fonte={
     acesso_conta:{id:10,ativo:true,nome:'Equipe'},
     acesso_papel:[{sistema:'painel',ativo:true},{sistema:'pcp',ativo:true,papel:'montagem'}],
@@ -184,7 +185,20 @@ test('sessão, permissão comercial atual, vínculo de vendedor e papel do PCP s
   };
   const sb={from:t=>({select(){return this},eq(){return this},in(){return {data:fonte[t]}},maybeSingle(){return {data:fonte[t]}}})};
   const s={sub:'teste',perms:['orcamentos']};
-  assert.equal((await acessoAtual(sb,s)).podeMover,false);
+  const comum=await acessoAtual(sb,s);
+  assert.equal(comum.podeMover,true);
+  assert.equal(comum.geral,false);
+  assert.equal(comum.gestao,false);
+  fonte.painel_pcp_comercial_visao={conta_id:10};
+  const ampliado=await acessoAtual(sb,s);
+  assert.equal(ampliado.geral,true);
+  assert.equal(ampliado.podeMover,true);
+  assert.equal(ampliado.gestao,false);
+  assert.equal(ampliado.meuVendedor,vendedor.nome);
+  for(const action of ['metricas','pessoas','retrabalhos','atribuir']){
+    await assert.rejects(executarPcp(sb,ampliado,{action,gestao:true},agora),{status:403});
+  }
+  delete fonte.painel_pcp_comercial_visao;
   fonte.acesso_papel[1].papel='pcp';
   const autorizado=await acessoAtual(sb,s);
   assert.equal(autorizado.geral,false);
@@ -195,10 +209,47 @@ test('sessão, permissão comercial atual, vínculo de vendedor e papel do PCP s
   fonte.acesso_papel[1].ativo=false;
   const supervisor=await acessoAtual(sb,{...s,perms:['*']});
   assert.equal(supervisor.geral,true);
-  assert.equal(supervisor.podeMover,false);
+  assert.equal(supervisor.podeMover,true);
+  assert.equal(supervisor.gestao,true);
   fonte.painel_contas.permissoes=['orcamentos'];fonte.painel_contas.vendedor_id='';
   fonte.acesso_papel[0].vendedor_id='v1'; // vínculo antigo não supre o cadastro comercial
   await assert.rejects(acessoAtual(sb,s),{status:403});
   fonte.acesso_conta.ativo=false;
   await assert.rejects(acessoAtual(sb,{...s,master:true}),{status:403});
+});
+
+test('vendedor move só as suas O.S., Designer acompanha aprovação sem reiniciar a etapa e Desfazer a restaura',async()=>{
+  const a={...individual,podeMover:true,gestao:false};
+  const b=banco([{...fonte,statusERP:'PENDENTE'},{...fonte,numero:'999',vendedor:'Outra'}]);
+  const ler=async()=> (await b.rodar(detalhe,a)).ordem;
+  async function enviar(action,campos){
+    const corpo={action,id:'500',chave:randomUUID(),versao:(await ler()).versao,...campos};
+    await b.rodar(corpo,a);
+    return corpo;
+  }
+  for(const action of ['mover','aprovacao','anexar','foto','fotos']){
+    await assert.rejects(b.rodar({action,id:'999',geral:true},a),{status:404});
+  }
+  await assert.rejects(enviar('aprovacao',{aguardaAprovacao:true}),{status:409});
+  const entrada=await enviar('mover',{etapa:'designer'});
+  const ordem=await ler();
+  assert.equal(ordem.etapa,'designer');
+  const alterar=await enviar('aprovacao',{aguardaAprovacao:true});
+  await b.rodar(alterar,a);
+  assert.equal(b.gravacoes.length,2);
+  assert.equal((await ler()).aguardaAprovacao,true);
+  assert.equal(b.itens[0].diario.movimentacoes.length,1);
+  assert.equal(b.itens[0].diario.movimentacoes[0].chave,entrada.chave);
+  await assert.rejects(b.rodar({...alterar,chave:randomUUID(),aguardaAprovacao:false},a),{status:409});
+  const saida=await enviar('mover',{etapa:'producao'});
+  assert.ok(!(await ler()).aguardaAprovacao);
+  await enviar('mover',{etapa:'designer',desfazerDe:saida.chave});
+  assert.equal((await ler()).aguardaAprovacao,true);
+  await enviar('aprovacao',{aguardaAprovacao:false});
+  assert.equal((await ler()).aguardaAprovacao,false);
+  const dados={etapa:'retrabalho',setor:'Montagem',motivo:'Conferir encaixe'};
+  await assert.rejects(enviar('mover',{...dados,responsavelId:'forjado'}),{status:403});
+  await enviar('mover',{...dados,responsavelId:null});
+  assert.doesNotMatch(JSON.stringify(await b.rodar(detalhe,a)),/Conferir encaixe|responsavel|atribuicoes/);
+  assert.equal((await b.rodar(detalhe,gerente)).ordem.motivo,dados.motivo);
 });
