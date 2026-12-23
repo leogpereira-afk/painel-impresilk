@@ -3,7 +3,7 @@ import { comCracha, getToken, mensagemDoStatus } from '../lib/sessao.js';
 import { leituraComPrazo } from './leituraComPrazo.js';
 
 export async function consultarPcpComercial(body, signal) {
-  const leitura = body?.action === 'listar' || body?.action === 'detalhe';
+  const leitura = ['listar','detalhe','retrabalhos'].includes(body?.action);
   if (!leitura && body?.action !== 'observar' && body?.action !== 'mover') {
     throw Object.assign(new Error('Comando de PCP inválido.'), { status:400 });
   }
@@ -20,6 +20,9 @@ export async function consultarPcpComercial(body, signal) {
     }
     const valida = body.action === 'listar'
       ? Array.isArray(dados?.ordens) && dados.ordens.every(o=>o?.id != null && typeof o.etapa === 'string')
+      : body.action === 'retrabalhos'
+      ? Number.isFinite(Date.parse(dados?.consultadoEm)) && Array.isArray(dados?.ocorrencias)
+        && dados.ocorrencias.every(o=>o?.id != null && typeof o.emRetrabalho === 'boolean')
       : dados?.ordem?.id != null && String(dados.ordem.id) === String(body.id) &&
         Array.isArray(dados.observacoes) && Array.isArray(dados.movimentacoes);
     if (!valida) {

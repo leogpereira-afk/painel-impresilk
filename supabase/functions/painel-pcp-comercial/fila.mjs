@@ -1,5 +1,6 @@
 import { normal, pertence, resolverEscopo, gestorComercial } from '../_shared/comercial.mjs';
 import { dia, somarDias, diasAgenda, canceladaPCP, canceladaNoERP, encerradaERP } from '../_shared/agenda-pcp.ts';
+import { causa, historico, movimentosEfetivos, ocorrenciasDaOrdem } from './retrabalho.mjs';
 
 const abertas = new Set(['aguardando','producao','pronto','instalacao','retrabalho']);
 const texto = v => typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
@@ -129,7 +130,8 @@ export function projetar(o,a,hoje) {
   const divergencia=o.vendedorERP&&o.vendedor&&normal(o.vendedorERP)!==normal(o.vendedor);
   return {id:chaveOrdem(o),numero:texto(o.numero)||'Sem número',cliente:texto(o.cliente)||'Cliente não informado',
     telefone:o.ambigua?'':texto(o.whatsapp).slice(0,50),vendedor:o.ambigua?'':texto(nome||vendedor),
-    etapa,concluidaEm:finalizada?o.finalizadaEm:null,
+    etapa,concluidaEm:finalizada?o.finalizadaEm:null,baixaLocal:!!(o.abertaMubisys&&o.baixaLocalEm),
+    ...((a.geral||a.podeMover)&&aplicado&&etapa==='retrabalho'?causa(ajuste):null),
     totalObservacoes:diarioValido?Number(o.totalObservacoes)||0:0,
     pendencia:divergencia?'Confira o vendedor. O cadastro comercial e o PCP divergem.':
       finalizada?'':pendencia(o,etapa),
@@ -142,13 +144,20 @@ function detalhe(o,a,hoje) {
   exigir(ordem,404,'O.S. indisponível nesta carteira.');
   const j=ordem.podeAnotar?o.diario:null;
   const observacoes=lista(j?.observacoes).map(({autor,em,texto})=>({autor,em,texto}));
-  const movimentacoes=lista(j?.movimentacoes).map(({autor,em,de,para})=>({autor,em,de,para}));
+  const movimentacoes=historico(lista(j?.movimentacoes),a.geral||a.podeMover);
   if(ordem.concluidaEm)movimentacoes.push({autor:encerradaERP(o)?'Mubisys':texto(o.finalizadoPor)||'PCP',em:o.finalizadaEm,para:'finalizado'});
   else if(instante(o.reabertaEm))movimentacoes.push({autor:texto(o.reabertaPor)||'PCP',em:o.reabertaEm,de:'finalizado',para:ordem.etapa});
   else if(o.erpCarteira?.aberta===true&&instante(o.erpCarteira.em))movimentacoes.push({autor:'Mubisys',em:o.erpCarteira.em,de:null,para:ordem.etapa});
   movimentacoes.sort((x,y)=>Date.parse(y.em)-Date.parse(x.em));
   return {ordem,observacoes,movimentacoes};
 }
+function mesmaMovimentacao(salvo,b) {
+  if(!salvo.para||salvo.para!==b.etapa||salvo.desfazerDe!==b.desfazerDe)return false;
+  if(b.etapa!=='retrabalho'||b.desfazerDe)return true;
+  const dados=causa(b);
+  return !!dados&&dados.setor===salvo.setor&&dados.tipoFalha===salvo.tipoFalha&&dados.motivo===salvo.motivo;
+}
+
 export function preparar(o,a,b,agora) {
   const hoje=dia(agora);
   const ordem=projetar(o,a,hoje);
@@ -162,7 +171,7 @@ export function preparar(o,a,b,agora) {
   const salvo=eventos.find(e=>e.chave===b.chave);
   const mensagem=typeof b.texto==='string'?b.texto.trim():'';
   if(salvo){
-    exigir(salvo.usuario===a.usuario&&(mover?salvo.para===b.etapa&&!!salvo.para:salvo.texto===mensagem&&!!mensagem),409,conflito);
+    exigir(salvo.usuario===a.usuario&&(mover?mesmaMovimentacao(salvo,b):salvo.texto===mensagem&&!!mensagem),409,conflito);
     return null;
   }
   const proximo={...j,origemId:o.pcpId,rev:(j.rev||0)+1};
@@ -170,8 +179,28 @@ export function preparar(o,a,b,agora) {
   if(mover){
     exigir(ordem.podeMover&&ordem.versao===b.versao,409,conflito);
     exigir(abertas.has(b.etapa)&&b.etapa!==ordem.etapa,400,'Escolha outra etapa aberta.');
-    proximo.ajuste={etapa:b.etapa,marco:marco(o,origem(o,hoje))};
-    proximo.movimentacoes=[{...cabecalho,de:ordem.etapa,para:b.etapa},...lista(j.movimentacoes)];
+    const anteriores=lista(j.movimentacoes);
+    const atual=marco(o,origem(o,hoje));
+    const mov={...cabecalho,de:ordem.etapa,para:b.etapa};
+    let dados=null;
+    if(b.desfazerDe!==undefined){
+      const ultimo=anteriores[0];
+      exigir(ultimo?.chave&&ultimo.chave===b.desfazerDe&&!ultimo.desfazerDe&&ultimo.usuario===a.usuario&&
+        ultimo.para===ordem.etapa&&ultimo.de===b.etapa&&j.ajuste?.marco===atual,409,conflito);
+      mov.desfazerDe=ultimo.chave;
+      if(b.etapa==='retrabalho'){
+        const entrada=movimentosEfetivos(anteriores.slice(1))[0];
+        if(entrada?.para==='retrabalho')dados=causa(entrada);
+      }
+    }else if(b.etapa==='retrabalho'){
+      dados=causa(b);
+      exigir(dados,400,'Informe o setor de origem e escreva um motivo de até 500 caracteres. Confira o tipo de falha.');
+      Object.assign(mov,dados);
+    }
+    proximo.movimentacoes=[mov,...anteriores];
+    // Evita reler diários inteiros de serviços que nunca voltaram à produção.
+    const temRetrabalho=proximo.movimentacoes.some(m=>m.para==='retrabalho'&&!m.desfazerDe);
+    proximo.ajuste={etapa:b.etapa,marco:atual,temRetrabalho,...dados};
   }else{
     exigir(b.action==='observar'&&mensagem&&mensagem.length<=1000&&!mensagem.includes('\u0000'),400,'Escreva uma observação de até 1.000 caracteres.');
     proximo.observacoes=[{...cabecalho,texto:mensagem},...lista(j.observacoes)];
@@ -179,17 +208,55 @@ export function preparar(o,a,b,agora) {
   return proximo;
 }
 
+// Consulta exclusiva do painel. A fila já delimita a carteira e informa a
+// revisão de cada diário. Conferir identidade e revisão entre as duas leituras
+// evita misturar ordens de mesmo número ou mostrar dados de instantes distintos.
+async function retrabalhos(sb,ordens,a,hoje,agora) {
+  const permitidas=[];
+  const ids=new Set();
+  for(const o of ordens){
+    const ordem=projetar(o,a,hoje);
+    if(!ordem)continue;
+    const comDiario=!!(ordem.podeAnotar&&o.ajuste&&o.ajuste.temRetrabalho!==false&&o.rev&&o.origemId===o.pcpId);
+    if(comDiario){
+      ids.add(ordem.id);
+      if(o.numero)ids.add(o.numero); // diários antigos eram indexados pelo número
+    }
+    if(comDiario||ordem.etapa==='retrabalho')permitidas.push({o,ordem,comDiario});
+  }
+  const chaves=[...ids],diarios=new Map();
+  for(let i=0;i<chaves.length;i+=80){
+    const linhas=await consultar(sb.from('painel_registros')
+      .select('id,origemId:registro->>origemId,rev:registro->rev,movimentacoes:registro->movimentacoes')
+      .eq('colecao','pcp_comercial').in('id',chaves.slice(i,i+80)));
+    exigir(Array.isArray(linhas),503,indisponivel);
+    for(const linha of linhas)diarios.set(linha.id,linha);
+  }
+  const inicio=somarDias(hoje,-89),fim=Date.parse(agora);
+  const noPeriodo=em=>dia(em)>=inicio&&Date.parse(em)<=fim;
+  const ocorrencias=[];
+  for(const {o,ordem,comDiario} of permitidas){
+    const j=comDiario&&(diarios.get(ordem.id)||diarios.get(o.numero));
+    exigir(!comDiario||j?.origemId===o.pcpId&&j.rev===o.rev,409,conflito);
+    ocorrencias.push(...ocorrenciasDaOrdem(ordem,lista(j?.movimentacoes),noPeriodo));
+  }
+  ocorrencias.sort((x,y)=>(Date.parse(y.em)||0)-(Date.parse(x.em)||0));
+  return {ocorrencias,consultadoEm:agora};
+}
+
 export async function executarPcp(sb,a,b,agora=new Date().toISOString()){
   const hoje=dia(agora);
-  exigir(['listar','detalhe','observar','mover'].includes(b?.action),400,'Comando de PCP inválido.');
-  const listar=b.action==='listar';
+  exigir(['listar','detalhe','observar','mover','retrabalhos'].includes(b?.action),400,'Comando de PCP inválido.');
+  const painel=b.action==='retrabalhos',listar=b.action==='listar'||painel;
+  exigir(!painel||a.geral===true,403,'O painel de retrabalho é reservado à gestão comercial.');
   exigir(listar||typeof b.id==='string'&&b.id.trim()&&b.id.length<=100,400,'O.S. inválida.');
   // O SQL pré-filtra por dia. O corte exato é pelo instante da baixa,
   // inclusive para abas antigas que ainda solicitam o histórico completo.
   const limite=Date.parse(agora)-72*60*60*1000;
-  const desde=listar?somarDias(dia(new Date(limite)),-1):null;
+  const desde=painel?somarDias(hoje,-90):listar?somarDias(dia(new Date(limite)),-1):null;
   const fonte=await consultar(sb.rpc('painel_pcp_comercial_fila',{p_id:listar?null:b.id,p_desde:desde}));
   exigir(fonte?.temBase===true&&Array.isArray(fonte.ordens),503,indisponivel);
+  if(painel)return retrabalhos(sb,fonte.ordens,a,hoje,agora);
   if(listar){
     const ordens=fonte.ordens.map(o=>projetar(o,a,hoje)).filter(o=>o&&(!o.concluidaEm||Date.parse(o.concluidaEm)>limite));
     const sync=fonte.sincronizacao;

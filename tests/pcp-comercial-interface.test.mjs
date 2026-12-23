@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MOVIVEIS,contatoPcp,momentoPcp,permiteAnotar,permiteMover,recortePcp} from '../src/lib/pcp-comercial.js';
+import {ABAS_PCP,MOVIVEIS,contatoPcp,momentoPcp,permiteAnotar,permiteMover,recortePcp} from '../src/lib/pcp-comercial.js';
 
 const exemplo = (numero,etapa,campos={})=>({
   id:'os-'+numero,numero:String(numero),cliente:'Cliente Exemplo '+numero,
@@ -19,6 +19,30 @@ const ordens = [
 ];
 const recorte=(f={},n=8)=>recortePcp(ordens,f,n);
 const numeros=r=>r.linhas.map(o=>o.numero);
+
+test('somente seis etapas, instalação antes da retirada e nenhuma aba de total',()=>{
+  assert.deepEqual(ABAS_PCP,['aguardando','producao','instalacao','pronto','retrabalho','finalizado']);
+  assert.deepEqual(MOVIVEIS,['aguardando','producao','instalacao','pronto','retrabalho']);
+});
+
+test('a busca aceita o prefixo da O.S. e telefone com DDI sem perder o filtro de vendedor',()=>{
+  for(const busca of ['O.S. #25','os 25','#25'])assert.deepEqual(numeros(recorte({busca})),['25']);
+  assert.deepEqual(numeros(recorte({busca:'+55 (38) 90000-0101'})),['7']);
+  assert.equal(recorte({vendedor:'Equipe A',busca:'O.S. 25'}).total,0);
+});
+
+test('busca e conferência de baixa preservam os totais da carteira por etapa',()=>{
+  const lista=[exemplo(41,'producao',{baixaLocal:true}),exemplo(42,'aguardando'),exemplo(43,'producao',{vendedor:'Equipe B'})];
+  const r=recortePcp(lista,{aba:'aguardando',busca:'41',vendedor:'Equipe A'},15);
+  assert.equal(r.carteira.abertas,2);
+  assert.equal(r.carteira.aguardando,1);
+  assert.equal(r.totais.producao,1);
+  assert.equal(r.total,0);
+  const b=recortePcp(lista,{somenteBaixa:true},15);
+  assert.equal(b.carteira.abertas,3);
+  assert.equal(b.baixas,1);
+  assert.deepEqual(numeros(b),['41']);
+});
 
 test('o PCP mantém O.S. sem vínculo em abertas e separa finais e canceladas',()=>{
   const r=recorte();

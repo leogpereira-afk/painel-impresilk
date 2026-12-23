@@ -1,3 +1,7 @@
+## Comercial · Arraste e painel de retrabalho do PCP · codex · 23/12/2026
+
+Publicação autorizada pelo dono após conferir o arraste com ordens de teste. Total de O.S. no topo, seis etapas e instalação antes de pronto para o cliente. Registrar setor e motivo de cada entrada manual em retrabalho, com indicadores restritos à gestão. Vendedor acompanha a própria carteira. Manter o encerramento automático, a janela de 72 horas, o importador e as ordens de origem. Conferir o servidor antes de publicar a tela.
+
 ## Comercial · PCP das ordens de serviço · codex · 22/12/2026
 
 Correção aprovada pelo dono. A referência de Todas em aberto é a lista de O.S. do Mubisys mostrada pelo dono. Sincronizar apenas números e situações no Comercial. Preservar as baixas locais, o histórico, a janela de 72 horas em Finalizado e o acesso por vendedor.

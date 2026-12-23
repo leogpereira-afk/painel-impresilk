@@ -1,0 +1,36 @@
+/* As etapas permanecem ao alcance mesmo no fim da página de ordens. */
+.pcpcom .pc-tabs{position:sticky;top:0;z-index:3;box-shadow:0 3px 8px #13294b0a}
+.pcpcom .pc-table th{top:var(--pc-altura-abas,0px)}
+.pcpcom .pc-table :is(button,a,select){scroll-margin-top:calc(var(--pc-altura-abas,94px) + 44px)}
+.pcpcom .pc-table:has(.pc-grip) th:first-child{width:max(10%,98px)}
+.pcpcom .pc-table:has(.pc-grip) :is(td,th):first-child{padding-inline:9px 2px;white-space:nowrap}
+.pcpcom .pc-table:has(.pc-grip) .pc-number{vertical-align:middle}
+.pcpcom .pc-grip{
+  display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+  width:26px;height:32px;margin-right:4px;color:var(--pc-muted);border-radius:7px;
+  -webkit-touch-callout:none;
+}
+.pcpcom [data-pc-movel]{cursor:grab;-webkit-user-select:none;user-select:none}
+.pcpcom [data-pc-movel] .pc-grip{touch-action:none}
+.pcpcom [data-pc-movel]:hover .pc-grip{color:var(--pc-accent);background:var(--pc-soft)}
+.pcpcom .pc-table tr[data-pc-origem]{cursor:grabbing;background:var(--pc-soft)}
+.pcpcom .pc-tabs button[data-pc-soltar=livre]{outline:1px dashed var(--pc-dot);outline-offset:-2px}
+.pcpcom .pc-tabs button[data-pc-soltar=bloqueado]{opacity:.5}
+.pcpcom .pc-tabs button[data-pc-soltar=aqui]{
+  background:var(--pc-tint);color:var(--pc-tone);outline:3px solid var(--pc-dot);outline-offset:-2px;
+}
+.pcpcom .pc-tabs button[data-pc-soltar=aqui] :is(b,svg){color:var(--pc-tone)}
+.pc-arraste-flutuante{
+  position:fixed;inset:0 auto auto 0;z-index:60;pointer-events:none;user-select:none;
+  color:#fff;background:#173452;max-width:calc(100vw - 12px);font:600 12px/1.4 Poppins,Arial,sans-serif;
+  border-radius:10px;padding:9px 12px;box-shadow:0 7px 20px #13294b36;
+}
+@media(any-pointer:coarse){
+  .pcpcom .pc-grip{width:40px;height:40px;margin-inline:-5px 3px}
+  .pcpcom .pc-table:has(.pc-grip) th:first-child{width:max(10%,105px)}
+}
+@container pcpcom (max-width:685px){
+  .pcpcom .pc-grip{width:40px;height:40px;margin-inline:-5px 3px;background:var(--pc-wash)}
+  .pcpcom .pc-table:has(.pc-grip) tbody tr td:first-child{padding:0}
+  .pcpcom .pc-table :is(button,a,select){scroll-margin-top:calc(var(--pc-altura-abas,200px) + 8px)}
+}

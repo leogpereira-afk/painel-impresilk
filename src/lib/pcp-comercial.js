@@ -1,12 +1,12 @@
 import {numeroWhatsApp} from './calc/whatsAppComercial.js';
 
 export const ETAPAS_PCP = {
-  abertas:'Todas em aberto', aguardando:'Aguardando produção', producao:'Produção',
-  pronto:'Pronto aguardando cliente', instalacao:'Em instalação', retrabalho:'Retrabalho',
+  aguardando:'Aguardando produção', producao:'Produção',
+  instalacao:'Em instalação', pronto:'Pronto aguardando cliente', retrabalho:'Retrabalho',
   finalizado:'Finalizado', conferir:'Conferir vínculo',
 };
 export const ABAS_PCP = Object.keys(ETAPAS_PCP).filter(k=>k!=='conferir');
-export const MOVIVEIS = ABAS_PCP.filter(k=>k!=='abertas'&&k!=='finalizado');
+export const MOVIVEIS = ABAS_PCP.filter(k=>k!=='finalizado');
 export const nomeVendedor = o=>o.vendedor?.trim()||'Sem vendedor';
 export const permiteAnotar = (fonte,o)=>fonte?.podeAnotar===true&&o.podeAnotar!==false&&o.etapa!=='conferir';
 export const permiteMover = (fonte,o)=>fonte?.podeMover===true&&o.podeMover!==false&&o.versao!=null&&MOVIVEIS.includes(o.etapa);
@@ -25,21 +25,32 @@ const instante=s=>Date.parse(s)||0;
 
 // O servidor delimita a carteira e as 72 horas das concluídas. A busca e os
 // contadores consideram todas as linhas permitidas, antes de paginar a tela.
-export function recortePcp(ordens,{aba='abertas',busca='',vendedor='',pagina=1},tamanho){
-  const totais=Object.fromEntries(ABAS_PCP.map(k=>[k,0]));
-  const termos=normalizar(busca);
-  const digitos=/^[\d\s()+.-]+$/.test(termos)?termos.replace(/\D/g,''):'';
+export function recortePcp(ordens,{aba='abertas',busca='',vendedor='',pagina=1,somenteBaixa=false},tamanho){
+  const totais={abertas:0,...Object.fromEntries(ABAS_PCP.map(k=>[k,0]))};
+  const carteira={...totais};
+  const termos=normalizar(busca).replace(/^(?:o\.?\s*s\.?\s*#?\s*|#\s*)(?=\d)/,'');
+  const digitos=/^[\d\s()+.-]+$/.test(termos)?termos.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,''):'';
   const finais=aba==='finalizado';
   const exibidas=[];
+  let baixas=0;
+  let conferir=0;
+  function contar(destino,etapa){
+    if(etapa!=='finalizado')destino.abertas++;
+    if(etapa!=='abertas'&&Object.hasOwn(destino,etapa))destino[etapa]++;
+  }
   for(const o of ordens){
     if(o.etapa==='cancelado'||o.etapa==='cancelada')continue;
     if(vendedor&&nomeVendedor(o)!==vendedor)continue;
+    contar(carteira,o.etapa);
+    if(o.etapa==='conferir')conferir++;
     if(termos&&!normalizar(o.numero).includes(termos)&&!normalizar(o.cliente).includes(termos)
       &&!(digitos&&String(o.telefone??'').replace(/\D/g,'').includes(digitos)))continue;
     const encerrada=o.etapa==='finalizado';
-    if(!encerrada)totais.abertas++;
-    if(o.etapa!=='abertas'&&Object.hasOwn(totais,o.etapa))totais[o.etapa]++;
-    if((aba==='abertas'&&!encerrada)||o.etapa===aba)exibidas.push(o);
+    contar(totais,o.etapa);
+    if((aba==='abertas'&&!encerrada)||o.etapa===aba){
+      if(o.baixaLocal)baixas++;
+      if(finais||!somenteBaixa||o.baixaLocal)exibidas.push(o);
+    }
   }
   exibidas.sort((a,b)=>(finais&&instante(b.concluidaEm)-instante(a.concluidaEm))||
     comparar.compare(b.numero,a.numero)||comparar.compare(b.id,a.id));
@@ -47,7 +58,7 @@ export function recortePcp(ordens,{aba='abertas',busca='',vendedor='',pagina=1},
   const paginas=Math.max(1,Math.ceil(total/tamanho));
   const atual=Math.max(1,Math.min(paginas,pagina));
   const inicio=(atual-1)*tamanho;
-  return {totais,total,paginas,atual,inicio,linhas:exibidas.slice(inicio,inicio+tamanho)};
+  return {carteira,totais,baixas,conferir,total,paginas,atual,inicio,linhas:exibidas.slice(inicio,inicio+tamanho)};
 }
 
 const dataBR=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo'});

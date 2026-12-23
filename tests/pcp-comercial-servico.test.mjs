@@ -22,6 +22,20 @@ const lista = { ordens:[], geral:false, podeAnotar:true, podeMover:false };
 const detalhe = { ordem:{id:'op-14'}, observacoes:[], movimentacoes:[] };
 const ok = dados=>({ok:true, status:200, json:async()=>dados});
 
+test('o painel de retrabalho é uma leitura cancelável e rejeita respostas incompletas',async()=>{
+  const corpo={ocorrencias:[{id:'op-14',emRetrabalho:true}],consultadoEm:'2026-12-23T03:00:00Z'};
+  const pedido={action:'retrabalhos'};
+  assert.deepEqual(await servico(ok(corpo)).consultar(pedido),corpo);
+  for(const dados of [lista,{ocorrencias:[null]},{ocorrencias:[]}]){
+    await assert.rejects(servico(ok(dados)).consultar(pedido),{status:502});
+  }
+  const controle=new AbortController();
+  controle.abort();
+  const {consultar,chamadas}=servico(ok(corpo));
+  await assert.rejects(consultar(pedido,controle.signal),{name:'AbortError'});
+  assert.equal(chamadas.length,0);
+});
+
 test('PCP usa o crachá do Painel, ignora cache e envia cada comando uma única vez', async()=>{
   const pedidos = [
     {action:'listar',periodo:30},

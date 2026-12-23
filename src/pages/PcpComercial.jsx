@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {
   ArrowLeft,ChevronDown,ChevronLeft,ChevronRight,CircleAlert,CircleCheck,
-  Clock3,Factory,History,Layers,MessageCircle,MessageSquare,PackageCheck,Plus,RefreshCw,
+  ChartNoAxesCombined,Clock3,Factory,GripVertical,History,MessageCircle,MessageSquare,PackageCheck,Plus,RefreshCw,
   RotateCcw,Search,SearchX,Users,Wrench,X,
 } from 'lucide-react';
 import {useFiltroCentral} from '../hooks/useFiltroCentral.js';
@@ -9,13 +9,15 @@ import {
   ABAS_PCP,ETAPAS_PCP,MOVIVEIS,contatoPcp,momentoPcp,nomeVendedor,permiteAnotar,permiteMover,recortePcp,
 } from '../lib/pcp-comercial.js';
 import './PcpComercial.css';
+import {useArrastePcp} from './useArrastePcp.js';
+import {FormularioRetrabalho,PainelRetrabalho} from './PcpRetrabalho.jsx';
 
-const ICONES=[Layers,Clock3,Factory,PackageCheck,Wrench,RotateCcw,CircleCheck];
+const ICONES=[Clock3,Factory,Wrench,PackageCheck,RotateCcw,CircleCheck];
 const JANELA_FINALIZADAS='Últimos 3 dias';
-const INICIAL={aba:'abertas',busca:'',vendedor:'',meus:false,pagina:1};
+const INICIAL={aba:null,busca:'',vendedor:'',meus:false,pagina:1,somenteBaixa:false,tamanho:0};
 const semAcesso=e=>e?.status===401||e?.status===403;
 const tituloEtapa=etapa=>ETAPAS_PCP[etapa]||ETAPAS_PCP.conferir;
-const corEtapa=etapa=>ABAS_PCP.indexOf(etapa);
+const corEtapa=etapa=>({aguardando:1,producao:2,instalacao:4,pronto:3,retrabalho:5,finalizado:6})[etapa];
 
 function useOrdens(consultar){
   const [fonte,guardar]=useState(null);
@@ -138,13 +140,13 @@ function Aviso({children,erro=false,fechar}){
   </div>;
 }
 
-function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando}){
+function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,verEtapas,rascunhos}){
   const ref=useRef(null);
   const tentativa=useRef(null);
   const [detalhe,guardar]=useState(null);
-  const [texto,escrever]=useState('');
+  const [texto,escrever]=useState(()=>rascunhos.get(ordem.id)||'');
   const [erro,falhou]=useState('');
-  const [etapas,trocar]=useState(false);
+  const [etapas,trocar]=useState(verEtapas);
   const [rodada,repetir]=useState(0);
   const visto=useRef(null);
   const {id,numero,versao,totalObservacoes}=ordem;
@@ -181,6 +183,7 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando})
       const d=await salvar(tentativa.current);
       visto.current=d.ordem;
       guardar(d);
+      rascunhos.delete(id);
       escrever('');
       tentativa.current=null;
     }catch{
@@ -188,17 +191,23 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando})
     }
   }
   const eventos=detalhe&&(etapas?detalhe.movimentacoes:detalhe.observacoes);
-  const sair=()=>{if(!gravando)fechar();};
+  const atual=detalhe?.ordem||ordem;
+  const sair=()=>{
+    if(gravando)return;
+    if(texto.trim())rascunhos.set(id,texto);
+    else rascunhos.delete(id);
+    fechar();
+  };
   return <dialog ref={ref} className="pc-drawer" aria-labelledby="pc-ordem"
     onCancel={e=>{e.preventDefault();sair();}} onClick={e=>{if(e.target===e.currentTarget&&e.clientX<ref.current.getBoundingClientRect().left)sair();}}>
     <div className="pc-drawer-head">
       <h2 id="pc-ordem"><MessageSquare size={19} aria-hidden="true"/>O.S. {numero}</h2>
       <button className="pc-icon" type="button" disabled={gravando} onClick={sair} aria-label="Fechar histórico"><X size={16}/></button>
     </div>
-    <h3>{ordem.cliente}</h3>
-    <div className="pc-info"><Vendedor ordem={ordem}/><Telefone ordem={ordem}/></div>
-    <Situacao ordem={ordem}/>
-    {ordem.pendencia&&<p className="pc-muted">{ordem.pendencia}</p>}
+    <h3>{atual.cliente}</h3>
+    <div className="pc-info"><Vendedor ordem={atual}/><Telefone ordem={atual}/></div>
+    {atual.etapa&&<Situacao ordem={atual}/>}
+    {atual.pendencia&&<p className="pc-muted">{atual.pendencia}</p>}
     <div className="pc-log-tabs" role="group" aria-label="Histórico da ordem">
       <button type="button" aria-pressed={!etapas} onClick={()=>trocar(false)}>Observações ({detalhe?.observacoes.length??totalObservacoes})</button>
       <button type="button" aria-pressed={etapas} onClick={()=>trocar(true)}>Histórico de etapas</button>
@@ -216,17 +225,23 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando})
       {eventos.map((item,i)=><li key={item.em+'-'+i}>
         {etapas?<span className="pc-avatar" data-cor="2"><History size={14} aria-hidden="true"/></span>:<Avatar nome={item.autor||'Equipe'}/>}
         <div><header><b>{item.autor}</b><time dateTime={item.em}>{momentoPcp(item.em)}</time></header>
-        <p>{etapas?[item.de&&tituloEtapa(item.de),tituloEtapa(item.para)].filter(Boolean).join(' → '):item.texto}</p></div>
+        <p>{etapas?[item.de&&tituloEtapa(item.de),tituloEtapa(item.para)].filter(Boolean).join(' → '):item.texto}</p>
+        {item.desfeita&&<strong>Movimentação desfeita</strong>}
+        {item.desfaz&&<strong>Etapa anterior restaurada</strong>}
+        {item.motivo&&<p><b>{item.setor} · {item.tipoFalha}</b><br/>{item.motivo}</p>}</div>
       </li>)}
     </ol>:<p className="pc-empty">{etapas?'Nenhuma mudança de etapa registrada.':'Nenhuma observação nesta O.S.'}</p>}</div>}
   </dialog>;
 }
 
-function Paginacao({recorte,alterar}){
+function Paginacao({recorte,alterar,tamanho,redimensionar}){
   const {atual,paginas,total,inicio,linhas}=recorte;
   const primeira=Math.max(1,Math.min(paginas-2,atual-1));
   return <div className="pc-footer">
     <span aria-live="polite">{total? (inicio+1)+'–'+(inicio+linhas.length)+' de ':''}{total} {total===1?'ordem':'ordens'}</span>
+    {total>15&&<select aria-label="Ordens por página" value={tamanho} onChange={e=>redimensionar(Number(e.target.value))}>
+      {[15,25,50,100].map(n=><option value={n} key={n}>{n} por página</option>)}
+    </select>}
     {paginas>1&&<div className="pc-index" role="group" aria-label="Páginas">
       <button type="button" aria-label="Página anterior" disabled={atual===1} onClick={()=>alterar(atual-1)}><ChevronLeft size={16}/></button>
       {Array.from({length:Math.min(paginas,3)},(_,i)=>primeira+i).map(n=>
@@ -238,43 +253,104 @@ function Paginacao({recorte,alterar}){
 
 export default function PcpComercial({consultar,onVoltar}){
   const raiz=useRef(null);
+  const rascunhos=useRef(new Map());
   const [compacto,compactar]=useState(false);
   const [filtro,filtrar]=useFiltroCentral('pcp',INICIAL);
-  const [id,abrir]=useState(null);
+  const [selecao,abrir]=useState(null);
+  const [verPainel,exibirPainel]=useState(false);
+  const [formulario,registrar]=useState(null);
   const [aviso,avisar]=useState(null);
   const {fonte,atualizando,gravando,erro,atualizar,salvar,bloquear}=useOrdens(consultar);
-  const {aba,busca,meus}=filtro;
+  const painel=!!(fonte?.geral&&verPainel);
+  const {busca,meus,somenteBaixa}=filtro;
+  const aba=Object.hasOwn(ETAPAS_PCP,filtro.aba)?filtro.aba:'aguardando';
   const finais=aba==='finalizado';
   const vendedor=fonte?.geral?(meus?fonte.meuVendedor:filtro.vendedor):'';
-  const ordem=id==null?null:fonte?.ordens.find(o=>o.id===id);
+  const ordem=selecao&&fonte&&(fonte.ordens.find(o=>o.id===selecao.id)||selecao.registro);
   const vendedores=useMemo(()=>[...new Set(fonte?.ordens.map(nomeVendedor))].sort((a,b)=>a.localeCompare(b,'pt-BR')),[fonte]);
-  const recorte=useMemo(()=>recortePcp(fonte?.ordens||[],{...filtro,vendedor},compacto?4:8),[fonte,filtro,vendedor,compacto]);
+  const tamanho=filtro.tamanho||(compacto?15:25);
+  const recorte=useMemo(()=>recortePcp(fonte?.ordens||[],{...filtro,aba,vendedor},tamanho),[fonte,filtro,aba,vendedor,tamanho]);
+  const candidatas=useMemo(()=>fonte?.ordens.filter(o=>permiteMover(fonte,o)&&o.etapa!=='retrabalho')||[],[fonte]);
+  const travado=gravando||!!erro||!!formulario||!!ordem;
+  const {linha}=useArrastePcp({raiz,mover,desabilitado:travado||painel,ordens:fonte?.ordens});
+  const alternativas=ABAS_PCP.filter(k=>k!==aba&&recorte.totais[k]);
+  useEffect(()=>{
+    // Escolher uma etapa só na entrada. Ao esvaziar uma aba com o arraste,
+    // manter a etapa selecionada e a posição do usuário.
+    if(fonte&&(!Object.hasOwn(ETAPAS_PCP,filtro.aba)||aba==='conferir'&&!recorte.conferir)){
+      const primeira=MOVIVEIS.find(k=>recorte.carteira[k])||(recorte.conferir?'conferir':'aguardando');
+      filtrar(f=>({...f,aba:primeira,pagina:1}));
+    }
+  },[fonte,aba,filtro.aba,recorte,filtrar]);
   useEffect(()=>{
     const observer=new ResizeObserver(([e])=>compactar(e.contentRect.width<=685));
     observer.observe(raiz.current);
     return ()=>observer.disconnect();
   },[]);
-  useEffect(()=>{if(id!=null&&!ordem)abrir(null);},[id,ordem]);
+  useEffect(()=>{
+    if(selecao&&!ordem)abrir(null);
+    if(!fonte){
+      registrar(null);
+      avisar(null);
+      rascunhos.current.clear();
+    }
+  },[selecao,ordem,fonte]);
+
+  function paginar(valores){
+    aplicar(valores);
+    if(raiz.current?.getBoundingClientRect().top<0)raiz.current.scrollIntoView({block:'start'});
+  }
 
   function aplicar(valores){
     filtrar(f=>({...f,pagina:1,...valores}));
-    avisar(null);
   }
-  async function mover(o,etapa){
-    if(!permiteMover(fonte,o)||!MOVIVEIS.includes(etapa)||etapa===o.etapa||gravando)return;
+  function mover(o,etapa){
+    if(travado||!permiteMover(fonte,o)||!MOVIVEIS.includes(etapa)||etapa===o.etapa)return;
+    if(etapa==='retrabalho')registrar({ordem:o});
+    else mudar(o,etapa);
+  }
+  async function mudar(o,etapa,campos={}){
+    if(gravando)return;
+    const atual=fonte.ordens.find(item=>item.id===o.id);
+    const problema=texto=>{
+      if(formulario)registrar(f=>f&&({...f,erro:texto}));
+      else avisar({erro:true,texto});
+    };
+    if(!atual||!permiteMover(fonte,atual)||atual.versao!==o.versao||erro){
+      problema('A fila mudou. Confira a O.S. antes de tentar novamente.');
+      return;
+    }
+    const chave=crypto.randomUUID();
     avisar(null);
+    if(formulario)registrar(f=>({...f,erro:''}));
     try{
-      const d=await salvar({action:'mover',id:o.id,etapa,versao:o.versao,chave:crypto.randomUUID()});
-      avisar({texto:'O.S. '+o.numero+' · '+tituloEtapa(d.ordem.etapa)});
+      const d=await salvar({action:'mover',id:o.id,etapa,versao:o.versao,chave,...campos});
+      registrar(null);
+      if(d.ordem.etapa!==etapa){
+        avisar({erro:true,texto:'A etapa mudou durante a gravação. Confira a O.S. '+o.numero+'.'});
+        return;
+      }
+      avisar({texto:'O.S. '+o.numero+' · '+tituloEtapa(o.etapa)+' → '+tituloEtapa(etapa),
+        desfazer:campos.desfazerDe?null:{ordem:d.ordem,anterior:o.etapa,chave}});
     }catch(e){
-      avisar({erro:true,texto:e?.status===409?'A O.S. mudou. Confira a etapa atual antes de tentar novamente.':'Não foi possível confirmar a mudança de etapa. Confira a atualização.'});
+      if(!semAcesso(e))problema(e?.status===409?'A O.S. mudou. Confira a etapa atual antes de tentar novamente.':
+        e?.status===400?e.message:'Não foi possível confirmar a mudança de etapa. Confira a atualização.');
     }
   }
+  const undo=aviso?.desfazer;
   const sincronizacao=fonte?.atualizadoEm||fonte?.consultadoEm;
   const rotuloHora=fonte?.atualizadoEm?'Atualizado às ':'Consulta às ';
-  return <div ref={raiz} className="pcpcom">
+  return <div ref={raiz} className="pcpcom" data-individual={fonte?.geral===false||undefined}>
     <div className="pc-heading">
-      <h1><Factory size={22} aria-hidden="true"/>Ordens de serviço</h1>
+      {fonte?.geral&&<div className="pc-views" role="group" aria-label="Visões do PCP">
+        <button type="button" aria-pressed={!painel} onClick={()=>exibirPainel(false)}>
+          <Factory size={16} aria-hidden="true"/>Ordens de serviço</button>
+        <button type="button" aria-pressed={painel} disabled={!fonte} onClick={()=>exibirPainel(true)}>
+          <ChartNoAxesCombined size={16} aria-hidden="true"/>Painel de retrabalho</button>
+      </div>}
+      {!painel&&fonte&&<span className="pc-total" title={vendedor?'O.S. abertas de '+vendedor:'O.S. abertas da sua carteira'}>Total de O.S. <b>{recorte.carteira.abertas}</b></span>}
+      {!painel&&fonte&&<span className="pc-tip">{finais?'Baixa automática · últimas 72 h':
+        fonte.podeMover?<><GripVertical size={15} aria-hidden="true"/>Arraste até a etapa de destino</>:null}</span>}
       <div className="pc-sync">
         {sincronizacao&&<><span className={'pc-led'+(erro||fonte.aviso?' is-late':'')}/>
           <time dateTime={sincronizacao} title={rotuloHora+momentoPcp(sincronizacao)}>
@@ -285,14 +361,19 @@ export default function PcpComercial({consultar,onVoltar}){
         {onVoltar&&<button type="button" className="pc-icon" onClick={onVoltar} aria-label="Voltar à visão geral" title="Voltar à visão geral"><ArrowLeft size={16}/></button>}
       </div>
     </div>
+    {fonte&&painel?<><PainelRetrabalho consultar={consultar} revisao={fonte.ordens}
+      abrirOrdem={(id,registro)=>abrir({id,registro,verEtapas:true})}
+      registrar={candidatas.length&&!erro?()=>registrar({ordem:null}):null} aoErroSessao={bloquear}/>
+      {erro&&<Aviso erro>{erro}</Aviso>}</>:<>
+    <h1 className="pc-sr">Ordens de serviço</h1>
     {fonte&&<div className="pc-tabs" role="group" aria-label="Etapas das ordens de serviço">
       {ABAS_PCP.map((etapa,i)=>{
         const Icone=ICONES[i];
-        return <button type="button" key={etapa} aria-pressed={aba===etapa} data-cor={i}
+        return <button type="button" key={etapa} aria-pressed={aba===etapa} data-cor={corEtapa(etapa)} data-etapa={etapa}
           title={etapa==='finalizado'?JANELA_FINALIZADAS:undefined}
-          onClick={()=>aplicar({aba:etapa})}>
-          <b><Icone size={17} aria-hidden="true"/>{recorte.totais[etapa]}</b>
-          <span>{ETAPAS_PCP[etapa]}</span>
+          onClick={()=>paginar({aba:etapa,somenteBaixa:false})}>
+          <b><Icone size={17} aria-hidden="true"/>{recorte.carteira[etapa]}</b>
+          <span>{ETAPAS_PCP[etapa]}{etapa==='finalizado'?' · 72 h':''}</span>
         </button>;
       })}
     </div>}
@@ -314,38 +395,65 @@ export default function PcpComercial({consultar,onVoltar}){
               {vendedores.map(v=><option key={v}>{v}</option>)}
             </select><ChevronDown size={14} aria-hidden="true"/>
           </label>}
-          {fonte.meuVendedor&&<label className="pc-mine" title={fonte.meuVendedor}>
-            <input type="checkbox" role="switch" checked={meus||!fonte.geral} disabled={!fonte.geral} onChange={e=>aplicar({meus:e.target.checked})}/>
+          {fonte.geral&&fonte.meuVendedor&&<label className="pc-mine" title={fonte.meuVendedor}>
+            <input type="checkbox" role="switch" checked={meus} onChange={e=>aplicar({meus:e.target.checked})}/>
             Meus pedidos
           </label>}
           {finais&&<span className="pc-date pc-period" title="A O.S. sai da lista 72 horas após a conclusão.">
             <Clock3 size={15} aria-hidden="true"/>{JANELA_FINALIZADAS}
           </span>}
         </div>
-        {aviso&&<Aviso erro={aviso.erro} fechar={()=>avisar(null)}>{aviso.texto}</Aviso>}
-        {gravando&&!ordem&&<Aviso>Salvando etapa…</Aviso>}
+        <div className="pc-results">
+          {recorte.conferir>0&&<button type="button" aria-pressed={aba==='conferir'}
+            onClick={()=>aplicar({aba:'conferir',somenteBaixa:false})}>Conferir vínculo · {recorte.conferir}</button>}
+          {!finais&&(recorte.baixas>0||somenteBaixa)&&<button type="button" aria-pressed={somenteBaixa}
+            onClick={()=>aplicar({somenteBaixa:!somenteBaixa})}><CircleAlert size={14}/>Conferir baixa · {recorte.baixas}</button>}
+          {(busca||filtro.vendedor||meus||somenteBaixa)&&<button type="button" onClick={()=>aplicar({...INICIAL,aba,tamanho})}>Limpar filtros</button>}
+          {(busca||somenteBaixa)&&<span aria-live="polite">{recorte.total} de {aba==='conferir'?recorte.conferir:recorte.carteira[aba]} {finais?'finalizadas':'na etapa'}</span>}
+        </div>
         <table className="pc-table" aria-label="Ordens de serviço" aria-busy={atualizando}>
           <thead><tr>{['O.S.','Cliente','Telefone','Vendedor',finais?'Conclusão':'Situação','Observações'].map(s=>
             <th key={s} scope="col">{s}</th>)}</tr></thead>
-          <tbody>{recorte.linhas.map(o=><tr key={o.id}>
-            <td><button className="pc-number" type="button" aria-haspopup="dialog" aria-label={'Detalhes da O.S. '+o.numero} onClick={()=>abrir(o.id)}>{o.numero}</button></td>
-            <td>{o.cliente||'Cliente não informado'}</td>
+          <tbody>{recorte.linhas.map(o=><tr key={o.id} {...(permiteMover(fonte,o)?linha(o):{})}>
+            <td>{permiteMover(fonte,o)&&<span className="pc-grip" aria-hidden="true"><GripVertical size={16}/></span>}
+              <button className="pc-number" type="button" aria-haspopup="dialog" aria-label={'Detalhes da O.S. '+o.numero} onClick={()=>abrir({id:o.id,verEtapas:o.etapa==='retrabalho'})}>{o.numero}</button></td>
+            <td>{o.cliente||'Cliente não informado'}
+              {o.baixaLocal&&<small className="pc-flag" title={o.pendencia}>Conferir baixa local</small>}
+              {o.setor&&<small className="pc-flag">{o.setor}{aba==='retrabalho'?' · '+o.motivo:''}</small>}
+              {rascunhos.current.has(o.id)&&<small className="pc-flag">Rascunho</small>}
+            </td>
             <td><Telefone ordem={o}/></td>
             <td><Vendedor ordem={o}/></td>
             <td><Situacao ordem={o} mover={permiteMover(fonte,o)?mover:null} ocupado={gravando||!!erro}/></td>
-            <td><button type="button" className={'pc-notes'+(o.totalObservacoes?' has-notes':'')} onClick={()=>abrir(o.id)}
+            <td><button type="button" className={'pc-notes'+(o.totalObservacoes?' has-notes':'')} onClick={()=>abrir({id:o.id})}
               aria-label={'Observações da O.S. '+o.numero+' ('+o.totalObservacoes+')'} aria-haspopup="dialog">
               <MessageSquare size={15} aria-hidden="true"/>{o.totalObservacoes||<Plus size={12} aria-hidden="true"/>}
             </button></td>
           </tr>)}</tbody>
         </table>
         {!recorte.total&&<div className="pc-empty"><SearchX size={24} aria-hidden="true"/>
-          <strong>Nenhuma O.S. encontrada</strong>
-          <button type="button" onClick={()=>aplicar(INICIAL)}>Ver todas em aberto</button></div>}
-        <Paginacao recorte={recorte} alterar={pagina=>aplicar({pagina})}/>
+          {somenteBaixa?<button type="button" onClick={()=>aplicar({somenteBaixa:false})}>Remover filtro de baixa</button>:
+            alternativas.length?<><strong>{busca?'Encontramos em outra etapa':'Nenhuma O.S. nesta etapa'}</strong>
+              {alternativas.map(k=><button key={k} type="button" onClick={()=>paginar({aba:k})}>{ETAPAS_PCP[k]} ({recorte.totais[k]})</button>)}</>:
+            <><strong>Nenhuma O.S. encontrada</strong>
+              {(busca||vendedor)&&<button type="button" onClick={()=>paginar(INICIAL)}>Limpar busca e filtros</button>}</>}</div>}
+        <Paginacao recorte={recorte} tamanho={tamanho} alterar={pagina=>paginar({pagina})} redimensionar={n=>paginar({tamanho:n})}/>
       </>}
     </div>
+    </>}
+    {fonte&&!formulario&&!ordem&&(aviso||gravando)&&<div className="pc-feedback">
+      {gravando?<Aviso>Salvando etapa…</Aviso>:<Aviso erro={aviso.erro} fechar={()=>avisar(null)}>
+        {aviso.texto}
+        {undo?.ordem.etapa==='retrabalho'&&fonte.geral&&!painel&&<button type="button" onClick={()=>exibirPainel(true)}>Ver no painel</button>}
+        {undo&&<button type="button" disabled={!!erro} onClick={()=>mudar(undo.ordem,undo.anterior,{desfazerDe:undo.chave})}>
+          <RotateCcw size={14} aria-hidden="true"/>Desfazer</button>}
+      </Aviso>}
+    </div>}
+    {fonte&&formulario&&<FormularioRetrabalho ordem={formulario.ordem} ordens={candidatas}
+      aoCancelar={()=>registrar(null)} aoConfirmar={(campos,o)=>mudar(o,'retrabalho',campos)}
+      salvando={gravando} erro={formulario.erro||erro}/>}
     {ordem&&<Historico key={ordem.id} ordem={ordem} consultar={consultar} podeAnotar={permiteAnotar(fonte,ordem)}
+      verEtapas={!!selecao.verEtapas} rascunhos={rascunhos.current}
       salvar={salvar} bloquear={bloquear} fechar={()=>abrir(null)} gravando={gravando}/>}
   </div>;
 }
