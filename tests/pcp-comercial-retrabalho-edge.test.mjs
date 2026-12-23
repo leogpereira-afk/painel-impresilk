@@ -70,7 +70,7 @@ test('a entrada exige motivo escrito, setor permitido e permissão para moviment
   assert.equal(b.gravadas.length,0);
   const entrada=await b.mover('retrabalho',{...causa,autor:'Forjado',em:'2000-01-01'});
   assert.equal(entrada.ordem.etapa,'retrabalho');
-  assert.deepEqual(entrada.movimentacoes,[{autor:'Equipe',em:agora,de:'producao',para:'retrabalho',
+  assert.deepEqual(entrada.movimentacoes,[{autor:'Equipe',em:agora,de:'producao',para:'retrabalho',eventoId:entrada.pedido.chave,
     setor:causa.setor,tipoFalha:'Sem classificação',motivo:causa.motivo.trim()}]);
   const fila=await b.rodar({action:'listar'});
   assert.equal(fila.ordens[0].motivo,causa.motivo.trim());

@@ -3,8 +3,8 @@ import { comCracha, getToken, mensagemDoStatus } from '../lib/sessao.js';
 import { leituraComPrazo } from './leituraComPrazo.js';
 
 export async function consultarPcpComercial(body, signal) {
-  const leitura = ['listar','detalhe','retrabalhos'].includes(body?.action);
-  if (!leitura && body?.action !== 'observar' && body?.action !== 'mover') {
+  const leitura = ['listar','detalhe','retrabalhos','pessoas','metricas'].includes(body?.action);
+  if (!leitura && !['observar','mover','atribuir'].includes(body?.action)) {
     throw Object.assign(new Error('Comando de PCP inválido.'), { status:400 });
   }
   async function enviar(sinal) {
@@ -18,8 +18,11 @@ export async function consultarPcpComercial(body, signal) {
       const aviso = dados?.erro || mensagemDoStatus(resposta.status);
       throw Object.assign(new Error(aviso), { status:resposta.ok ? 502 : resposta.status });
     }
-    const valida = body.action === 'listar'
+    const valida = body.action === 'pessoas'
+      ? Array.isArray(dados?.pessoas) && dados.pessoas.every(p=>typeof p?.id==='string'&&p.id&&p.nome)
+      : body.action === 'listar' || body.action === 'metricas'
       ? Array.isArray(dados?.ordens) && dados.ordens.every(o=>o?.id != null && typeof o.etapa === 'string')
+        && (body.action==='listar'||(Number.isFinite(Date.parse(dados.consultadoEm))&&dados.ordens.every(o=>Array.isArray(o.passagens))))
       : body.action === 'retrabalhos'
       ? Number.isFinite(Date.parse(dados?.consultadoEm)) && Array.isArray(dados?.ocorrencias)
         && dados.ocorrencias.every(o=>o?.id != null && typeof o.emRetrabalho === 'boolean')

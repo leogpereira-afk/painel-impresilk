@@ -22,6 +22,19 @@ const lista = { ordens:[], geral:false, podeAnotar:true, podeMover:false };
 const detalhe = { ordem:{id:'op-14'}, observacoes:[], movimentacoes:[] };
 const ok = dados=>({ok:true, status:200, json:async()=>dados});
 
+test('tempos e pessoas exigem respostas completas e a correção tem uma única tentativa de escrita',async()=>{
+  for(const [action,dados] of [
+    ['pessoas',{pessoas:[{id:'f1',nome:'Equipe A'}]}],
+    ['metricas',{ordens:[{id:'a',etapa:'producao',passagens:[]}],consultadoEm:'2026-12-23T10:00:00Z'}],
+  ]){
+    assert.deepEqual(await servico(ok(dados)).consultar({action}),dados);
+    await assert.rejects(servico(ok({})).consultar({action}),{status:502});
+  }
+  const {consultar,chamadas}=servico(ok(detalhe));
+  assert.deepEqual(await consultar({action:'atribuir',id:'op-14'}),detalhe);
+  assert.equal(chamadas.length,1);
+});
+
 test('o painel de retrabalho é uma leitura cancelável e rejeita respostas incompletas',async()=>{
   const corpo={ocorrencias:[{id:'op-14',emRetrabalho:true}],consultadoEm:'2026-12-23T03:00:00Z'};
   const pedido={action:'retrabalhos'};

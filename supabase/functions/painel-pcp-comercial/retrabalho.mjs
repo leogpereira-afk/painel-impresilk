@@ -21,12 +21,28 @@ export function causa({setor,tipoFalha=TIPOS[0],motivo}) {
 function anuladas(movimentos) {
   return new Set(movimentos.filter(m=>m.desfazerDe).map(m=>m.desfazerDe));
 }
-export function historico(movimentos,verMotivos) {
+// A correção é um evento próprio. Nunca substitui a informação registrada
+// na abertura do retrabalho, nem se torna uma passagem a mais pela etapa.
+export function responsavelAtual(m,atribuicoes) {
+  const correcao=atribuicoes.find(c=>c.eventoId===m.chave);
+  return (correcao?correcao.responsavel:m.responsavel)||null;
+}
+function vinculo(m,atribuicoes,podeCorrigir){
+  const responsavel=responsavelAtual(m,atribuicoes);
+  return {...(responsavel?{responsavel}:{}),...(podeCorrigir&&m.chave?{eventoId:m.chave}:{})};
+}
+export function historico(movimentos,verMotivos,gestao,podeCorrigir,atribuicoes=[]) {
   const ignorar=anuladas(movimentos);
   return movimentos.map(m=>{
     const {autor,em,de,para}=m;
     const linha={autor,em,de,para};
     if(verMotivos&&para==='retrabalho')Object.assign(linha,causa(m));
+    if(gestao&&linha.motivo&&!m.desfazerDe&&m.chave){
+      Object.assign(linha,vinculo(m,atribuicoes,podeCorrigir&&!ignorar.has(m.chave)));
+      const log=atribuicoes.filter(c=>c.eventoId===m.chave);
+      if(log.length)linha.atribuicoes=log.map(({autor,em,anterior,responsavel,justificativa})=>
+        ({autor,em,anterior,responsavel,justificativa}));
+    }
     if(ignorar.has(m.chave))linha.desfeita=true;
     if(m.desfazerDe)linha.desfaz=true;
     return linha;
@@ -38,12 +54,13 @@ export function movimentosEfetivos(movimentos) {
   return movimentos.filter(m=>!m.desfazerDe&&!ignorar.has(m.chave));
 }
 
-export function ocorrenciasDaOrdem(ordem,movimentos,noPeriodo) {
+export function ocorrenciasDaOrdem(ordem,movimentos,noPeriodo,atribuicoes=[],podeCorrigir=false) {
   const {id,numero,cliente,vendedor}=ordem;
   const registro=(m,emRetrabalho)=>{
     const dados=causa(m);
     return {id,numero,cliente,vendedor,em:m.em||null,autor:m.autor||'',de:m.de||null,
-      ...(dados||{setor:'Em apuração',tipoFalha:TIPOS[0],motivo:''}),emRetrabalho,semRegistro:!dados};
+      ...(dados||{setor:'Em apuração',tipoFalha:TIPOS[0],motivo:''}),
+      ...(dados&&m.chave?vinculo(m,atribuicoes,podeCorrigir):{}),emRetrabalho,semRegistro:!dados};
   };
   // As movimentações chegam da mais recente para a mais antiga. Só a
   // última válida pode coincidir com um retrabalho ainda em andamento.

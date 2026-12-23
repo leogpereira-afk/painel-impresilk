@@ -3,17 +3,20 @@ import {Check,ChevronLeft,ChevronRight,Plus,RotateCcw,X} from 'lucide-react';
 import {SETORES,TIPOS,causa} from '../../supabase/functions/painel-pcp-comercial/retrabalho.mjs';
 import {ETAPAS_PCP,momentoPcp,nomeVendedor} from '../lib/pcp-comercial.js';
 import {resumirRetrabalhos} from '../lib/pcp-retrabalho.js';
+import {CampoResponsavel,PessoasRetrabalho} from './PcpResponsavel.jsx';
 import './PcpRetrabalho.css';
+export {AtribuirResponsavel} from './PcpResponsavel.jsx';
 
-const INICIAL={dias:30,vendedor:'',situacao:'',setor:'',tipoFalha:''};
+const INICIAL={dias:30,vendedor:'',situacao:'',setor:'',tipoFalha:'',responsavelId:''};
 const quantidade=(n,um,muitos)=>n+' '+(n===1?um:muitos);
 
-export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,salvando,erro}){
+export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,salvando,erro,consultar,aoErroSessao}){
   const ref=useRef(null);
   const id=useId();
   const [escolhida,selecionar]=useState(()=>ordem?{...ordem}:null);
   const [setor,definirSetor]=useState('');
   const [tipoFalha,definirTipo]=useState(TIPOS[0]);
+  const [responsavel,definirResponsavel]=useState();
   const [motivo,escrever]=useState('');
   const campos=causa({setor,tipoFalha,motivo});
   // Preserva a versão escolhida mesmo se a atualização automática substituir a fila.
@@ -22,6 +25,7 @@ export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,sal
   const falta=!escolhida?'Escolha a O.S. que precisa de correção.':
     mudou?'A O.S. mudou. Feche e confira a etapa antes de continuar.':
     !setor?'Informe o setor. Se ainda não souber, escolha Em apuração.':
+    responsavel===undefined?'Escolha a ficha da pessoa ou marque Em apuração.':
     !campos?'Escreva o que precisa ser corrigido.':'';
   useEffect(()=>{
     const dialogo=ref.current;
@@ -30,7 +34,7 @@ export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,sal
   },[]);
   function enviar(e){
     e.preventDefault();
-    if(!salvando&&!falta)aoConfirmar(campos,escolhida);
+    if(!salvando&&!falta)aoConfirmar({...campos,responsavelId:responsavel?.id??null},escolhida);
   }
   return <dialog ref={ref} className="pcr-modal" aria-labelledby={id} onCancel={e=>{
     e.preventDefault();
@@ -43,6 +47,7 @@ export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,sal
       {!ordem&&<label>Ordem de serviço
         <select required value={escolhida?.id||''} disabled={salvando} onChange={e=>{
           const o=ordens.find(item=>String(item.id)===e.target.value);
+          if(escolhida&&escolhida.id!==o?.id)definirResponsavel(undefined);
           selecionar(o?{...o}:null);
         }}>
           <option value="">Selecione a O.S.</option>
@@ -67,6 +72,8 @@ export function FormularioRetrabalho({ordem,ordens=[],aoCancelar,aoConfirmar,sal
           </select>
         </label>
       </div>
+      <CampoResponsavel consultar={consultar} aoErroSessao={aoErroSessao} escolha={responsavel}
+        selecionar={definirResponsavel} salvando={salvando}/>
       <div>
         <label>Motivo do retrabalho
           <textarea required maxLength={500} rows={4} value={motivo} disabled={salvando} onChange={e=>escrever(e.target.value)}
@@ -121,7 +128,7 @@ function ListaMotivos({entradas,abrirOrdem}){
           <span><b>{o.numero}</b><small title={momentoPcp(o.em)}>{momentoPcp(o.em).slice(0,5)}</small></span>
           <span><strong>{o.cliente}</strong><small>{nomeVendedor(o)}</small></span>
           <span><strong>{o.setor}</strong><small>{o.tipoFalha}</small></span>
-          <span className="pcr-motivo">{o.motivo}</span>
+          <span className="pcr-motivo">{o.motivo}<small>{o.responsavel?'Responsável · '+o.responsavel.nome+' · Ficha '+o.responsavel.id:'Responsabilidade em apuração'}</small></span>
           <span className="pcr-situacao" data-cor={o.emRetrabalho?5:6}>{o.emRetrabalho?'Em retrabalho':'Saiu da etapa'}</span>
           <ChevronRight size={16} aria-hidden="true"/>
         </button>)}
@@ -186,11 +193,12 @@ export function PainelRetrabalho({consultar,abrirOrdem,registrar,aoErroSessao,re
         <Plus size={16} aria-hidden="true"/> Registrar retrabalho
       </button>}
     </div>
+    <PessoasRetrabalho resumo={r} selecionado={filtro.responsavelId} selecionar={v=>mudar('responsavelId',v)}/>
     <div className="pcr-totais pc-sheet" aria-live="polite">
-      <div data-cor="0"><b>{r.entradas.length}</b>Ocorrências</div>
-      <div data-cor="2"><b>{r.distintas}</b>O.S. distintas</div>
+      <div data-cor="0"><b>{r.entradas.length}</b>{r.entradas.length===1?'Ocorrência':'Ocorrências'}</div>
+      <div data-cor="2"><b>{r.distintas}</b>{r.distintas===1?'O.S. distinta':'O.S. distintas'}</div>
       <div data-cor="5"><b>{r.abertas}</b>Em retrabalho</div>
-      <div><b>{r.saidas}</b>Já saíram da etapa</div>
+      <div><b>{r.saidas}</b>{r.saidas===1?'Já saiu da etapa':'Já saíram da etapa'}</div>
     </div>
     {r.semRegistro.length>0&&<details className="pcr-legado pc-sheet">
       <summary>{quantidade(r.semRegistro.length,'entrada sem motivo registrado','entradas sem motivo registrado')} · fora dos indicadores</summary>

@@ -1,3 +1,7 @@
+## Comercial · Métricas de etapas e vínculo de retrabalho · codex · 23/12/2026
+
+Implementação local solicitada pelo dono. Medir o tempo por passagem de cada O.S., separar horários conhecidos de observações da sincronização e vincular o retrabalho à ficha profissional informada pela equipe. Métricas reservadas à gestão, sem abrir dados pessoais aos vendedores. Preservar o histórico, as baixas e as fichas originais do RH.
+
 ## Comercial · Arraste e painel de retrabalho do PCP · codex · 23/12/2026
 
 Publicação autorizada pelo dono após conferir o arraste com ordens de teste. Total de O.S. no topo, seis etapas e instalação antes de pronto para o cliente. Registrar setor e motivo de cada entrada manual em retrabalho, com indicadores restritos à gestão. Vendedor acompanha a própria carteira. Manter o encerramento automático, a janela de 72 horas, o importador e as ordens de origem. Conferir o servidor antes de publicar a tela.

@@ -10,7 +10,8 @@ import {
 } from '../lib/pcp-comercial.js';
 import './PcpComercial.css';
 import {useArrastePcp} from './useArrastePcp.js';
-import {FormularioRetrabalho,PainelRetrabalho} from './PcpRetrabalho.jsx';
+import {AtribuirResponsavel,FormularioRetrabalho,PainelRetrabalho} from './PcpRetrabalho.jsx';
+import {MetricasPcp,TemposDaOrdem} from './PcpMetricas.jsx';
 
 const ICONES=[Clock3,Factory,Wrench,PackageCheck,RotateCcw,CircleCheck];
 const JANELA_FINALIZADAS='Últimos 3 dias';
@@ -140,7 +141,7 @@ function Aviso({children,erro=false,fechar}){
   </div>;
 }
 
-function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,verEtapas,rascunhos}){
+function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,verEtapas,verTempos,rascunhos,gestao}){
   const ref=useRef(null);
   const tentativa=useRef(null);
   const [detalhe,guardar]=useState(null);
@@ -190,6 +191,11 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,v
       falhou('Não foi possível confirmar a anotação. Confira o histórico e tente salvar o mesmo texto novamente.');
     }
   }
+  async function atribuir(campos){
+    const d=await salvar({action:'atribuir',id,versao:detalhe.ordem.versao,chave:crypto.randomUUID(),...campos});
+    visto.current=d.ordem;
+    guardar(d);
+  }
   const eventos=detalhe&&(etapas?detalhe.movimentacoes:detalhe.observacoes);
   const atual=detalhe?.ordem||ordem;
   const sair=()=>{
@@ -208,6 +214,7 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,v
     <div className="pc-info"><Vendedor ordem={atual}/><Telefone ordem={atual}/></div>
     {atual.etapa&&<Situacao ordem={atual}/>}
     {atual.pendencia&&<p className="pc-muted">{atual.pendencia}</p>}
+    {gestao&&<TemposDaOrdem iniciarAberto={verTempos} consultar={consultar} id={id} revisao={atual.versao} aoErroSessao={bloquear}/>}
     <div className="pc-log-tabs" role="group" aria-label="Histórico da ordem">
       <button type="button" aria-pressed={!etapas} onClick={()=>trocar(false)}>Observações ({detalhe?.observacoes.length??totalObservacoes})</button>
       <button type="button" aria-pressed={etapas} onClick={()=>trocar(true)}>Histórico de etapas</button>
@@ -228,7 +235,12 @@ function Historico({ordem,consultar,podeAnotar,salvar,bloquear,fechar,gravando,v
         <p>{etapas?[item.de&&tituloEtapa(item.de),tituloEtapa(item.para)].filter(Boolean).join(' → '):item.texto}</p>
         {item.desfeita&&<strong>Movimentação desfeita</strong>}
         {item.desfaz&&<strong>Etapa anterior restaurada</strong>}
-        {item.motivo&&<p><b>{item.setor} · {item.tipoFalha}</b><br/>{item.motivo}</p>}</div>
+        {item.motivo&&<p><b>{item.setor} · {item.tipoFalha}</b><br/>{item.motivo}</p>}
+        {gestao&&item.motivo&&!item.desfeita&&!item.desfaz&&<>
+          <p><strong>Responsável pela falha</strong> · {item.responsavel?item.responsavel.nome+' · Ficha '+item.responsavel.id:'Em apuração'}</p>
+          {item.eventoId&&<AtribuirResponsavel movimento={item} consultar={consultar} aoErroSessao={bloquear}
+            salvando={gravando} aoConfirmar={atribuir}/>}
+        </>}</div>
       </li>)}
     </ol>:<p className="pc-empty">{etapas?'Nenhuma mudança de etapa registrada.':'Nenhuma observação nesta O.S.'}</p>}</div>}
   </dialog>;
@@ -257,16 +269,16 @@ export default function PcpComercial({consultar,onVoltar}){
   const [compacto,compactar]=useState(false);
   const [filtro,filtrar]=useFiltroCentral('pcp',INICIAL);
   const [selecao,abrir]=useState(null);
-  const [verPainel,exibirPainel]=useState(false);
+  const [visao,exibir]=useState('fila');
   const [formulario,registrar]=useState(null);
   const [aviso,avisar]=useState(null);
   const {fonte,atualizando,gravando,erro,atualizar,salvar,bloquear}=useOrdens(consultar);
-  const painel=!!(fonte?.geral&&verPainel);
+  const painel=!!(fonte?.geral&&visao!=='fila');
   const {busca,meus,somenteBaixa}=filtro;
   const aba=Object.hasOwn(ETAPAS_PCP,filtro.aba)?filtro.aba:'aguardando';
   const finais=aba==='finalizado';
   const vendedor=fonte?.geral?(meus?fonte.meuVendedor:filtro.vendedor):'';
-  const ordem=selecao&&fonte&&(fonte.ordens.find(o=>o.id===selecao.id)||selecao.registro);
+  const ordem=selecao&&fonte&&(fonte.ordens.find(o=>o.id===selecao.id)||(painel&&selecao.registro));
   const vendedores=useMemo(()=>[...new Set(fonte?.ordens.map(nomeVendedor))].sort((a,b)=>a.localeCompare(b,'pt-BR')),[fonte]);
   const tamanho=filtro.tamanho||(compacto?15:25);
   const recorte=useMemo(()=>recortePcp(fonte?.ordens||[],{...filtro,aba,vendedor},tamanho),[fonte,filtro,aba,vendedor,tamanho]);
@@ -289,8 +301,8 @@ export default function PcpComercial({consultar,onVoltar}){
   },[]);
   useEffect(()=>{
     if(selecao&&!ordem)abrir(null);
+    if(!fonte?.podeMover)registrar(null);
     if(!fonte){
-      registrar(null);
       avisar(null);
       rascunhos.current.clear();
     }
@@ -343,10 +355,12 @@ export default function PcpComercial({consultar,onVoltar}){
   return <div ref={raiz} className="pcpcom" data-individual={fonte?.geral===false||undefined}>
     <div className="pc-heading">
       {fonte?.geral&&<div className="pc-views" role="group" aria-label="Visões do PCP">
-        <button type="button" aria-pressed={!painel} onClick={()=>exibirPainel(false)}>
+        <button type="button" aria-pressed={!painel} onClick={()=>exibir('fila')}>
           <Factory size={16} aria-hidden="true"/>Ordens de serviço</button>
-        <button type="button" aria-pressed={painel} disabled={!fonte} onClick={()=>exibirPainel(true)}>
-          <ChartNoAxesCombined size={16} aria-hidden="true"/>Painel de retrabalho</button>
+        <button type="button" aria-pressed={visao==='metricas'} onClick={()=>exibir('metricas')}>
+          <Clock3 size={16} aria-hidden="true"/>Métricas</button>
+        <button type="button" aria-pressed={visao==='retrabalho'} onClick={()=>exibir('retrabalho')}>
+          <ChartNoAxesCombined size={16} aria-hidden="true"/><span><span className="pc-full">Painel de </span>retrabalho</span></button>
       </div>}
       {!painel&&fonte&&<span className="pc-total" title={vendedor?'O.S. abertas de '+vendedor:'O.S. abertas da sua carteira'}>Total de O.S. <b>{recorte.carteira.abertas}</b></span>}
       {!painel&&fonte&&<span className="pc-tip">{finais?'Baixa automática · últimas 72 h':
@@ -361,9 +375,11 @@ export default function PcpComercial({consultar,onVoltar}){
         {onVoltar&&<button type="button" className="pc-icon" onClick={onVoltar} aria-label="Voltar à visão geral" title="Voltar à visão geral"><ArrowLeft size={16}/></button>}
       </div>
     </div>
-    {fonte&&painel?<><PainelRetrabalho consultar={consultar} revisao={fonte.ordens}
+    {fonte&&painel?<>{visao==='metricas'?<MetricasPcp consultar={consultar} revisao={fonte.ordens}
+      aoErroSessao={bloquear} abrirOrdem={registro=>abrir({id:registro.id,registro,verEtapas:true})}/>
+      :<PainelRetrabalho consultar={consultar} revisao={fonte.ordens}
       abrirOrdem={(id,registro)=>abrir({id,registro,verEtapas:true})}
-      registrar={candidatas.length&&!erro?()=>registrar({ordem:null}):null} aoErroSessao={bloquear}/>
+      registrar={candidatas.length&&!erro?()=>registrar({ordem:null}):null} aoErroSessao={bloquear}/>}
       {erro&&<Aviso erro>{erro}</Aviso>}</>:<>
     <h1 className="pc-sr">Ordens de serviço</h1>
     {fonte&&<div className="pc-tabs" role="group" aria-label="Etapas das ordens de serviço">
@@ -444,16 +460,16 @@ export default function PcpComercial({consultar,onVoltar}){
     {fonte&&!formulario&&!ordem&&(aviso||gravando)&&<div className="pc-feedback">
       {gravando?<Aviso>Salvando etapa…</Aviso>:<Aviso erro={aviso.erro} fechar={()=>avisar(null)}>
         {aviso.texto}
-        {undo?.ordem.etapa==='retrabalho'&&fonte.geral&&!painel&&<button type="button" onClick={()=>exibirPainel(true)}>Ver no painel</button>}
+        {undo?.ordem.etapa==='retrabalho'&&fonte.geral&&!painel&&<button type="button" onClick={()=>exibir('retrabalho')}>Ver no painel</button>}
         {undo&&<button type="button" disabled={!!erro} onClick={()=>mudar(undo.ordem,undo.anterior,{desfazerDe:undo.chave})}>
           <RotateCcw size={14} aria-hidden="true"/>Desfazer</button>}
       </Aviso>}
     </div>}
-    {fonte&&formulario&&<FormularioRetrabalho ordem={formulario.ordem} ordens={candidatas}
+    {fonte?.podeMover&&formulario&&<FormularioRetrabalho ordem={formulario.ordem} ordens={candidatas} consultar={consultar} aoErroSessao={bloquear}
       aoCancelar={()=>registrar(null)} aoConfirmar={(campos,o)=>mudar(o,'retrabalho',campos)}
       salvando={gravando} erro={formulario.erro||erro}/>}
-    {ordem&&<Historico key={ordem.id} ordem={ordem} consultar={consultar} podeAnotar={permiteAnotar(fonte,ordem)}
-      verEtapas={!!selecao.verEtapas} rascunhos={rascunhos.current}
+    {ordem&&<Historico key={[ordem.id,fonte.geral,fonte.podeMover].join('|')} ordem={ordem} consultar={consultar} podeAnotar={permiteAnotar(fonte,ordem)}
+      verEtapas={!!selecao.verEtapas} verTempos={visao==='metricas'} rascunhos={rascunhos.current} gestao={fonte.geral}
       salvar={salvar} bloquear={bloquear} fechar={()=>abrir(null)} gravando={gravando}/>}
   </div>;
 }

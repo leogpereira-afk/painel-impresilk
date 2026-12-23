@@ -8,7 +8,22 @@ function agrupar(lista,campo){
     .sort((a,b)=>b.total-a.total||a.nome.localeCompare(b.nome,'pt-BR'));
 }
 
-export function resumirRetrabalhos({consultadoEm,ocorrencias},{dias=30,vendedor,situacao,setor,tipoFalha}={}){
+// Somente o vínculo explícito com a ficha identifica a pessoa. Um nome
+// coincidente no vendedor, no autor ou na descrição não comprova o vínculo.
+function porPessoa(ordenadas){
+  const fichas=new Map();
+  let apuracao=0;
+  for(const {responsavel:p} of ordenadas){
+    if(!p?.id){apuracao++;continue;}
+    // A primeira passagem traz o retrato profissional mais recente do recorte.
+    if(!fichas.has(p.id))fichas.set(p.id,{id:p.id,nome:p.nome,area:p.area,cargo:p.cargo,total:0});
+    fichas.get(p.id).total++;
+  }
+  const pessoas=[...fichas.values()].sort((a,b)=>b.total-a.total||a.nome.localeCompare(b.nome,'pt-BR')||a.id.localeCompare(b.id));
+  return {pessoas,apuracao};
+}
+
+export function resumirRetrabalhos({consultadoEm,ocorrencias},{dias=30,vendedor,situacao,setor,tipoFalha,responsavelId=''}={}){
   const ate=dia(consultadoEm);
   const desde=somarDias(ate,1-dias);
   const validas=[],semRegistro=[];
@@ -18,15 +33,21 @@ export function resumirRetrabalhos({consultadoEm,ocorrencias},{dias=30,vendedor,
     const data=dia(o.em);
     if(data&&(data<desde||data>ate))continue;
     // A ausência de registro na origem não equivale a uma entrada de hoje.
-    if(o.semRegistro||!data)semRegistro.push(o);
+    if(o.semRegistro||!data){
+      if(responsavelId==='')semRegistro.push(o);
+    }
     else validas.push(o);
   }
   const noSetor=o=>!setor||o.setor===setor;
   const daFalha=o=>!tipoFalha||o.tipoFalha===tipoFalha;
-  const entradas=validas.filter(o=>noSetor(o)&&daFalha(o)).sort((a,b)=>Date.parse(b.em)-Date.parse(a.em));
+  const daPessoa=o=>responsavelId===''||(o.responsavel?.id||null)===responsavelId;
+  const recorte=validas.filter(o=>noSetor(o)&&daFalha(o)).sort((a,b)=>Date.parse(b.em)-Date.parse(a.em));
+  const entradas=recorte.filter(daPessoa);
   const abertas=entradas.filter(o=>o.emRetrabalho).length;
+  const distintas=new Set(entradas.map(o=>o.id)).size;
+  const selecionadas=validas.filter(daPessoa);
   // Cada gráfico mantém as alternativas do próprio eixo para permitir trocar a seleção.
   return {desde,ate,entradas,abertas,saidas:entradas.length-abertas,
-    distintas:new Set(entradas.map(o=>o.id)).size,semRegistro,
-    setores:agrupar(validas.filter(daFalha),'setor'),falhas:agrupar(validas.filter(noSetor),'tipoFalha')};
+    distintas,reentradas:entradas.length-distintas,semRegistro,...porPessoa(recorte),
+    setores:agrupar(selecionadas.filter(daFalha),'setor'),falhas:agrupar(selecionadas.filter(noSetor),'tipoFalha')};
 }

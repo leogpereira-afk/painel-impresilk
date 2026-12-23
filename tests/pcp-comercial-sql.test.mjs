@@ -7,7 +7,8 @@ import { PGlite } from '@electric-sql/pglite';
 const db = new PGlite();
 const sql = ['20261222212048_pcp_comercial_consulta','20261222213350_pcp_comercial_contatos',
   '20261222220417_pcp_comercial_carteira',
-  '20261222222200_pcp_comercial_sincronizar','20261222222201_pcp_comercial_mubisys']
+  '20261222222200_pcp_comercial_sincronizar','20261222222201_pcp_comercial_mubisys',
+  '20261223103500_pcp_comercial_tempos']
   .map(nome=>readFileSync(new URL('../supabase/migrations/'+nome+'.sql',import.meta.url),'utf8')).join('\n');
 const ler = async (q, args = []) => (await db.query(q, args)).rows;
 const chaveDe = id => 'pcp:' + createHash('sha256').update(id,'utf8').digest('hex');
@@ -94,6 +95,10 @@ after(async () => db.close());
 test('as funções exigem o papel de serviço e preservam os privilégios do chamador', async () => {
   for (const assinatura of [
     'public.painel_pcp_comercial_sincronizar(jsonb)',
+    'public.painel_pcp_comercial_amostrar()',
+    'public.painel_pcp_comercial_referencias(jsonb)',
+    'public.painel_pcp_comercial_movimentos(jsonb,boolean)',
+    'public.painel_pcp_comercial_metricas(text,date)',
     'public.painel_pcp_comercial_fila(text,date)',
     'public.painel_pcp_comercial_gravar(text,text,timestamptz,jsonb,jsonb)',
   ]) {
@@ -309,4 +314,98 @@ test('um diário mais recente prevalece sobre a cópia concorrente mesmo com o m
   await gravar(os,segundo,primeiro);
   await conflito(() => gravar(os,{ ...primeiro, rev: 2, observacoes: [] },primeiro));
   assert.deepEqual((await detalhe('legado')).diario, segundo);
+});
+
+const metricas = async (id=null,desde=null) =>
+  (await ler('select public.painel_pcp_comercial_metricas($1,$2) as dados',[id,desde]))[0].dados;
+const amostras = async (id='legado') => ler(
+  'select em,estado from painel_pcp_comercial_amostras where chave=$1 order by id',[chaveDe(id)]);
+
+test('amostra no servidor só em mudanças e registra uma interrupção por ausência',async()=>{
+  const [primeira]=await amostras();
+  assert.equal(primeira.estado.statusERP,'PRODUCAO');
+  assert.ok(Number.isFinite(Date.parse(primeira.em)));
+  assert.notEqual(new Date(primeira.em).toISOString(),'2026-01-01T12:00:00.000Z');
+  await sincronizar({101:'PRODUCAO',999:'PAUSADO'});
+  assert.equal((await amostras()).length,1);
+  await sincronizar({101:'PENDENTE',999:'PAUSADO'},'2026-01-03');
+  await sincronizar({999:'PAUSADO'},'2026-01-04');
+  await sincronizar({999:'PAUSADO'},'2026-01-05');
+  await sincronizar({101:'PENDENTE',999:'PAUSADO'},'2026-01-06');
+  const {ordens}=await metricas(null,'2026-12-21');
+  assert.deepEqual(ordens.map(o=>o.numero),['101','999']);
+  assert.deepEqual(ordens[0].amostras.map(m=>m.estado?.statusERP??null),['PRODUCAO','PENDENTE',null,'PENDENTE']);
+  assert.ok(ordens[0].amostras.every((m,i,l)=>!i||Date.parse(m.em)>=Date.parse(l[i-1].em)));
+  assert.deepEqual(ordens[0].movimentos,[]);
+  assert.equal(ordens[1].amostras.length,1);
+  assert.deepEqual((await metricas('inexistente')).ordens,[]);
+  const [permissoes]=await ler(`select relrowsecurity,
+    has_table_privilege('anon',oid,'select,insert,update,delete') anon,
+    has_table_privilege('authenticated',oid,'select,insert,update,delete') autenticado,
+    has_table_privilege('service_role',oid,'update,delete') altera
+    from pg_class where oid='public.painel_pcp_comercial_amostras'::regclass`);
+  assert.deepEqual(permissoes,{relrowsecurity:true,anon:false,autenticado:false,altera:false});
+});
+
+test('o histórico de tempo seleciona só os marcos do diário válido e protege os dados internos',async()=>{
+  const o=await detalhe('legado');
+  const mov={em:'2026-01-01T13:00:00Z',de:'producao',para:'retrabalho',chave:'a'};
+  const voltar={em:'2026-01-01T13:01:00Z',de:'retrabalho',para:'producao',chave:'b',desfazerDe:'a'};
+  const ajuste={etapa:'producao',marco:'[]'};
+  const diario={origemId:o.pcpId,rev:2,ajuste:{...ajuste,motivo:'restrito',setor:'restrito'},
+    observacoes:[{texto:'restrito'}],movimentacoes:[voltar,{...mov,motivo:'restrito',autor:'restrito',usuario:'restrito'}]};
+  await ler("insert into painel_registros values ('pcp_comercial','101',$1)",[diario]);
+  await db.exec(`update pcp_registros set registro=registro||'{
+    "osOriginal":"2345","regularizacaoSaida":{"situacao":"regularizada","por":"restrito",
+       "saidaReferencia":{"dia":"2026-01-02","hora":"10:00","nome":"restrito"}}
+  }' where id='legado'`);
+  await sincronizar({101:'PRODUCAO'});
+  const antes=await amostras();
+  assert.equal(antes.length,2);
+  assert.doesNotMatch(JSON.stringify(antes),/Contato|Loja|Pessoa|restrito|interno|foto|2345|reservado|item-a/);
+  assert.equal(antes[1].estado.osOriginal,true);
+  assert.equal(antes[1].estado.movimentoId,'b');
+  assert.deepEqual(antes[1].estado.ajuste,ajuste);
+  assert.deepEqual(antes[1].estado.regularizacaoSaida.saidaReferencia,{dia:'2026-01-02',hora:'10:00'});
+  for(const chave of [null,o.chave]){
+    const item=(await metricas(chave)).ordens.find(x=>x.chave===o.chave);
+    assert.deepEqual(item.movimentos,[voltar,mov]);
+    assert.equal(item.diario,undefined);
+    assert.deepEqual(item.ajuste,ajuste);
+    assert.doesNotMatch(JSON.stringify(item),/restrito|observacoes|motivo|fotos/);
+  }
+  await gravar(o,{...diario,rev:3,observacoes:[{texto:'outra'}]},diario);
+  await sincronizar({101:'PRODUCAO'},'2026-01-03');
+  assert.equal((await amostras()).length,2);
+  await ler("insert into painel_registros values ('pcp_comercial',$1,$2)",[o.chave,{...diario,origemId:'outra'}]);
+  const registro=(await metricas(o.chave)).ordens[0];
+  assert.deepEqual(registro.movimentos,[]);
+  assert.equal(registro.ajuste,undefined);
+  await sincronizar({101:'PRODUCAO'},'2026-01-04');
+  assert.equal((await amostras()).at(-1).estado.movimentoId,undefined);
+});
+
+test('saída aberta gera novo marco quando muda o dia de São Paulo, encerrada não repete',async()=>{
+  await db.exec(`update pcp_registros set registro=registro||'{"horaSaida":"09:00"}' where id='legado'`);
+  await sincronizar({101:'PRODUCAO'});
+  const outroDia=()=>db.exec(`reset role;
+    update painel_pcp_comercial_amostras set em=em-interval '1 day';
+    set local role service_role;`);
+  await outroDia();
+  await sincronizar({101:'PRODUCAO'},'2026-01-03');
+  await sincronizar({101:'PRODUCAO'},'2026-01-04');
+  assert.equal((await amostras()).length,3);
+  await db.exec(`update pcp_registros set registro=registro||'{"horaRetorno":"17:00"}' where id='legado'`);
+  await sincronizar({101:'PRODUCAO'},'2026-01-05');
+  await outroDia();
+  await sincronizar({101:'PRODUCAO'},'2026-01-06');
+  assert.equal((await amostras()).length,4);
+});
+
+test('falha ao registrar uma amostra não impede a sincronização nem altera o histórico anterior',async()=>{
+  const antes=await amostras();
+  await db.exec('reset role; revoke insert on painel_pcp_comercial_amostras from service_role; set local role service_role');
+  assert.equal(await sincronizar({101:'PAUSADO'}),1);
+  assert.equal((await detalhe('legado')).statusERP,'PAUSADO');
+  assert.deepEqual(await amostras(),antes);
 });
