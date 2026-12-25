@@ -13,10 +13,10 @@ import {consultarFinanceiroComercial,detalharVendasCliente,paginarVendasCliente,
 import {consultarOperacoesComerciais,enriquecerVendasOperacao} from '../_shared/comercial-operacao.ts';
 import {validarFichasProdutos} from '../_shared/fichas-produtos.mjs';
 import {conferirValorComercial,pertence,validarPeriodo,validarAcao,gestorComercial,dataISO,apurarComercial,validarMeta,metaDoPeriodo} from '../_shared/comercial.mjs';
+import {cabecalhosCors} from '../_shared/cors-painel.mjs';
 const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
 const secret=Deno.env.get('PAINEL_JWT_SECRET')||'';
-const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
-const json=(v:any,status=200)=>new Response(JSON.stringify(v),{status,headers});
+const corsDe=(req:Request)=>cabecalhosCors(req,{'Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'});
 async function todas(criar:any){
  const tamanho=500,xs:any[]=[];
  for(let inicio=0;inicio<100000;inicio+=tamanho){
@@ -61,6 +61,8 @@ async function consultarAtalhosNf() {
 }
 
 Deno.serve(async(req:Request)=>{
+ const headers={...corsDe(req),'Content-Type':'application/json','Cache-Control':'no-store'};
+ const json=(v:any,status=200)=>new Response(JSON.stringify(v),{status,headers});
  if(req.method==='OPTIONS')return new Response('ok',{headers});if(req.method!=='POST')return json({erro:'Use POST.'},405);
  const token=(req.headers.get('authorization')||'').match(/^Bearer\s+(.+)$/i)?.[1];
  const sessao=secret&&token?await verificarJwt(token,secret):null;

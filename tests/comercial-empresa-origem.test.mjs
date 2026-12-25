@@ -2,14 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { normOS, normOrcamento } from '../scripts/lib/mubi-cache.mjs';
 import { ordemComercialParaTabela } from '../scripts/lib/carga-comercial.mjs';
 
-const require = createRequire(import.meta.url), { transformSync } = createRequire(require.resolve('vite'))('esbuild');
+const require = createRequire(import.meta.url), { buildSync } = createRequire(require.resolve('vite'))('esbuild');
 const source = readFileSync(new URL('../supabase/functions/painel-cache/index.ts', import.meta.url), 'utf8')
   .replace(/^import.*createClient.*\n/m, 'const createClient = globalThis.createClient;\n');
-const code = transformSync(source, { loader: 'ts', format: 'iife' }).code;
+const code = buildSync({ stdin: { contents: source, loader: 'ts', resolveDir: fileURLToPath(new URL('../supabase/functions/painel-cache/', import.meta.url)) }, bundle: true, write: false, format: 'iife', platform: 'node' }).outputFiles[0].text;
 const bruto = (extra = {}) => ({ id: 'os-exemplo', cliente_id: 'cliente-exemplo', cliente: 'Comprador Exemplo', vendedor: 'Vendedora Exemplo', tipo: 'Normal', status: 'ABERTO', data_cadastro: '2026-10-01', data_aprovacao:'2026-10-02', valor_total: 100, valor_desconto: 10, ...extra });
 
 function ambiente(anteriores = []) {

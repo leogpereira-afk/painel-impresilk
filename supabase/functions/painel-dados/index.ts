@@ -34,6 +34,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { verificarJwt, crachaRevogado } from "../_shared/cripto.ts";
 import { consultarPesquisaLicitacoes, selecionarConsultaLicitacoes } from "../_shared/licitacoes-pesquisa.mjs";
 import { processarExecucaoLicitacoes, CHAVE_DISPARO_LICITACOES } from "../_shared/licitacoes-execucao.mjs";
+import { cabecalhosCors } from "../_shared/cors-painel.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -46,13 +47,12 @@ const JWT_SECRET = Deno.env.get("PAINEL_JWT_SECRET") ?? "";
 
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
+const corsDe = (req: Request) => cabecalhosCors(req, {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-};
-const json = (corpo: unknown, status = 200) =>
-  new Response(JSON.stringify(corpo), { status, headers: { ...CORS, "content-type": "application/json", "cache-control": "private, no-store" } });
+});
+const jsonDe = (req: Request, corpo: unknown, status = 200) =>
+  new Response(JSON.stringify(corpo), { status, headers: { ...corsDe(req), "content-type": "application/json", "cache-control": "private, no-store" } });
 
 // Porteiro: cracha valido E permissao para o modulo pedido.
 /* `modulo` aceita UMA lista porque a mesma fonte serve a mais de um modulo. As
@@ -62,6 +62,7 @@ const json = (corpo: unknown, status = 200) =>
    trata 403 como "fonte negada", em SILENCIO, entao o defeito nao apareceria
    como erro: apareceria como cliente nenhum na lista. */
 async function exigirSessao(req: Request, modulo: string | string[], estrito = false) {
+  const json = (corpo: unknown, status = 200) => jsonDe(req, corpo, status);
   if (!JWT_SECRET) {
     console.error("painel-dados: PAINEL_JWT_SECRET ausente -- recusando tudo (fail-closed)");
     return { resposta: json({ erro: "Login nao configurado no servidor." }, 503) };
@@ -124,7 +125,8 @@ const PRECISA_AQUECER = {
    onde tem teste; aqui é o recorte e o rateio. */
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const json = (corpo: unknown, status = 200) => jsonDe(req, corpo, status);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsDe(req) });
 
   const url = new URL(req.url);
   const modulo = url.searchParams.get("modulo") ?? "";
@@ -171,7 +173,7 @@ Deno.serve(async (req: Request) => {
         try {
           const resultado = await processarExecucaoLicitacoes({ method: req.method, token: Deno.env.get("PAINEL_GH_ACTIONS_TOKEN") || Deno.env.get("GITHUB_TOKEN") || "", repo: Deno.env.get("PAINEL_GH_REPO") || "leogpereira-afk/painel-impresilk", meta, confirmarAcesso });
           await confirmarAcesso();
-          return new Response(JSON.stringify({ ...resultado, podeIniciar: direcao(g.sessao) }), { status: req.method === "POST" ? 202 : 200, headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" } });
+          return new Response(JSON.stringify({ ...resultado, podeIniciar: direcao(g.sessao) }), { status: req.method === "POST" ? 202 : 200, headers: { ...corsDe(req), "content-type": "application/json", "cache-control": "no-store" } });
         } catch (e) {
           if (e?.resposta) return e.resposta;
           // Uma falha de transporte também não devolve dados a crachá revogado.
@@ -199,7 +201,7 @@ Deno.serve(async (req: Request) => {
         const atual = await exigirSessao(req, "licitacoes", true);
         if (atual.resposta) return atual.resposta;
         if (falha) return json({ erro: (falha as Error).message }, falha.status || 503);
-        return new Response(JSON.stringify(pesquisa), { headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" } });
+        return new Response(JSON.stringify(pesquisa), { headers: { ...corsDe(req), "content-type": "application/json", "cache-control": "no-store" } });
       }
 
       case "contas-atrasadas": {

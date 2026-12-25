@@ -34,6 +34,7 @@ import {
   clientIdEmUso, verificarIdTokenGoogle, chavesParaConferir, fraseDoTokenGoogle,
   contaPeloGoogle, sincronizarEmailGoogle,
 } from "../_shared/google-login.ts";
+import { cabecalhosCors } from "../_shared/cors-painel.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -75,15 +76,14 @@ const MASTER_PAINEL = normalizarUsuario(
 
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
+const corsDe = (req: Request) => cabecalhosCors(req, {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (b: unknown, s = 200) =>
+});
+const jsonDe = (req: Request, b: unknown, s = 200) =>
   new Response(JSON.stringify(b), {
     status: s,
-    headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { ...corsDe(req), "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
 // Mensagem UNICA para qualquer falha: usuario inexistente e senha errada
@@ -206,7 +206,8 @@ function acaoDeGoogle(action: unknown): "configGoogle" | "entrarGoogle" | "" {
   return "";
 }
 
-async function responderGoogle(action: "configGoogle" | "entrarGoogle", corpo: any) {
+async function responderGoogle(req: Request, action: "configGoogle" | "entrarGoogle", corpo: any) {
+  const json = (b: unknown, s = 200) => jsonDe(req, b, s);
   const clientId = clientIdEmUso(Deno.env.get("GOOGLE_LOGIN_CLIENT_ID"));
   if (action === "configGoogle") return json({ clientId });
   if (!clientId) {
@@ -266,7 +267,8 @@ async function responderGoogle(action: "configGoogle" | "entrarGoogle", corpo: a
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const json = (b: unknown, s = 200) => jsonDe(req, b, s);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsDe(req) });
   if (req.method !== "POST") return json({ erro: "use POST" }, 405);
   if (!EQUIPE_SECRET || !PAINEL_SECRET || !ANON_KEY) {
     return json({ erro: "Entrada nao configurada no servidor." }, 503);
@@ -281,7 +283,7 @@ Deno.serve(async (req: Request) => {
   const google = acaoDeGoogle(corpo.action);
   if (google) {
     try {
-      return await responderGoogle(google, corpo);
+      return await responderGoogle(req, google, corpo);
     } catch (e) {
       console.error("[acesso-entrar] google:", e);
       return json({ erro: "Falha interna na entrada." }, 500);

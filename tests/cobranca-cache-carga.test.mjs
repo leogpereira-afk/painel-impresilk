@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const script = new URL('../scripts/carregar-cache.mjs', import.meta.url).href;
@@ -135,10 +136,10 @@ test('falha anual ou financeira não apaga a última cobertura válida de recebi
 
 test('a rota de cache mantém a autorização de serviço e a lista fechada de chaves', async () => {
   const require = createRequire(import.meta.url);
-  const { transformSync } = createRequire(require.resolve('vite'))('esbuild');
+  const { buildSync } = createRequire(require.resolve('vite'))('esbuild');
   const source = readFileSync(new URL('../supabase/functions/painel-cache/index.ts', import.meta.url), 'utf8')
     .replace(/^import.*createClient.*\n/m, 'const createClient = globalThis.createClient;\n');
-  const code = transformSync(source, { loader: 'ts', format: 'iife' }).code;
+  const code = buildSync({ stdin: { contents: source, loader: 'ts', resolveDir: fileURLToPath(new URL('../supabase/functions/painel-cache/', import.meta.url)) }, bundle: true, write: false, format: 'iife', platform: 'node' }).outputFiles[0].text;
   let handler, valor = null;
   const sb = { from(tabela) {
     assert.equal(tabela, 'painel_cache');
