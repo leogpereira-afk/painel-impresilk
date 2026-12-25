@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import vm from 'node:vm';
-import {transformSync} from 'esbuild';
+import {buildSync} from 'esbuild';
 
 const raw=readFileSync(new URL('../supabase/functions/painel-cache/index.ts',import.meta.url),'utf8');
-const code=transformSync(raw.replace(/^import .*createClient.*\n/m,''),{loader:'ts',format:'iife'}).code;
+const code=buildSync({stdin:{contents:raw.replace(/^import .*createClient.*\n/m,'const createClient=globalThis.createClient;\n'),loader:'ts',resolveDir:fileURLToPath(new URL('../supabase/functions/painel-cache/',import.meta.url))},bundle:true,write:false,format:'iife',platform:'node'}).outputFiles[0].text;
 test('só a carga autenticada entrega a carteira à função restrita, sem leitura pelo cache genérico',async()=>{
   const valor={completa:true,em:'2026-01-01T12:00:00Z',ordens:{101:'PENDENTE'}};
   const chave='pcp_comercial_carteira';

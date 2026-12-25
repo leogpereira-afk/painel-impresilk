@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {transformSync} from 'esbuild';
 import {processarExecucaoLicitacoes as processarReal} from '../supabase/functions/_shared/licitacoes-execucao.mjs';
+import {cabecalhosCors} from '../supabase/functions/_shared/cors-painel.mjs';
 function ambiente({perms=['licitacoes'],master=false,revogarDepois=Infinity,semSessao=false,banco,processador}={}) {
   let handler,chamadas=0,checks=0;const estritos=[];
   const source=readFileSync(new URL('../supabase/functions/painel-dados/index.ts',import.meta.url),'utf8').replace(/^import .*;\s*$/gm,'');
@@ -11,7 +12,7 @@ function ambiente({perms=['licitacoes'],master=false,revogarDepois=Infinity,semS
     Deno:{env:{get:key=>key==='PAINEL_GH_REPO'?'empresa-exemplo/painel-exemplo':'ficticio'},serve:f=>handler=f},createClient:()=>banco||({}),
     verificarJwt:async()=>semSessao?null:{sub:'conta-ficticia',perms,master},
     crachaRevogado:async(_sb,_s,_claims,estrito)=>{estritos.push(estrito);return ++checks>revogarDepois;},
-    financeiroDasOSCompartilhado(){},Request,Response,URL,console:{error(){}},
+    financeiroDasOSCompartilhado(){},cabecalhosCors,Request,Response,URL,console:{error(){}},
     processarExecucaoLicitacoes:processador|| (async({confirmarAcesso})=>{chamadas++;await confirmarAcesso();await confirmarAcesso();return {estado:'solicitada',execucao:null};}),
     CHAVE_DISPARO_LICITACOES:'pesquisa_licitacoes_disparo',
   });

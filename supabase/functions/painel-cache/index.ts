@@ -17,6 +17,7 @@
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { cabecalhosCors } from "../_shared/cors-painel.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -24,13 +25,10 @@ const TOKEN = Deno.env.get("PAINEL_TOKEN") ?? "";
 
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
+const corsDe = (req: Request) => cabecalhosCors(req, {
   "Access-Control-Allow-Headers": "authorization, content-type, x-token",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (o: unknown, s = 200) =>
-  new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "content-type": "application/json" } });
+});
 
 // So o que a carga escreve. Lista fechada para um token vazado nao poder criar
 // chave nova nem sobrescrever coisa que nao e cache.
@@ -58,7 +56,9 @@ const CHAVES = new Set([
 const LISTAS_QUE_NAO_ESVAZIAM = new Set(["recebiveis", "pagar", "bancos", "orcamentos", "ordens"]);
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const json = (o: unknown, s = 200) =>
+    new Response(JSON.stringify(o), { status: s, headers: { ...corsDe(req), "content-type": "application/json" } });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsDe(req) });
   if (req.method !== "POST") return json({ erro: "use POST" }, 405);
   if (!TOKEN || req.headers.get("x-token") !== TOKEN) return json({ erro: "nao autorizado" }, 401);
 

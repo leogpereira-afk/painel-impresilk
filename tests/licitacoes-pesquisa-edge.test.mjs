@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {transformSync} from 'esbuild';
 import {selecionarConsultaLicitacoes} from '../supabase/functions/_shared/licitacoes-pesquisa.mjs';
+import {cabecalhosCors} from '../supabase/functions/_shared/cors-painel.mjs';
 
 function ambiente(perms=['licitacoes'],opcoes={}) {
   let handler,leituras=0,conferencias=0;
@@ -12,7 +13,7 @@ function ambiente(perms=['licitacoes'],opcoes={}) {
     Deno:{env:{get:key=>key==='PAINEL_JWT_SECRET'&&opcoes.semSegredo?'':'ficticio'},serve:f=>handler=f},
     createClient:()=>({}),verificarJwt:async()=>opcoes.semSessao?null:{sub:'operador-ficticio',perms,master:opcoes.master===true},
     crachaRevogado:async()=>{conferencias++;return opcoes.revogado===true||(opcoes.revogadoDepois&&conferencias>1);},
-    financeiroDasOSCompartilhado(){},Request,Response,URL,console:{error(){}},
+    financeiroDasOSCompartilhado(){},cabecalhosCors,Request,Response,URL,console:{error(){}},
     selecionarConsultaLicitacoes,
     consultarPesquisaLicitacoes:async(selecao)=>{leituras++;if(opcoes.falha404)throw Object.assign(new Error('Relatório ausente'),{status:404});return selecao.historico?{estado:'historico',registros:[],pagina:selecao.pagina,temMais:false}:{estado:'sem_relatorio'};},
   });

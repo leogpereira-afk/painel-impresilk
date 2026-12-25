@@ -1,3 +1,7 @@
+## Segurança · CORS das portas principais · cursor · 25/12/2026
+
+Trabalho em paralelo, pedido pelo dono, sem tomar a vez do Comercial. Substituir o CORS aberto (`Access-Control-Allow-Origin: *`) de `painel-dados`, `painel-comercial`, `painel-cache` e `acesso-entrar` pela allowlist dinâmica das origens oficiais. Chamadas sem header `Origin` seguem aceitas. Sem merge, sem publicação e sem alteração de dados.
+
 ## Comercial · Fluxo Comercial, Designer, fotos e métricas do PCP · codex · 23/12/2026
 
 Implementação e publicação autorizadas pelo dono. Preservar filas e registros anteriores. Movimentação limitada à carteira autorizada de cada usuário, visão de todas as ordens para os dois acessos solicitados, indicadores e nomes de responsáveis restritos à gestão. Validar a prévia fictícia e publicar banco e servidor antes da tela. Anexos privados separados das fotografias de instalação, sem reescrever O.S. nem fichas de RH.
