@@ -64,3 +64,22 @@ export function planoVinculoBem({ escolha = '', bemAtual = '' } = {}) {
   if (!escolha || escolha === '__nenhum__') return { acao: 'nenhum', bemId: undefined };
   return { acao: 'ligar', bemId: escolha };
 }
+
+// Organização visual; não estabelece vínculos nem une registros por nome.
+export const GRUPOS_VEICULOS = { motos: 'Motos', carros: 'Carros', caminhoes: 'Caminhões', conferir: 'Tipo a conferir' };
+export function grupoVeiculo(item) {
+  const categoria = normalizar(item.categoria);
+  const descricao = normalizar([item.nome, item.modelo, item.especificacao?.marcaModelo, item.bem?.nomeGenerico, item.bem?.descricaoTecnica].filter(Boolean).join(' '));
+  if (/motocicleta|motociclo|motoneta|^moto$/.test(categoria)) return 'motos';
+  if (/caminhao|caminhoes/.test(categoria)) return 'caminhoes';
+  if (/automovel|carro|picape|utilitario|caminhonete/.test(categoria)) return 'carros';
+  if (/\bmoto(?:cicleta)?\b|\bhonda[ /]+cg\b|\bcg[ /]+(?:125|150|160)\b/.test(descricao)) return 'motos';
+  if (/\bcaminhao\b|\biveco\b/.test(descricao)) return 'caminhoes';
+  if (/\bstrada\b|\buno\b|\bsaveiro\b/.test(descricao)) return 'carros';
+  return 'conferir';
+}
+export function ordenarVeiculos(itens) {
+  const ordem = Object.keys(GRUPOS_VEICULOS);
+  return [...itens].sort((a,b) => ordem.indexOf(grupoVeiculo(a))-ordem.indexOf(grupoVeiculo(b))
+    || texto(a.nome).localeCompare(texto(b.nome), 'pt-BR', {numeric:true}));
+}

@@ -8,7 +8,7 @@ import { listarFotos } from '../../services/fotos.js';
 import { galeriaFotosManual } from '../../lib/fotos-manuais.js';
 import { SITUACOES } from '../../lib/calc/patrimonio.js';
 import { podeAbrir } from '../../lib/sessao.js';
-import { projetarEquipamentos, filtrarEquipamentos, vinculoDoEquipamento, bensParaFicha } from '../../lib/calc/equipamentos-patrimonio.js';
+import { projetarEquipamentos, filtrarEquipamentos, vinculoDoEquipamento, bensParaFicha, GRUPOS_VEICULOS, grupoVeiculo, ordenarVeiculos } from '../../lib/calc/equipamentos-patrimonio.js';
 import { textoAtualizacao } from '../../lib/calc/controles-patrimonio.js';
 import {caminhoManutencao} from '../../lib/calc/navegacao-patrimonio.js';
 import CadastroEquipamento from './CadastroEquipamento.jsx';
@@ -123,6 +123,7 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
   const [vinculo, setVinculo] = useState(podeVerBem && inicial?.vinculo || 'todos'), [pagina, setPagina] = useState(inicial?.pagina || 1), [relatorio, setRelatorio] = useState(null);
   const crlvDoVeiculo = useCRLVPatrimonio({ tipo, ativos, sessao, carregando, erro });
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [grupo, setGrupo] = useState('todos');
   // O retorno já inicializou a lista e o foco. Descartar o estado dessa entrada
   // impede que um recarregamento recupere uma busca que o usuário já limpou.
   useEffect(() => {
@@ -153,7 +154,7 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
     if (tipoAnterior.current === tipo) return;
     tipoAnterior.current = tipo;
     restaurar.current = null;
-    setBusca(''); setVinculo('todos'); setPagina(1); setRelatorio(null);
+    setBusca(''); setVinculo('todos'); setGrupo('todos'); setPagina(1); setRelatorio(null);
   }, [tipo]);
 
   const equipamentos = useMemo(() => {
@@ -162,13 +163,17 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
     return equipamentosComBens(fichas, aoVerBem ? visiveis : [], setores, vinculos, tipo);
   }, [ativos, bens, setores, pessoas, vinculos, tipo, aoVerBem, maquinas, podeVerBem]);
   const todos = equipamentos.filter(item => item.tipo === tipo);
-  const lista = useMemo(() => filtrarEquipamentos(equipamentos, { tipo, busca, vinculo }).filter(item=>!itemId||item.id===itemId), [equipamentos, tipo, busca, vinculo,itemId]);
+  const lista = useMemo(() => {
+    const filtrados = filtrarEquipamentos(equipamentos, { tipo, busca, vinculo }).filter(item=>(!itemId||item.id===itemId) && (maquinas || grupo==='todos' || grupoVeiculo(item)===grupo));
+    return maquinas ? filtrados : ordenarVeiculos(filtrados);
+  }, [equipamentos, tipo, busca, vinculo,itemId,maquinas,grupo]);
   const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA)), atual = Math.min(pagina, paginas);
   const recorte = lista.slice((atual - 1) * POR_PAGINA, atual * POR_PAGINA);
-  const comFiltro = Boolean(busca.trim()) || vinculo !== 'todos' || Boolean(itemId);
-  const limpar = () => { setBusca('');setVinculo('todos');setPagina(1);if(itemId)setParams(p=>{const n=new URLSearchParams(p);n.delete('item');return n;},{replace:true}); };
+  const comFiltro = Boolean(busca.trim()) || vinculo !== 'todos' || Boolean(itemId) || grupo !== 'todos';
+  const limpar = () => { setBusca('');setVinculo('todos');setGrupo('todos');setPagina(1);if(itemId)setParams(p=>{const n=new URLSearchParams(p);n.delete('item');return n;},{replace:true}); };
   const abrirRelatorio = () => setRelatorio({
     itens: lista, busca: busca.trim(), filtro: vinculo === 'todos' ? 'Todos' : vinculo === 'vinculado' ? 'Com ficha no inventário' : 'Sem vínculo confirmado',
+    grupo: maquinas ? '' : grupo==='todos' ? 'Todos os tipos' : GRUPOS_VEICULOS[grupo],
     em: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
   });
 
@@ -211,7 +216,7 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
       <button className="btn-primary" onClick={() => window.print()}><Printer size={18}/>Imprimir / salvar PDF</button>
       <p>Escolha “Salvar como PDF” na impressão. O relatório inclui todos os registros da busca e do filtro.</p>
     </div>
-    <header className="pat-report-title"><span>IMPRESILK · PATRIMÔNIO</span><h1>{meta.titulo}</h1><p>Base compartilhada com Manutenções · {relatorio.itens.length} {relatorio.itens.length === 1 ? 'registro' : 'registros'}</p><p>Emitido em {relatorio.em} · Filtro: {relatorio.filtro}{relatorio.busca ? ` · Busca: ${relatorio.busca}` : ''}</p></header>
+    <header className="pat-report-title"><span>IMPRESILK · PATRIMÔNIO</span><h1>{meta.titulo}</h1><p>Base compartilhada com Manutenções · {relatorio.itens.length} {relatorio.itens.length === 1 ? 'registro' : 'registros'}</p><p>Emitido em {relatorio.em} · Filtro: {relatorio.filtro}{relatorio.grupo ? ` · ${relatorio.grupo}` : ''}{relatorio.busca ? ` · Busca: ${relatorio.busca}` : ''}</p></header>
     <div className="pat-table-wrap"><table className="pat-table pat-equip-table"><thead><tr><th>Equipamento / atualização</th><th>{meta.identificacao} / modelo</th><th>Setor</th><th>Responsável</th><th>Inventário</th></tr></thead>
       <tbody>{relatorio.itens.map(item => <tr key={item.id}><td><strong>{item.nome || 'Sem nome'}</strong>
         {!maquinas && <AnoVeiculo ano={item.especificacao?.ano}/>}
@@ -222,7 +227,7 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
 
   return <section className={`pat-equipamentos${maquinas ? ' pat-maquinas' : ''}`} aria-label={meta.titulo}>
     <div className="pat-list-heading">
-      <div className="pat-equip-title"><span aria-hidden="true"><Icone size={23}/></span><div><h2>{meta.titulo}{maquinas && ativos && <span>{lista.length}</span>}</h2>{!maquinas && <p>Todos os equipamentos desta área, com ou sem dados técnicos complementares.</p>}</div></div>
+      <div className="pat-equip-title"><span aria-hidden="true"><Icone size={23}/></span><div><h2>{meta.titulo}{maquinas && ativos && <span>{lista.length}</span>}</h2>{!maquinas && <p>Frota organizada por motos, carros e caminhões.</p>}</div></div>
       <div className="pat-actions">
         {maquinas && <Link id="pat-central-manuais" className="btn-outline" to={caminhoManualMaquina()} onClick={e => guardarPosicao(e)}><BookOpen size={17} aria-hidden="true"/>Central de manuais</Link>}
         <button className="btn-ghost" onClick={carregar} disabled={carregando} aria-label={`Atualizar ${meta.titulo.toLowerCase()}`} title="Atualizar cadastros"><RefreshCw size={17}/></button>
@@ -232,6 +237,11 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
     </div>
     {form&&<div ref={cadastroRef} tabIndex={-1} className="pat-equip-form"><CadastroEquipamento key={form.id||form.cadastroId} inicial={form} setores={setores} bensLivres={bensParaFicha(bens,ativos||[],form.id||form.cadastroId)} bemAtual={form.id?vinculoDoEquipamento(form,bens).bem:null} aoFechar={fecharFormulario} aoConcluir={async()=>{fecharFormulario();setMensagem('');await carregar();aoMudarVinculo?.();}} aoDesvincular={async()=>{fecharFormulario();await carregar();aoMudarVinculo?.();setMensagem('Vínculo desfeito. O bem e a ficha continuam cadastrados.');}}/></div>}
     {!maquinas && <p className="pat-equip-shared"><Link2 size={16} aria-hidden="true"/><span><strong>Um cadastro por equipamento.</strong> Bens do inventário aparecem aqui ao escolher a área. Complete os dados técnicos no próprio bem quando precisar de manutenção.</span></p>}
+    {!maquinas && <div className="pat-frota-tipos" role="group" aria-label="Tipo de veículo">{[['todos','Todos'],...Object.entries(GRUPOS_VEICULOS)].map(([id,rotulo]) => {
+      const quantidade=id==='todos'?todos.length:todos.filter(item=>grupoVeiculo(item)===id).length;
+      if(id==='conferir' && !quantidade)return null;
+      return <button key={id} type="button" className="btn-outline" aria-pressed={grupo===id} onClick={()=>{setGrupo(id);setPagina(1);}}>{rotulo}<span>{quantidade}</span></button>;
+    })}</div>}
     <div className={`pat-equip-tools${maquinas && !podeVerBem ? ' pat-maq-so-busca' : ''}`}>
       <div className="pat-search"><Search size={18} aria-hidden="true"/><input ref={buscaRef} className="input" aria-label={`Buscar ${meta.titulo.toLowerCase()}`} placeholder={tipo === 'veiculo' ? 'Nome, placa, modelo, setor ou responsável…' : podeVerBem ? 'Nome, modelo, série, etiqueta, setor ou responsável…' : 'Nome, modelo, série, setor ou responsável…'} value={busca} onChange={e => { setBusca(e.target.value);setPagina(1); }}/>{busca && <button type="button" aria-label="Limpar busca" onClick={() => { setBusca('');setPagina(1); }}><X size={16}/></button>}</div>
       {maquinas && podeVerBem && <button type="button" className="btn-outline pat-maq-filtros" aria-expanded={filtrosAbertos}
@@ -249,7 +259,9 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
         <CartaoMaquina key={item.id} item={item} consulta={{busca, vinculo, pagina:atual}} fotos={fotos} revisaoFotos={revisaoFotos}
           aoVerBem={podeVerBem ? aoVerBem : null} aoEditar={gerenciar ? editar : null} carregando={carregando} aoAbrirManual={guardarPosicao}/>
       )}</div> : <div className="pat-table-wrap"><table className="pat-table pat-equip-table"><thead><tr><th>Equipamento</th><th>{meta.identificacao} / modelo</th><th>Setor</th><th>Responsável</th><th>Inventário</th>{gerenciar && <th>Manutenção</th>}</tr></thead>
-        <tbody>{recorte.map(item => <tr key={item.id}>
+        <tbody>{recorte.map((item,index) => [
+          (index===0 || grupoVeiculo(recorte[index-1])!==grupoVeiculo(item)) && <tr key={`grupo-${grupoVeiculo(item)}`} className="pat-frota-grupo"><th colSpan={gerenciar?6:5} scope="rowgroup">{GRUPOS_VEICULOS[grupoVeiculo(item)]}</th></tr>,
+          <tr key={item.id}>
           <td data-label="Equipamento"><strong className="pat-equip-name">{item.nome || 'Sem nome'}</strong>
             <AnoVeiculo ano={item.especificacao?.ano}/>
             <IndicadorCRLV situacao={crlvDoVeiculo(item)}/>
@@ -258,7 +270,7 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
           <td data-label="Setor">{item.setor || 'Não informado'}</td><td data-label="Responsável">{item.responsavel || 'Não informado'}</td>
           <td data-label="Inventário">{item.bem && aoVerBem ? <button className="pat-equip-inventory" onClick={() => aoVerBem(item.bem)} aria-label={`Ver ficha de ${item.nome} no inventário`}><Link2 size={14}/>{rotuloVinculo(item)}</button> : <span className={item.vinculo === 'conflito' ? 'pat-equip-conflict' : 'pat-equip-unlinked'}>{rotuloVinculo(item)}</span>}{item.bem?.situacao === 'baixado' && <small>Baixado no inventário</small>}</td>
           {gerenciar && <td data-label="Manutenção">{item.somenteBem?<button className="btn-outline" onClick={()=>aoVerBem?.(item.bem)}>Completar dados técnicos</button>:<><button className="btn-ghost" aria-label={`Editar cadastro de ${item.nome}`} onClick={()=>editar(item.id)} disabled={carregando}><Pencil size={14}/>Editar</button><Link className="pat-equip-manage" to={caminhoManutencao({item:item.id})} aria-label={`Abrir ${item.nome} em Manutenções`}>Abrir ficha<ArrowUpRight size={15}/></Link></>}</td>}
-        </tr>)}</tbody>
+        </tr>])}</tbody>
       </table></div>}
       <div className="pat-pagination"><span>{(atual - 1) * POR_PAGINA + 1}–{Math.min(atual * POR_PAGINA, lista.length)} de {lista.length}</span><div><button className="btn-outline" disabled={atual === 1} onClick={() => setPagina(atual - 1)} aria-label="Página anterior"><ChevronLeft size={17}/></button><span>{atual} / {paginas}</span><button className="btn-outline" disabled={atual === paginas} onClick={() => setPagina(atual + 1)} aria-label="Próxima página"><ChevronRight size={17}/></button></div></div>
     </>}

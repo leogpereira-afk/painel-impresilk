@@ -65,7 +65,8 @@ export function validarCRLV(ficha, itens, hoje, dataValida) {
   const senatran = /^CRLV(?:-e)? (20\d{2}) (?:conferido|verificado) na Senatran\.?$/i.exec(resultado);
   const dataConsulta = `${dia}/${mes}/${anoConsulta}`;
   const portalMG = nota === `Consulta de ${dataConsulta}. CRLV ${atual} conferido no Portal MG.`;
-  const origem = portalMG ? 'Portal MG' : senatran?.[1] === atual ? 'Senatran' : '';
+  const apresentado = nota === `Consulta de ${dataConsulta}. CRLV ${atual} conferido no documento apresentado.`;
+  const origem = apresentado ? 'Documento apresentado' : portalMG ? 'Portal MG' : senatran?.[1] === atual ? 'Senatran' : '';
   if (item.estado !== 'ativo' || ano !== atual || !origem
     || /\bpendentes?\b/i.test(item.nome) || /\b(?:licenciamento|crlv(?:-e)?)\s+20\d{2}\s+pendente\b/i.test(observacao)) return conferir(`CRLV ${atual} sem confirmação.`);
   if (item.temArquivo !== true && !(Array.isArray(item.anexos) && item.anexos.length) && !arquivoCRLVNoDrive(item)) return conferir('Sem arquivo do CRLV.');

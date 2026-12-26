@@ -1,3 +1,7 @@
+## Patrimônio · Organização da frota · codex · 26/12/2026
+
+Pedido do dono nesta conversa: organizar motos, carros e caminhões, conciliar o Uno duplicado e atualizar documentos e situação. Escopo isolado no Patrimônio, preservando o trabalho do Comercial e de Segurança. Documentos e dados reais ficam fora do repositório.
+
 ## Segurança · CORS das portas principais · cursor · 25/12/2026
 
 Trabalho em paralelo, pedido pelo dono, sem tomar a vez do Comercial. Substituir o CORS aberto (`Access-Control-Allow-Origin: *`) de `painel-dados`, `painel-comercial`, `painel-cache` e `acesso-entrar` pela allowlist dinâmica das origens oficiais. Chamadas sem header `Origin` seguem aceitas. Sem merge, sem publicação e sem alteração de dados.

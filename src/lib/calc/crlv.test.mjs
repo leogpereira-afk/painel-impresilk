@@ -136,3 +136,17 @@ test('Portal MG exige a redação confirmada, data, exercício, vínculo, placa 
     assert.doesNotMatch(sinal.motivo, /Portal MG/);
   }
 });
+
+test('documento apresentado registra a origem real e mantém as exigências de arquivo, data e vínculo', () => {
+  const observacao = 'Consulta de 17/12/2026. CRLV 2026 conferido no documento apresentado.';
+  const item = { ...crlv, observacao };
+  const esperado = { nivel: 'conferido', ano: '2026', documentoId: crlv.id, motivo: 'Documento apresentado · 17/12/2026' };
+  assert.deepEqual(situacaoCRLV(ficha, [item], hoje), esperado);
+  assert.deepEqual(indicadoresCRLV([ficha], { itens: [item], bens: [ficha] }, hoje).get(ficha.id), esperado);
+  for (const alteracao of [
+    { observacao: observacao.replace('conferido', 'não conferido') },
+    { observacao: observacao.replace('17/12', '18/12') },
+    { observacao: observacao + '\nLicenciamento 2026 pendente.' },
+    { ativoIds: ['outra-ficha'] }, { identificacao: 'EXE1B23' }, { linkOficial: '' }, { estado: 'cancelado' },
+  ]) assert.equal(situacaoCRLV(ficha, [{ ...item, ...alteracao }], hoje).nivel, 'conferir');
+});

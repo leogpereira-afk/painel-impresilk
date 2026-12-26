@@ -120,3 +120,10 @@
   .pat-maquinas .pat-actions .btn-outline,.pat-maquinas .pat-actions .btn-primary { flex: 1 1 auto }
   .pat-maquinas .pat-pagination { flex-wrap: wrap; gap: 6px }
 }
+
+.pat-frota-tipos { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+.pat-frota-tipos button { min-height:44px; gap:8px; }
+.pat-frota-tipos button[aria-pressed="true"] { color:var(--pat-azul,#2645a5); background:var(--pat-bg,#eef3ff); border-color:currentColor; font-weight:700; }
+.pat-frota-tipos span { font-size:12px; padding:2px 7px; border-radius:20px; background:rgba(100,116,139,.12); }
+.pat-equip-table .pat-frota-grupo th { padding:12px 14px; text-align:left; font-size:14px; background:rgba(100,116,139,.08); }
+@media(max-width:700px) { .pat-equip-table .pat-frota-grupo { display:block; } .pat-equip-table .pat-frota-grupo th { display:block; } .pat-frota-tipos { gap:6px; } }

@@ -68,3 +68,16 @@ test('plano do vínculo: ficha ligada mantém, bem existente só liga, etiqueta 
   // Sem escolha não cria etiqueta: o formulário exige a escolha e, se ela faltar, nada vai ao inventário.
   assert.deepEqual(planoVinculoBem({}), { acao: 'nenhum', bemId: undefined });
 });
+
+
+test('tipos da frota distinguem motos, picapes e caminhões sem unir bens', async () => {
+  const {grupoVeiculo, ordenarVeiculos} = await import('./equipamentos-patrimonio.js');
+  assert.equal(grupoVeiculo({categoria:'Utilitário / picape', nome:'Veículo exemplo'}), 'carros');
+  assert.equal(grupoVeiculo({categoria:'Motocicleta', nome:'Exemplo'}), 'motos');
+  assert.equal(grupoVeiculo({nome:'Moto 1', modelo:'Honda CG 160 Fan'}), 'motos');
+  assert.equal(grupoVeiculo({nome:'Caminhão 2', modelo:'Iveco Daily'}), 'caminhoes');
+  assert.equal(grupoVeiculo({nome:'Sem identificação'}), 'conferir');
+  const itens = [{id:'a',nome:'Uno'},{id:'b',nome:'Uno'},{id:'c',nome:'Moto 1'}];
+  assert.deepEqual(ordenarVeiculos(itens).map(i=>i.id), ['c','a','b']);
+  assert.equal(itens[0].id,'a');
+});
