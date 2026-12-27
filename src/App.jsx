@@ -29,6 +29,7 @@ import Login from "./pages/Login.jsx";
 const OrganogramaVivo = lazy(() => import("./pages/OrganogramaVivo.jsx"));
 const Financeiro = lazy(() => import("./pages/Financeiro.jsx"));
 const Fiscal = lazy(() => import("./pages/Fiscal.jsx"));
+const Fabrica3D = lazy(() => import("./pages/Fabrica3D.jsx"));
 const MeuEmail = lazy(() => import("./pages/MeuEmail.jsx"));
 const CentralComercial = lazy(() => import("./pages/CentralComercial.jsx"));
 const FerramentaBrief = lazy(() => import("./pages/FerramentaBrief.jsx"));
@@ -133,6 +134,15 @@ export default function App() {
         </GuardaDeRota>
       </Layout>
     );
+  }
+
+  if (/^\/fabrica-3d\/?$/.test(location.pathname)) {
+    if (!ehDirecao(sessao)) return <Layout sessao={sessao}><SemAcesso /></Layout>;
+    return <GuardaDeRota chave={location.key}>
+      <Suspense fallback={<p role="status" className="p-6">Abrindo a Fábrica 3D…</p>}>
+        <Fabrica3D key={sessao.usuario + location.key} usuario={sessao.usuario} />
+      </Suspense>
+    </GuardaDeRota>;
   }
 
   return (

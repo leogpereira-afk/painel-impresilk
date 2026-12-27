@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Link,NavLink,useLocation,useMatch} from 'react-router-dom';
-import {Menu,X,LogOut,ChevronRight,ArrowUpRight,Settings,ArrowLeft,Network,ReceiptText,ShoppingBag} from 'lucide-react';
+import {Box,Menu,X,LogOut,ChevronRight,ArrowUpRight,Settings,ArrowLeft,Network,ReceiptText,ShoppingBag} from 'lucide-react';
 import {podeAbrir,ehDirecao} from '../lib/sessao.js';
 import {SISTEMAS,ENDERECO_DIRETO} from '../lib/sistemas.js';
 import {destinoPatrimonio} from '../lib/calc/navegacao-patrimonio.js';
@@ -101,7 +101,14 @@ export default function CentralShell({children,sessao,aoSair,controles}) {
 
     </aside>
     <div ref={conteudoRef} className="review-main">
-      <header className="review-top sem-impressao"><div><button type="button" className="review-desktop-toggle" aria-label={recolhida?'Expandir lateral':'Recolher lateral'} title={recolhida?'Expandir lateral':'Recolher lateral'} aria-expanded={!recolhida} aria-controls="menu-painel" onClick={()=>setRecolhida(v=>!v)}><Menu size={20}/></button><button ref={abrirRef} className="review-menu-toggle" aria-expanded={menu} aria-controls="menu-painel" aria-label={menu?'Fechar navegação':'Abrir navegação'} onClick={()=>setMenu(!menu)}>{menu?<X size={22}/>:<Menu size={22}/>}</button><Link to="/">Painel de Gestão</Link><ChevronRight size={12}/><span>{titulo}</span></div><div className="review-controls">{review && <b>Prévia local · dados fictícios</b>}{controles}<div className="review-account"><Link to="/acessos" className={`review-settings ${naCentral?'selected':''}`} aria-current={naCentral?'page':undefined} aria-label="Sistemas e configurações" title="Sistemas e configurações"><Settings size={18} aria-hidden="true"/><span>Sistemas e configurações</span></Link><Link to="/minha-conta" className="review-user"><span className="review-avatar">{(sessao?.nome || 'DE').slice(0,2).toUpperCase()}</span><div>{sessao?.nome || 'Conta de demonstração'}<small>{ehDirecao(sessao)?'Direção':'Acesso da equipe'}</small></div></Link>
+      <header className="review-top sem-impressao"><div><button type="button" className="review-desktop-toggle" aria-label={recolhida?'Expandir lateral':'Recolher lateral'} title={recolhida?'Expandir lateral':'Recolher lateral'} aria-expanded={!recolhida} aria-controls="menu-painel" onClick={()=>setRecolhida(v=>!v)}><Menu size={20}/></button><button ref={abrirRef} className="review-menu-toggle" aria-expanded={menu} aria-controls="menu-painel" aria-label={menu?'Fechar navegação':'Abrir navegação'} onClick={()=>setMenu(!menu)}>{menu?<X size={22}/>:<Menu size={22}/>}</button><Link to="/">Painel de Gestão</Link><ChevronRight size={12}/><span>{titulo}</span></div>
+        {ehDirecao(sessao) && !sessao.trocarSenha && location.pathname !== '/fabrica-3d' &&
+          <Link className="review-fabrica" to="/fabrica-3d"
+            state={{origemFabrica: location.pathname + location.search + location.hash}}>
+            <Box aria-hidden="true" size={19} strokeWidth={1.8}/>
+            <span>Fábrica 3D</span>
+          </Link>}
+        <div className="review-controls">{review && <b>Prévia local · dados fictícios</b>}{controles}<div className="review-account"><Link to="/acessos" className={`review-settings ${naCentral?'selected':''}`} aria-current={naCentral?'page':undefined} aria-label="Sistemas e configurações" title="Sistemas e configurações"><Settings size={18} aria-hidden="true"/><span>Sistemas e configurações</span></Link><Link to="/minha-conta" className="review-user"><span className="review-avatar">{(sessao?.nome || 'DE').slice(0,2).toUpperCase()}</span><div>{sessao?.nome || 'Conta de demonstração'}<small>{ehDirecao(sessao)?'Direção':'Acesso da equipe'}</small></div></Link>
       {review ? <Link className="review-logout" to="/entrada"><LogOut size={17}/>Ver tela de entrada</Link> : <button className="review-logout" onClick={aoSair}><LogOut size={17}/>Sair do Painel</button>}</div></div></header>
       <main id="conteudo-painel" tabIndex={-1} className="review-content">
         {location.state?.origemComercial===true&&podeAbrir('orcamentos',sessao)&&['/calendario-empresa','/agenda','/reunioes','/compromissos','/contas-atrasadas'].includes(location.pathname)&&<Link className="com-return sem-impressao" to={`/comercial?${new URLSearchParams(location.state.filtrosComercial||'').toString()}`}><ArrowLeft size={16} aria-hidden="true"/>Voltar ao Comercial</Link>}

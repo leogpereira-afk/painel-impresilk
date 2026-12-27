@@ -112,3 +112,53 @@ html.dark .review-sidebar summary:focus-visible{outline-color:#9ba1f6}
 .com-return{display:inline-flex;align-items:center;gap:7px;min-height:42px;margin:0 0 10px;padding:6px 10px;border:1px solid var(--hairline);border-radius:8px;color:var(--text);background:var(--surface);font-size:13px;font-weight:600}
 
 .review-desktop-toggle{display:none;padding:8px;border-radius:8px;min-width:36px;min-height:36px}.review-desktop-toggle:focus-visible{outline:2px solid #3840e8;outline-offset:2px}@media(min-width:901px){.review-desktop-toggle{display:inline-flex;align-items:center;justify-content:center}.review-shell.lateral-recolhida{grid-template-columns:minmax(0,1fr)}.lateral-recolhida .review-sidebar{display:none}}
+
+/* A navegação da fábrica é independente da largura ou do estado da lateral. */
+.review-top .review-fabrica {
+  margin-inline-start:auto;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  color:white;background:#086b68;border:1px solid #075e5e;border-radius:10px;
+  min-height:40px;padding:8px 15px;white-space:nowrap;font-size:13px;font-weight:650;
+  text-decoration:none;line-height:1.25;box-shadow:0 2px 3px #073e5212;
+}
+.review-top .review-fabrica:hover {background:#055452}
+.review-top .review-fabrica:focus-visible {outline:3px solid #2563eb;outline-offset:3px}
+.review-top .review-fabrica svg {color:#a5f3e6}
+html.dark .review-top .review-fabrica {background:#9aebe0;border-color:#7dd8cd;color:#10383f}
+html.dark .review-top .review-fabrica svg {color:inherit}
+html.dark .review-top .review-fabrica:hover {background:#c2f8f2}
+.review-top:has(.review-fabrica) >div:first-child {min-width:0}
+.review-top:has(.review-fabrica) .review-user>div {max-width:180px}
+.review-top:has(.review-fabrica) >div:first-child>a {white-space:nowrap}
+.review-top:has(.review-fabrica) >div:first-child>span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:1660px) {
+  /* O aviso fixo de simulação já está acima do cabeçalho. */
+  .review-shell .review-top:has(.review-fabrica) .review-controls>b {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0}
+}
+@media(max-width:1390px) {
+  .review-shell .review-top:has(.review-fabrica) {gap:12px;padding-inline:15px}
+  .review-top:has(.review-fabrica) .review-settings span,
+  .review-top:has(.review-fabrica) .review-user>div {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .review-top:has(.review-fabrica) .review-account {gap:6px}
+}
+@media(max-width:1120px) {
+  .review-shell .review-top:has(.review-fabrica){gap:8px;padding-inline:10px;flex-wrap:wrap}
+  .review-top:has(.review-fabrica) .review-controls{gap:5px}
+  .review-top:has(.review-fabrica) .review-account {padding-left:5px;gap:4px}
+  .review-top .review-fabrica{min-height:42px;padding:8px 12px}
+}
+@media(max-width:720px) {
+  .review-shell .review-top:has(.review-fabrica){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px}
+  .review-shell .review-top:has(.review-fabrica) .review-controls{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;width:100%;margin:0;gap:3px}
+  .review-shell .review-top:has(.review-fabrica) .review-account{flex:none;border:0;padding:0;margin-left:auto}
+  .review-shell .review-top:has(.review-fabrica) .review-account .review-logout{font-size:11px;gap:5px;padding-inline:5px}
+  .review-top .review-fabrica{min-height:44px;font-size:13px;padding-inline:13px;gap:7px}
+}
+@media(min-width:901px) {
+  /* O relógio de sincronização e nomes longos podem ocupar uma segunda linha. */
+  .review-top:has(.review-fabrica)>div:first-child {min-width:min-content}
+}
+@media(min-width:1391px) and (max-width:1599px) {
+  .review-top:has(.review-fabrica) .review-controls:has(>span svg) .review-user>div {
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
+  }
+}

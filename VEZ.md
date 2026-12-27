@@ -1,3 +1,7 @@
+## Processos ao Vivo · Fábrica 3D · codex · 27/12/2026
+
+Publicação aprovada pelo dono. Atalho no cabeçalho, retorno à origem e visualização das trilhas na conta titular da Direção. Pacote privado fora do Pages e do Git, entregue apenas após validação da sessão. Sem novas concessões, alterações no PCP ou mudanças nos trabalhos em paralelo.
+
 ## Patrimônio · Organização da frota · codex · 26/12/2026
 
 Pedido do dono nesta conversa: organizar motos, carros e caminhões, conciliar o Uno duplicado e atualizar documentos e situação. Escopo isolado no Patrimônio, preservando o trabalho do Comercial e de Segurança. Documentos e dados reais ficam fora do repositório.
