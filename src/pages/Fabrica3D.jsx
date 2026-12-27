@@ -5,6 +5,7 @@ import { API } from '../lib/api.js';
 import { comCracha } from '../lib/sessao.js';
 import { abrirPacote, destinoPainel, estadoFabrica } from '../lib/fabrica-3d.mjs';
 import { referenciasDaFabrica, referenciaPermitida } from '../lib/fabrica-referencias.mjs';
+import { canalOperacional } from '../lib/fabrica-operacao.mjs';
 import { canalDaEquipe } from '../lib/fabrica-equipe.mjs';
 import FabricaApoio from './FabricaApoio.jsx';
 import { pedidoDeMapa } from '../lib/fabrica-mapa.mjs';
@@ -57,6 +58,10 @@ export default function Fabrica3D({ usuario, treino }) {
 
   useEffect(() => {
     const equipe=treino ? null : canalDaEquipe(opcoes=>comCracha(API + '/painel-organograma',opcoes));
+    const operacao=treino ? null : canalOperacional(
+      signal=>comCracha(API + '/painel-fabrica-operacao',{cache:'no-store',signal}),
+      ()=>{ mostrar(''); avisar('A consulta expirou. Confira sua sessão no Painel.'); }
+    );
     function receber(evento) {
       const origem = quadro.current?.contentWindow;
       if (!origem || evento.source !== origem || evento.origin !== 'null') return;
@@ -66,6 +71,10 @@ export default function Fabrica3D({ usuario, treino }) {
         navigate(destino,{replace:true});
       } else if (treino) {
         return;
+      } else if (msg?.tipo === 'impresilk:fabrica:operacao') {
+        if (evento.ports?.length===1) void operacao.atender(evento.ports[0]);
+      } else if (msg?.tipo === 'impresilk:fabrica:referencia') {
+        operacao.visitar(msg.pagina);
       } else if (msg?.tipo === 'impresilk:fabrica:equipe') {
         if (evento.ports?.length===1) void equipe.atender(evento.ports[0]);
       } else if (msg?.tipo === 'impresilk:fabrica:perfil') {
@@ -87,7 +96,7 @@ export default function Fabrica3D({ usuario, treino }) {
       }
     }
     window.addEventListener('message', receber);
-    return () => { equipe?.fechar(); window.removeEventListener('message', receber); };
+    return () => { equipe?.fechar(); operacao?.fechar(); window.removeEventListener('message', receber); };
   },[cofre,navigate,destino,treino]);
 
   if (documento) return <><iframe title="Fábrica 3D" ref={quadro} srcDoc={documento}

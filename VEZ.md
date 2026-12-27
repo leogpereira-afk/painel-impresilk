@@ -1,3 +1,7 @@
+## Processos ao Vivo · Consulta operacional da Fábrica 3D · codex · 27/12/2026
+
+Publicação autorizada pelo dono. Oferecer à Direção uma consulta em leitura, isolada do treinamento e sem alteração do PCP. Preservar permissões, documentos e dados em ambiente privado. Diferenciar registros efetivos, cadastros e simulação.
+
 ## Processos ao Vivo · Treino da equipe e frota · codex · 27/12/2026
 
 Autorização do dono para mostrar a Fábrica 3D a um grupo definido. O servidor confere conta, pessoa e setor. Entrega privada de um simulador de ensino separado, com os pisos de produção, máquinas, peças e frota. Preservar o pacote completo da Direção e as permissões do RH. Nenhuma alteração de senha ou permissão de outros sistemas.
