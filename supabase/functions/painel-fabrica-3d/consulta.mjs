@@ -1,4 +1,4 @@
-// Leitura da versão aprovada. Não aceita parâmetros de caminho, de pessoa ou de O.S.
+// Versão fixa e consulta privada individual. A URL não leva identificadores.
 export async function titularAtivo(sb, sessao, titular) {
   if (!titular || sessao?.master !== true || sessao.sub !== titular || sessao.trocarSenha ||
       !Number.isFinite(sessao.exp) || sessao.exp <= Date.now()/1000 ||
@@ -23,7 +23,7 @@ export async function titularAtivo(sb, sessao, titular) {
     && sessao.exp > Date.now()/1000;
 }
 
-export async function atenderFabrica(req, { autenticar, autorizado, obter, versao }) {
+export async function atenderFabrica(req, { autenticar, autorizado, obter, versao, perfil }) {
   const origem = 'https://leogpereira-afk.github.io';
   const headers = {
     'Cache-Control':'private, no-store, max-age=0',
@@ -31,7 +31,7 @@ export async function atenderFabrica(req, { autenticar, autorizado, obter, versa
     'X-Content-Type-Options':'nosniff',
     'Content-Security-Policy':"default-src 'none'; sandbox",
     'Access-Control-Allow-Methods':'GET, OPTIONS',
-    'Access-Control-Allow-Headers':'authorization, content-type',
+    'Access-Control-Allow-Headers':'authorization, content-type, x-ficha-rh',
   };
   const erro = (status, mensagem) => Response.json({erro:mensagem,...(status===401 ? {semSessao:true} : {})},{headers,status});
   if (req.headers.has('origin')) {
@@ -45,6 +45,14 @@ export async function atenderFabrica(req, { autenticar, autorizado, obter, versa
     if (!sessao?.sub || !Number.isFinite(sessao.exp) || sessao.exp <= Date.now()/1000)
       return erro(401,'Entre no Painel para abrir a Fábrica 3D.');
     if (!await autorizado(sessao)) return erro(403,'Acesso restrito à Direção.');
+    if (req.headers.has('x-ficha-rh')) {
+      const chave=req.headers.get('x-ficha-rh');
+      if (!/^[a-f0-9]{24}$/.test(chave)||!perfil) return erro(403,'Ficha indisponível.');
+      headers.Vary+=', x-ficha-rh';
+      const ficha=await perfil(sessao,chave);
+      if (!ficha||!await autorizado(sessao)) return erro(403,'Acesso restrito à administração do RH.');
+      return Response.json(ficha,{headers});
+    }
     const pacote = await obter();
     if (pacote?.size !== versao.bytes) throw Error('Pacote incompleto');
     const dados = await pacote.arrayBuffer();

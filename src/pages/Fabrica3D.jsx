@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Box, ArrowLeft } from 'lucide-react';
 import { API } from '../lib/api.js';
 import { comCracha } from '../lib/sessao.js';
 import { abrirPacote, destinoPainel, estadoFabrica } from '../lib/fabrica-3d.mjs';
 import { referenciasDaFabrica, referenciaPermitida } from '../lib/fabrica-referencias.mjs';
+import { canalDaEquipe } from '../lib/fabrica-equipe.mjs';
+import FabricaApoio from './FabricaApoio.jsx';
+import { pedidoDeMapa } from '../lib/fabrica-mapa.mjs';
 import FabricaReferencia from './FabricaReferencia.jsx';
 
 export default function Fabrica3D({ usuario }) {
@@ -12,6 +15,8 @@ export default function Fabrica3D({ usuario }) {
   const navigate = useNavigate();
   const quadro = useRef(null);
   const referencias = useRef(new Map());
+  const [apoio, abrirApoio] = useState(null);
+  const fecharApoio = useCallback(()=>abrirApoio(null),[]);
   const [bem, consultar] = useState(null);
   const cofre = useMemo(() => estadoFabrica(usuario,key), [usuario,key]);
   const [documento, mostrar] = useState('');
@@ -46,6 +51,7 @@ export default function Fabrica3D({ usuario }) {
   },[cofre,tentativa]);
 
   useEffect(() => {
+    const equipe=canalDaEquipe(opcoes=>comCracha(API + '/painel-organograma',opcoes));
     function receber(evento) {
       const origem = quadro.current?.contentWindow;
       if (!origem || evento.source !== origem || evento.origin !== 'null') return;
@@ -53,6 +59,14 @@ export default function Fabrica3D({ usuario }) {
       if (msg?.tipo === 'impresilk:fabrica:voltar') {
         cofre.encerrar();
         navigate(destino,{replace:true});
+      } else if (msg?.tipo === 'impresilk:fabrica:equipe') {
+        if (evento.ports?.length===1) void equipe.atender(evento.ports[0]);
+      } else if (msg?.tipo === 'impresilk:fabrica:perfil') {
+        const ficha=equipe.perfil(msg.chave);
+        if (ficha) abrirApoio(ficha);
+      } else if (msg?.tipo === 'impresilk:fabrica:cidade') {
+        const pedido=pedidoDeMapa(msg.destino);
+        if (pedido) abrirApoio(pedido);
       } else if (msg?.tipo === 'impresilk:fabrica:foto') {
         const ref = referenciaPermitida(referencias.current,msg);
         if(ref?.foto) {
@@ -66,12 +80,13 @@ export default function Fabrica3D({ usuario }) {
       }
     }
     window.addEventListener('message', receber);
-    return () => window.removeEventListener('message', receber);
+    return () => { equipe.fechar(); window.removeEventListener('message', receber); };
   },[cofre,navigate,destino]);
 
   if (documento) return <><iframe title="Fábrica 3D" ref={quadro} srcDoc={documento}
     sandbox="allow-scripts allow-downloads allow-modals" referrerPolicy="no-referrer"
     style={{display:'block',border:0,width:'100%',height:'100dvh',background:'#f4f7f9'}} />
+    {apoio && <FabricaApoio key={apoio.chave||apoio.tipo+apoio.alvo} apoio={apoio} fechar={fecharApoio}/>}
     {bem && <FabricaReferencia key={bem.id} bem={bem} fechar={()=>consultar(null)}/>}</>;
   return <main className="grid min-h-screen place-items-center bg-slate-50 p-6 text-center text-slate-900">
     <section className="max-w-md">

@@ -1,3 +1,7 @@
+## Processos ao Vivo · Equipe e localização · codex · 27/12/2026
+
+Extensão do trabalho da Empresa Avatar a pedido do dono. Usar o quadro do RH e os setores do organograma em leitura. Fotos em memória somente na sessão autorizada. Incluir vista externa e acesso a rotas iniciadas pelo usuário, sem publicar cadastros, trajetos, fotos de pessoas ou registros de O.S. no repositório. Consulta individual de idade e situação dos documentos ocupacionais apenas para o titular com administração ativa do RH. Nenhum dado dessa consulta segue para a maquete. A instalação com guindauto e a conferência do Almoxarifado são atividades de treino no pacote privado. Não há comandos nos equipamentos nem gravações no PCP.
+
 ## Processos ao Vivo · Empresa Avatar · codex · 27/12/2026
 
 Atualização solicitada e publicação autorizada pelo dono. Preservar o atalho e o acesso da Direção. Entregar a maquete, a reprodução contínua e as jornadas por produto no pacote privado. As referências visuais usam a sessão do Painel e a consulta do Patrimônio, sem alterar registros. Testar a consulta do titular, a recusa sem acesso e o retorno ao Painel.
