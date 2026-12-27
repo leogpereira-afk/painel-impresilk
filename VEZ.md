@@ -1,3 +1,7 @@
+## Processos ao Vivo · Conferência numerada em 3D · codex · 27/12/2026
+
+Comparar veículos, guindauto e máquinas com as referências da empresa na visão da Direção. Preservar as permissões do inventário e o recorte das fotos de veículos. Apenas leitura.
+
 ## Processos ao Vivo · Produção por máquina e visor local · codex · 27/12/2026
 
 Continuação autorizada da consulta da Direção. Ligar a ficha de equipamento à leitura de saídas e materiais por O.S. Separar atividade visual de produção apontada. A janela ou gravação é escolhida pelo usuário, com vínculos em memória e sem transmissão de imagens ao servidor. Manter PCP, estoque, registros e permissões inalterados.
