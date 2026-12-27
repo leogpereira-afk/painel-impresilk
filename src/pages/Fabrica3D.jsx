@@ -4,11 +4,15 @@ import { Box, ArrowLeft } from 'lucide-react';
 import { API } from '../lib/api.js';
 import { comCracha } from '../lib/sessao.js';
 import { abrirPacote, destinoPainel, estadoFabrica } from '../lib/fabrica-3d.mjs';
+import { referenciasDaFabrica, referenciaPermitida } from '../lib/fabrica-referencias.mjs';
+import FabricaReferencia from './FabricaReferencia.jsx';
 
 export default function Fabrica3D({ usuario }) {
   const {key, state} = useLocation();
   const navigate = useNavigate();
   const quadro = useRef(null);
+  const referencias = useRef(new Map());
+  const [bem, consultar] = useState(null);
   const cofre = useMemo(() => estadoFabrica(usuario,key), [usuario,key]);
   const [documento, mostrar] = useState('');
   const [erro, avisar] = useState('');
@@ -28,7 +32,10 @@ export default function Fabrica3D({ usuario }) {
       try {
         const resposta = await comCracha(API + '/painel-fabrica-3d', {signal,cache:'no-store'});
         const html = await abrirPacote(resposta, atualizar);
-        if (!signal.aborted) mostrar(cofre.preparar(html));
+        if (!signal.aborted) {
+          referencias.current = referenciasDaFabrica(html);
+          mostrar(cofre.preparar(html));
+        }
       } catch {
         if (!signal.aborted || signal.reason === 'tempo')
           avisar('Não foi possível abrir a Fábrica 3D. Confira sua conexão e seu acesso ao Painel.');
@@ -46,6 +53,13 @@ export default function Fabrica3D({ usuario }) {
       if (msg?.tipo === 'impresilk:fabrica:voltar') {
         cofre.encerrar();
         navigate(destino,{replace:true});
+      } else if (msg?.tipo === 'impresilk:fabrica:foto') {
+        const ref = referenciaPermitida(referencias.current,msg);
+        if(ref?.foto) {
+          consultar(ref);
+          origem.postMessage({tipo:'impresilk:fabrica:foto-status',ok:true},'*');
+        }
+        else origem.postMessage({tipo:'impresilk:fabrica:foto-status',ok:false},'*');
       } else if (msg?.tipo === 'impresilk:fabrica:gravar') {
         try { cofre.gravar(msg); }
         catch { origem.postMessage({tipo:'impresilk:fabrica:falha'},'*'); }
@@ -55,9 +69,10 @@ export default function Fabrica3D({ usuario }) {
     return () => window.removeEventListener('message', receber);
   },[cofre,navigate,destino]);
 
-  if (documento) return <iframe title="Fábrica 3D" ref={quadro} srcDoc={documento}
+  if (documento) return <><iframe title="Fábrica 3D" ref={quadro} srcDoc={documento}
     sandbox="allow-scripts allow-downloads allow-modals" referrerPolicy="no-referrer"
-    style={{display:'block',border:0,width:'100%',height:'100dvh',background:'#f4f7f9'}} />;
+    style={{display:'block',border:0,width:'100%',height:'100dvh',background:'#f4f7f9'}} />
+    {bem && <FabricaReferencia key={bem.id} bem={bem} fechar={()=>consultar(null)}/>}</>;
   return <main className="grid min-h-screen place-items-center bg-slate-50 p-6 text-center text-slate-900">
     <section className="max-w-md">
       <Box size={42} className="mx-auto mb-4 text-teal-700" aria-hidden="true" />

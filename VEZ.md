@@ -1,3 +1,7 @@
+## Processos ao Vivo · Empresa Avatar · codex · 27/12/2026
+
+Atualização solicitada e publicação autorizada pelo dono. Preservar o atalho e o acesso da Direção. Entregar a maquete, a reprodução contínua e as jornadas por produto no pacote privado. As referências visuais usam a sessão do Painel e a consulta do Patrimônio, sem alterar registros. Testar a consulta do titular, a recusa sem acesso e o retorno ao Painel.
+
 ## Processos ao Vivo · Fábrica 3D · codex · 27/12/2026
 
 Publicação aprovada pelo dono. Atalho no cabeçalho, retorno à origem e visualização das trilhas na conta titular da Direção. Pacote privado fora do Pages e do Git, entregue apenas após validação da sessão. Sem novas concessões, alterações no PCP ou mudanças nos trabalhos em paralelo.
