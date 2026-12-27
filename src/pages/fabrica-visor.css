@@ -1,0 +1,23 @@
+.fv-eleven,.fv-mini{font:14px/1.48 system-ui,sans-serif;background:#f3f7fb;color:#14314b;border:1px solid #d6e3e8;box-shadow:0 16px 60px #082a4455}
+.fv-eleven{width:min(960px,96vw);max-height:94dvh;margin:auto;border-radius:19px;padding:clamp(12px,2vw,24px);overflow:auto;overscroll-behavior:contain}
+.fv-eleven::backdrop{background:#071e39bd}
+.fv-eleven h2,.fv-eleven h3{font-size:clamp(17px,3vw,22px);font-weight:750;margin:0}
+.fv-eleven small{font-size:12px;color:#426179}
+.fv-eleven header,.fv-eleven .fv-row,.fv-mini{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.fv-eleven header{padding-bottom:14px;border-bottom:1px solid #cfdee6}
+.fv-eleven header div{flex:1;min-width:152px}
+.fv-eleven section,.fv-eleven .fv-row,.fv-eleven p{margin:12px 0 0}
+.fv-eleven p{max-width:78ch}
+.fv-eleven :is(button,select),.fv-mini button{font:inherit;font-weight:650;background:white;border:1px solid #c3d3de;border-radius:11px;padding:9px 12px;cursor:pointer;max-width:100%;min-width:0}
+.fv-eleven button:disabled{opacity:.45}
+.fv-eleven .fv-main{background:#05746b;color:white}
+.fv-eleven .fv-stop,.fv-mini .fv-stop{color:#9b3128;background:#fff3ef;border-color:#e1b5ae}
+.fv-eleven .fv-view{margin:14px auto 0;position:relative;width:fit-content;max-width:100%;background:#102e47}
+.fv-eleven video{max-height:49dvh;width:auto;max-width:100%;display:block}
+.fv-eleven .fv-grid{position:absolute;inset:0;display:grid}
+.fv-eleven .fv-grid button{background:transparent;border-radius:0;border:1px solid #ffffff75;padding:3px;text-align:left;overflow:hidden;display:flex;align-items:flex-end}
+.fv-eleven .fv-grid button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #5aedda}
+.fv-eleven .fv-grid span{color:white;background:#0a2339e6;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;padding:1px 5px}
+.fv-eleven .fv-grid .fv-change{background:#007060}
+.fv-mini{position:fixed;bottom:9px;right:9px;max-width:95vw;padding:5px;z-index:2147483000;border-radius:14px;font-size:12px}
+@media(max-width:490px){.fv-eleven :is(button,select){font-size:12px;padding:8px}.fv-eleven .fv-grid span{font-size:10px}}

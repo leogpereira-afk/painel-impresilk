@@ -1,3 +1,7 @@
+## Processos ao Vivo · Produção por máquina e visor local · codex · 27/12/2026
+
+Continuação autorizada da consulta da Direção. Ligar a ficha de equipamento à leitura de saídas e materiais por O.S. Separar atividade visual de produção apontada. A janela ou gravação é escolhida pelo usuário, com vínculos em memória e sem transmissão de imagens ao servidor. Manter PCP, estoque, registros e permissões inalterados.
+
 ## Processos ao Vivo · Consulta operacional da Fábrica 3D · codex · 27/12/2026
 
 Publicação autorizada pelo dono. Oferecer à Direção uma consulta em leitura, isolada do treinamento e sem alteração do PCP. Preservar permissões, documentos e dados em ambiente privado. Diferenciar registros efetivos, cadastros e simulação.

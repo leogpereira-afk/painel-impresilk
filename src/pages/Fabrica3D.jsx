@@ -7,6 +7,8 @@ import { abrirPacote, destinoPainel, estadoFabrica } from '../lib/fabrica-3d.mjs
 import { referenciasDaFabrica, referenciaPermitida } from '../lib/fabrica-referencias.mjs';
 import { canalOperacional } from '../lib/fabrica-operacao.mjs';
 import { canalDaEquipe } from '../lib/fabrica-equipe.mjs';
+import FabricaVisor from './FabricaVisor.jsx';
+import {postosVisor} from '../lib/fabrica-visor.mjs';
 import FabricaApoio from './FabricaApoio.jsx';
 import { pedidoDeMapa } from '../lib/fabrica-mapa.mjs';
 import FabricaReferencia from './FabricaReferencia.jsx';
@@ -16,6 +18,9 @@ export default function Fabrica3D({ usuario, treino }) {
   const navigate = useNavigate();
   const quadro = useRef(null);
   const referencias = useRef(new Map());
+  const [visor, mostrarVisor] = useState(null);
+  const fecharVisor = useCallback(()=>mostrarVisor(null),[]);
+  const verFicha = useCallback(id=>quadro.current?.contentWindow?.postMessage({tipo:'impresilk:fabrica:posto-selecionado',id},'*'),[]);
   const [apoio, abrirApoio] = useState(null);
   const fecharApoio = useCallback(()=>abrirApoio(null),[]);
   const [bem, consultar] = useState(null);
@@ -73,6 +78,9 @@ export default function Fabrica3D({ usuario, treino }) {
         return;
       } else if (msg?.tipo === 'impresilk:fabrica:operacao') {
         if (evento.ports?.length===1) void operacao.atender(evento.ports[0]);
+      } else if (msg?.tipo === 'impresilk:fabrica:visor') {
+        const opcoes=postosVisor(msg);
+        if (opcoes.length) mostrarVisor({opcoes,alvo:opcoes.some(o=>o.id===msg.alvo)?msg.alvo:''});
       } else if (msg?.tipo === 'impresilk:fabrica:referencia') {
         operacao.visitar(msg.pagina);
       } else if (msg?.tipo === 'impresilk:fabrica:equipe') {
@@ -102,6 +110,7 @@ export default function Fabrica3D({ usuario, treino }) {
   if (documento) return <><iframe title="Fábrica 3D" ref={quadro} srcDoc={documento}
     sandbox={treino ? 'allow-scripts' : 'allow-scripts allow-downloads allow-modals'} referrerPolicy="no-referrer"
     style={{display:'block',border:0,width:'100%',height:'100dvh',background:'#f4f7f9'}} />
+    {visor && !treino && <FabricaVisor key={key} pedido={visor} verFicha={verFicha} encerrar={fecharVisor}/>}
     {apoio && <FabricaApoio key={apoio.chave||apoio.tipo+apoio.alvo} apoio={apoio} fechar={fecharApoio}/>}
     {bem && <FabricaReferencia key={bem.id} bem={bem} fechar={()=>consultar(null)}/>}</>;
   return <main className="grid min-h-screen place-items-center bg-slate-50 p-6 text-center text-slate-900">
