@@ -1,3 +1,7 @@
+## Processos ao Vivo · Ensino e revisão das jornadas · codex · 27/12/2026
+
+Revisão contínua e publicação autorizadas pelo dono. Atualizar o pacote privado da Fábrica 3D com cursos, navegação por produto, demonstrações dos postos e conferências de qualidade. Preservar o acesso da Direção, as permissões do RH e o atalho existente. Manter simulações separadas dos registros de produção.
+
 ## Processos ao Vivo · Equipe e localização · codex · 27/12/2026
 
 Extensão do trabalho da Empresa Avatar a pedido do dono. Usar o quadro do RH e os setores do organograma em leitura. Fotos em memória somente na sessão autorizada. Incluir vista externa e acesso a rotas iniciadas pelo usuário, sem publicar cadastros, trajetos, fotos de pessoas ou registros de O.S. no repositório. Consulta individual de idade e situação dos documentos ocupacionais apenas para o titular com administração ativa do RH. Nenhum dado dessa consulta segue para a maquete. A instalação com guindauto e a conferência do Almoxarifado são atividades de treino no pacote privado. Não há comandos nos equipamentos nem gravações no PCP.
