@@ -13,7 +13,7 @@ import './central-shell.css';
 const EMOJIS_MODULOS = {financeiro:'💳',virada:'🚀','ferramenta-ia':'🧠',compromissos:'📅',agenda:'🗓️','calendario-empresa':'📅','contas-atrasadas':'💰',orcamentos:'📋',bancos:'🏦',marketing:'📣',licitacoes:'⚖️',glossario:'📖',manutencoes:'🛠️',patrimonio:'🏠',permutas:'🤝',campanhas:'🎯',documentos:'📁'};
 const EMOJIS_SISTEMAS = {rh:'👥',pcp:'🏭',brief:'📏',dre:'📊',compras:'🛒',pops:'📚',vof:'🧭',domo:'🏗️',bosques:'🌳',central:'👤',diamond:'💎',minaslab:'🔬'};
 
-export default function CentralShell({children,sessao,aoSair,controles}) {
+export default function CentralShell({children,sessao,aoSair,controles,treinamento}) {
   const review = import.meta.env.MODE === 'review';
   const location = useLocation();
   const [menu,setMenu] = useState(false);
@@ -102,7 +102,7 @@ export default function CentralShell({children,sessao,aoSair,controles}) {
     </aside>
     <div ref={conteudoRef} className="review-main">
       <header className="review-top sem-impressao"><div><button type="button" className="review-desktop-toggle" aria-label={recolhida?'Expandir lateral':'Recolher lateral'} title={recolhida?'Expandir lateral':'Recolher lateral'} aria-expanded={!recolhida} aria-controls="menu-painel" onClick={()=>setRecolhida(v=>!v)}><Menu size={20}/></button><button ref={abrirRef} className="review-menu-toggle" aria-expanded={menu} aria-controls="menu-painel" aria-label={menu?'Fechar navegação':'Abrir navegação'} onClick={()=>setMenu(!menu)}>{menu?<X size={22}/>:<Menu size={22}/>}</button><Link to="/">Painel de Gestão</Link><ChevronRight size={12}/><span>{titulo}</span></div>
-        {ehDirecao(sessao) && !sessao.trocarSenha && location.pathname !== '/fabrica-3d' &&
+        {(ehDirecao(sessao) || treinamento) && !sessao.trocarSenha && location.pathname !== '/fabrica-3d' &&
           <Link className="review-fabrica" to="/fabrica-3d"
             state={{origemFabrica: location.pathname + location.search + location.hash}}>
             <Box aria-hidden="true" size={19} strokeWidth={1.8}/>

@@ -29,6 +29,7 @@ import Login from "./pages/Login.jsx";
 const OrganogramaVivo = lazy(() => import("./pages/OrganogramaVivo.jsx"));
 const Financeiro = lazy(() => import("./pages/Financeiro.jsx"));
 const Fiscal = lazy(() => import("./pages/Fiscal.jsx"));
+import {useFabrica} from './lib/useFabrica.js';
 const Fabrica3D = lazy(() => import("./pages/Fabrica3D.jsx"));
 const MeuEmail = lazy(() => import("./pages/MeuEmail.jsx"));
 const CentralComercial = lazy(() => import("./pages/CentralComercial.jsx"));
@@ -96,6 +97,8 @@ export default function App() {
   const location=useLocation();
   const colaboracao=location.pathname==='/colaborar';
   const [sessao, setSessao] = useState(() => getSessao());
+  const diretaFabrica=/^\/fabrica-3d\/?$/.test(location.pathname);
+  const acessoFabrica=useFabrica(colaboracao ? null : sessao,diretaFabrica);
 
   // Mantem a tela em sincronia com o logout (inclusive o automatico, disparado
   // por sessao expirada dentro de uma chamada de dados).
@@ -136,17 +139,22 @@ export default function App() {
     );
   }
 
-  if (/^\/fabrica-3d\/?$/.test(location.pathname)) {
-    if (!ehDirecao(sessao)) return <Layout sessao={sessao}><SemAcesso /></Layout>;
+  if (diretaFabrica) {
+    if (acessoFabrica==='aguarde') return <p className="p-6" role="status">Conferindo acesso à Fábrica 3D…</p>;
+    if (acessoFabrica==='falha') return <Layout sessao={sessao}><div className="p-6">
+      <p role="alert">Não foi possível conferir o acesso à Fábrica 3D.</p>
+      <button className="mt-3 underline" onClick={()=>window.location.reload()}>Tentar novamente</button>
+    </div></Layout>;
+    if (acessoFabrica==='negado') return <Layout sessao={sessao}><SemAcesso /></Layout>;
     return <GuardaDeRota chave={location.key}>
       <Suspense fallback={<p role="status" className="p-6">Abrindo a Fábrica 3D…</p>}>
-        <Fabrica3D key={sessao.usuario + location.key} usuario={sessao.usuario} />
+        <Fabrica3D treino={acessoFabrica==='treino'} key={sessao.usuario + location.key} usuario={sessao.usuario} />
       </Suspense>
     </GuardaDeRota>;
   }
 
   return (
-    <Layout sessao={sessao} key={sessao.usuario}>
+    <Layout sessao={sessao} key={sessao.usuario} treinamento={acessoFabrica==='treino'}>
       {/* O Suspense e OBRIGATORIO com rota preguicosa: sem ele, a primeira
           troca de tela derruba o painel inteiro em vez de esperar o arquivo.
           O aviso e discreto de proposito -- a espera e de milissegundos numa

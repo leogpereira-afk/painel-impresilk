@@ -24,7 +24,7 @@ function useTema() {
   return [escuro, () => setEscuro((v) => !v)];
 }
 
-export default function Layout({ children, sessao }) {
+export default function Layout({ children, sessao, treinamento }) {
   const location = useLocation();
   const [escuro, alternarTema] = useTema();
   const { modoDemo, mostraErp, atualizadoEm, recarregar, carregando, falhaSync, limparFalhaSync,
@@ -46,7 +46,7 @@ export default function Layout({ children, sessao }) {
     window.scrollTo({top:0,behavior:"instant"});
   }, [location.pathname]);
 
-  return <CentralShell sessao={sessao} aoSair={() => sair()} controles={<>
+  return <CentralShell treinamento={treinamento} sessao={sessao} aoSair={() => sair()} controles={<>
     {modoDemo && <span className="chip-warn">Demonstração</span>}
     {mostraErp && f && <span className={f.parado ? "chip-bad" : f.velho ? "chip-warn" : "chip"}><Clock size={13}/>{f.texto}{f.parado ? " · parado" : f.velho ? " · atrasado" : ""}</span>}
     {mostraErp && <button type="button" className="btn-ghost" disabled={carregando} onClick={recarregar} aria-label="Sincronizar os dados"><RefreshCw size={18} className={carregando ? "animate-spin" : ""}/></button>}

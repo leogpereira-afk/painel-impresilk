@@ -1,3 +1,7 @@
+## Processos ao Vivo · Treino da equipe e frota · codex · 27/12/2026
+
+Autorização do dono para mostrar a Fábrica 3D a um grupo definido. O servidor confere conta, pessoa e setor. Entrega privada de um simulador de ensino separado, com os pisos de produção, máquinas, peças e frota. Preservar o pacote completo da Direção e as permissões do RH. Nenhuma alteração de senha ou permissão de outros sistemas.
+
 ## Processos ao Vivo · Ensino e revisão das jornadas · codex · 27/12/2026
 
 Revisão contínua e publicação autorizadas pelo dono. Atualizar o pacote privado da Fábrica 3D com cursos, navegação por produto, demonstrações dos postos e conferências de qualidade. Preservar o acesso da Direção, as permissões do RH e o atalho existente. Manter simulações separadas dos registros de produção.
