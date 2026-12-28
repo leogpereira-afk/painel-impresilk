@@ -1,3 +1,7 @@
+## Auditoria de navegação · codex · 28/12/2026
+
+Revisar o retorno pelo histórico com o menu aberto e os cartões de campanhas em telas estreitas. Preservar conteúdo e permissões. Publicação autorizada após os testes.
+
 ## Navegação do Painel · codex · 28/12/2026
 
 Aplicar o padrão de aplicativo da Fábrica 3D à navegação comum do Painel no celular e no computador. Manter o conteúdo, os destinos, as regras de acesso e o retorno dos módulos.

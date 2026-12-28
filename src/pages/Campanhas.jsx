@@ -422,7 +422,7 @@ function CartaoCampanha({ c, aoAbrir, contra, aoDuplicar, aoProxima, salvando = 
   const lider = c.porCliente[0] || null;
   return (
     <article
-      className={`w-full rounded-xl border bg-white p-4 text-left transition hover:border-brand-300 hover:shadow-sm ${
+      className={`w-full min-w-0 break-words rounded-xl border bg-white p-4 text-left transition hover:border-brand-300 hover:shadow-sm ${
         c.encerrada ? "border-slate-200 opacity-70" : "border-slate-200"
       }`}
     >
@@ -432,7 +432,7 @@ function CartaoCampanha({ c, aoAbrir, contra, aoDuplicar, aoProxima, salvando = 
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <button className="min-h-11 text-left font-semibold text-slate-800" onClick={()=>aoAbrir(c.id)}>{c.nome || "sem nome"} · Abrir</button>
+            <button className="min-h-11 min-w-0 text-left font-semibold text-slate-800" onClick={()=>aoAbrir(c.id)}>{c.nome || "sem nome"} · Abrir</button>
             {aoDuplicar && (
               <button
                 type="button"
@@ -4155,7 +4155,7 @@ export default function Campanhas() {
       {abaLista === "produtos" && <AbaProdutos />}
 
       {abaLista === "campanhas" && (listaDoAno.length ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {listaDoAno.map((c) => (
             <CartaoCampanha key={c.id} c={c} aoAbrir={setAberta} contra={contraAnterior.get(c.id)} aoDuplicar={duplicar} aoProxima={criarProximaDoCartao} salvando={salvando} hoje={hoje} />
           ))}

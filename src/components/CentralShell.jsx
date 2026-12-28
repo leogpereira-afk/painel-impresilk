@@ -119,7 +119,7 @@ export default function CentralShell({children,sessao,aoSair,controles,treinamen
     setMenu(false);
     setConta(false);
     setBusca('');
-  },[location.key]);
+  },[location.key,location.pathname,location.search,location.hash]);
   useEffect(()=>{
     if(!conta)return;
     const fora = e=>{if(!contaRef.current?.contains(e.target))setConta(false);};
