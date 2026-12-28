@@ -27,7 +27,7 @@
 .com-rotina-topo{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:14px;position:relative}
 .com-rotina-topo .com-atalhos-nf{margin:0;gap:6px}
 .com-rotina-topo .com-atalhos-nf>.btn-outline,.com-rotina-topo .com-tools-drawer>summary,.com-rotina-acoes :is(.btn-primary,.btn-outline){border-radius:10px;min-height:42px;font-size:12px;font-weight:600;padding:9px 12px;gap:7px}
-.com-rotina-topo .com-atalhos-nf>.btn-outline{color:var(--at-ink)}
+.com-rotina-topo .com-atalhos-nf>.btn-outline{color:var(--at-ink);background-color:var(--at-fundo)}
 .com-rotina-topo .com-atalhos-nf>.btn-outline svg{color:var(--at-azul)}
 .com-rotina-topo .com-atalhos-nf>.btn-outline:disabled{color:var(--com-muted)}
 .com-rotina-topo .com-tools-drawer {margin:0}

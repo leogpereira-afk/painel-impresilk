@@ -1,3 +1,4 @@
+import {areaDoPainel} from '../lib/rolagem-painel.js';
 import React,{useEffect,useState,useMemo,useRef} from 'react';
 import {LayoutDashboard,ArrowUpRight,ArrowDownLeft,CreditCard,BookOpen,Files,FolderOpen,Search,Printer,X,RefreshCw,ChevronDown,ShieldCheck,CheckCheck,Users,UserRound,Truck,Landmark,Scale,Ellipsis} from 'lucide-react';
 import {chaveAcesso,confirmarEquipe,consultarFinanceiro,obterArquivo} from '../services/financeiro.js';
@@ -57,7 +58,7 @@ function Painel({dados,empresa,mudarEmpresa,atualizar,abrirArquivo,hoje,navegaca
   const avisos=avisosDocumentos(dados,hoje,empresa);
   const cartoes=resumoCartoes(dados.acesso.conferencia?dados.cartoes||[]:[],{banco,periodo,empresa});
   function ir(id,alvo=null,pesquisa=''){
-    mudar(id);focar(alvo);expandir(false);buscar(false);digitar(pesquisa);ver(null);listar(null);window.scrollTo({top:0,behavior:'instant'});
+    mudar(id);focar(alvo);expandir(false);buscar(false);digitar(pesquisa);ver(null);listar(null);areaDoPainel().scrollTo({top:0,behavior:'instant'});
   }
   const abrir=t=>ver(t);
   const mostrar=(titulo,itens)=>listar({titulo,itens});

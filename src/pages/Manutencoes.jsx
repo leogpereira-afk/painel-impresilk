@@ -1,3 +1,4 @@
+import {areaDoPainel} from '../lib/rolagem-painel.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleCheck, Info, Plus, Search, ShoppingCart, X } from "lucide-react";
@@ -125,7 +126,7 @@ function ManutencoesConteudo() {
   const direto = itemSelecionado && vm.lista[0];
   const detalhe = vm.lista.find(i => i.id === aberto) || (!custos && direto);
   function abrirFicha(id) {
-    origemDetalhe.current = { botao:document.activeElement, y:window.scrollY };
+    origemDetalhe.current = { botao:document.activeElement, y:areaDoPainel().scrollTop };
     setAberto(id);
     requestAnimationFrame(() => topo.current?.focus());
   }
@@ -135,7 +136,7 @@ function ManutencoesConteudo() {
     requestAnimationFrame(() => {
       if (anterior?.botao?.isConnected) anterior.botao.focus({preventScroll:true});
       else topo.current?.focus({preventScroll:true});
-      window.scrollTo(0, anterior?.y || 0);
+      areaDoPainel().scrollTo(0, anterior?.y || 0);
     });
   }
   function abrirForm(ativoId = "", agendar = false, registro = null) {

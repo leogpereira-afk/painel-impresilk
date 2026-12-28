@@ -1,3 +1,4 @@
+import {areaDoPainel} from '../lib/rolagem-painel.js';
 import SilkHeader from '../components/SilkHeader.jsx';
 import Newsletter from '../components/marketing/newsletter/Newsletter.jsx';
 /* MARKETING: o Centro de Comando (etapa a2, 11/10/2026).
@@ -248,8 +249,9 @@ export default function Marketing() {
     const el = topo.current;
     if (!el) return;
     // O fim do título é onde a fileira começa.
-    const y = el.getBoundingClientRect().bottom + window.scrollY;
-    if (window.scrollY > y) window.scrollTo({ top: y });
+    const area = areaDoPainel();
+    const delta = el.getBoundingClientRect().bottom - area.getBoundingClientRect().top;
+    if (delta < 0) area.scrollBy({ top: delta });
   }, [vista]);
 
   const avisar = useCallback((texto, tom = 'ok') => {

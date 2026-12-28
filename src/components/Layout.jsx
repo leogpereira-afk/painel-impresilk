@@ -1,7 +1,6 @@
 import AvisoReunioes from "./AvisoReunioes.jsx";
 import CentralShell from "./CentralShell.jsx";
 import {useEffect,useLayoutEffect,useState} from "react";
-import {useLocation} from "react-router-dom";
 import {Moon,Sun,Clock,RefreshCw} from "lucide-react";
 import {useApp} from "../config/store.jsx";
 import {sair,podeAbrir} from "../lib/sessao.js";
@@ -25,7 +24,6 @@ function useTema() {
 }
 
 export default function Layout({ children, sessao, treinamento }) {
-  const location = useLocation();
   const [escuro, alternarTema] = useTema();
   const { modoDemo, mostraErp, atualizadoEm, recarregar, carregando, falhaSync, limparFalhaSync,
           fontesQueFalharam = [] } = useApp();
@@ -41,12 +39,8 @@ export default function Layout({ children, sessao, treinamento }) {
     return () => clearInterval(t);
   }, [mostraErp]);
 
-  // Troca de rota fecha a gaveta (senao ela fica por cima do conteudo novo).
-  useEffect(() => {
-    window.scrollTo({top:0,behavior:"instant"});
-  }, [location.pathname]);
-
-  return <CentralShell treinamento={treinamento} sessao={sessao} aoSair={() => sair()} controles={<>
+  const avisoDados = mostraErp && f && (f.parado || f.velho) ? (f.parado ? 'Dados parados' : 'Dados atrasados') : '';
+  return <CentralShell avisoDados={avisoDados} treinamento={treinamento} sessao={sessao} aoSair={() => sair()} controles={<>
     {modoDemo && <span className="chip-warn">Demonstração</span>}
     {mostraErp && f && <span className={f.parado ? "chip-bad" : f.velho ? "chip-warn" : "chip"}><Clock size={13}/>{f.texto}{f.parado ? " · parado" : f.velho ? " · atrasado" : ""}</span>}
     {mostraErp && <button type="button" className="btn-ghost" disabled={carregando} onClick={recarregar} aria-label="Sincronizar os dados"><RefreshCw size={18} className={carregando ? "animate-spin" : ""}/></button>}

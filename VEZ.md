@@ -1,3 +1,7 @@
+## Navegação do Painel · codex · 28/12/2026
+
+Aplicar o padrão de aplicativo da Fábrica 3D à navegação comum do Painel no celular e no computador. Manter o conteúdo, os destinos, as regras de acesso e o retorno dos módulos.
+
 ## Processos ao Vivo · Conferência numerada em 3D · codex · 27/12/2026
 
 Comparar veículos, guindauto e máquinas com as referências da empresa na visão da Direção. Preservar as permissões do inventário e o recorte das fotos de veículos. Apenas leitura.

@@ -1,3 +1,4 @@
+import {areaDoPainel} from '../../lib/rolagem-painel.js';
 import {equipamentosComBens} from '../../lib/calc/area-bem.js';
 import {usePessoasRH,comNomeRH} from './PessoasRH.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -70,7 +71,7 @@ function CartaoMaquina({item, consulta, fotos, revisaoFotos, aoVerBem, aoEditar,
     // Uma nova aba segue o link normal. Na aba atual a posição vem do clique.
     if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     e.preventDefault();
-    const origemMaquinas = {...consulta, focoId:item.id, scrollY:Math.max(0,window.scrollY)};
+    const origemMaquinas = {...consulta, focoId:item.id, scrollY:Math.max(0,areaDoPainel().scrollTop)};
     navegar(servicos, {state:{origemMaquinas}});
   }
   return <article className="pat-maq-cartao" aria-label={nome}>
@@ -180,7 +181,7 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
   const manualAberto = maquinas && params.has('manual');
   const guardarPosicao = (e, manualId) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-    restaurar.current = {alvo:e.currentTarget.id, scrollY:window.scrollY, itemId, manualId};
+    restaurar.current = {alvo:e.currentTarget.id, scrollY:areaDoPainel().scrollTop, itemId, manualId};
   };
   const voltarDaCentral = () => setParams(p => {
     const n = new URLSearchParams(p);
@@ -200,7 +201,7 @@ export default function EquipamentosPatrimonio({ tipo, sessao, bens = [], setore
       restaurar.current = null;
       const alvo = document.getElementById(destino.alvo) || buscaRef.current;
       alvo?.focus({preventScroll:true});
-      window.scrollTo({top:destino.scrollY || 0, behavior:'instant'});
+      areaDoPainel().scrollTo({top:destino.scrollY || 0, behavior:'instant'});
     });
     return () => cancelAnimationFrame(quadro);
   }, [maquinas, manualAberto, relatorio, ativos, carregando, podeVerBem, vinculos, erroVinculos, busca, carregandoPessoas]);
