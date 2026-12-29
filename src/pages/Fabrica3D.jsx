@@ -8,6 +8,7 @@ import { comCracha } from '../lib/sessao.js';
 import { abrirPacote, destinoPainel, estadoFabrica } from '../lib/fabrica-3d.mjs';
 import { referenciasDaFabrica, referenciaPermitida } from '../lib/fabrica-referencias.mjs';
 import { canalOperacional } from '../lib/fabrica-operacao.mjs';
+import { atenderTrilha, canalDoSimulado, destinoEscola, guiasDaEscola } from '../lib/fabrica-escola.mjs';
 import { canalDaEquipe } from '../lib/fabrica-equipe.mjs';
 import FabricaVisor from './FabricaVisor.jsx';
 import {postosVisor} from '../lib/fabrica-visor.mjs';
@@ -19,6 +20,7 @@ export default function Fabrica3D({ usuario, treino }) {
   const {key, state} = useLocation();
   const navigate = useNavigate();
   const quadro = useRef(null);
+  const guias = useRef(new Map());
   const referencias = useRef(new Map());
   const [visor, mostrarVisor] = useState(null);
   const fecharVisor = useCallback(()=>mostrarVisor(null),[]);
@@ -46,6 +48,7 @@ export default function Fabrica3D({ usuario, treino }) {
         const resposta = await comCracha(API + '/painel-fabrica-3d', {signal,cache:'no-store'});
         const html = await abrirPacote(resposta, atualizar);
         if (!signal.aborted) {
+          guias.current = guiasDaEscola(html);
           if (treino) {
             if (!html.includes('<meta name="impresilk-modo" content="treino">')) throw Error('Versão incompatível');
             mostrar(html);
@@ -64,6 +67,7 @@ export default function Fabrica3D({ usuario, treino }) {
   },[cofre,tentativa,treino]);
 
   useEffect(() => {
+    const simulado=canalDoSimulado(opcoes=>comCracha(API+'/painel-fabrica-3d?simulado=34',opcoes));
     const equipe=treino ? null : canalDaEquipe(opcoes=>comCracha(API + '/painel-organograma',opcoes));
     const operacao=treino ? null : canalOperacional(
       signal=>comCracha(API + '/painel-fabrica-operacao',{cache:'no-store',signal}),
@@ -77,6 +81,17 @@ export default function Fabrica3D({ usuario, treino }) {
       if (msg?.tipo === 'impresilk:fabrica:voltar') {
         cofre.encerrar();
         navigate(destino,{replace:true});
+      } else if (msg?.tipo === 'impresilk:escola:simulado') {
+        void simulado.atender(msg, evento.ports);
+      } else if (msg?.tipo === 'impresilk:escola:trilha') {
+        const resposta = atenderTrilha(usuario, msg);
+        if (resposta) origem.postMessage(resposta, '*');
+      } else if (msg?.tipo === 'impresilk:escola:abrir') {
+        const pedido = destinoEscola(msg.destino, msg.id, guias.current);
+        if (pedido) {
+          abrirApoio(pedido);
+          origem.postMessage({tipo:'impresilk:escola:aberta'}, '*');
+        }
       } else if (treino) {
         return;
       } else if (msg?.tipo === 'impresilk:fabrica:operacao') {
@@ -115,8 +130,8 @@ export default function Fabrica3D({ usuario, treino }) {
       }
     }
     window.addEventListener('message', receber);
-    return () => { comparacao?.abort(); equipe?.fechar(); operacao?.fechar(); window.removeEventListener('message', receber); };
-  },[cofre,navigate,destino,treino]);
+    return () => { comparacao?.abort(); simulado.fechar(); equipe?.fechar(); operacao?.fechar(); window.removeEventListener('message', receber); };
+  },[cofre,navigate,destino,treino,usuario]);
 
   if (documento) return <><iframe title="Fábrica 3D" ref={quadro} srcDoc={documento}
     sandbox={treino ? 'allow-scripts' : 'allow-scripts allow-downloads allow-modals'} referrerPolicy="no-referrer"

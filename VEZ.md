@@ -1,3 +1,7 @@
+## Fábrica 3D · Escola 3D · codex · 29/12/2026
+
+Implementação e publicação autorizadas pelo dono. Integrar os percursos de estudo de máquinas, produtos e conduta com provas de treino e atalhos à Escola. Preservar as permissões, os históricos oficiais e os pacotes privados. Não publicar conteúdos, respostas ou cadastros no repositório.
+
 ## Auditoria de navegação · codex · 28/12/2026
 
 Revisar o retorno pelo histórico com o menu aberto e os cartões de campanhas em telas estreitas. Preservar conteúdo e permissões. Publicação autorizada após os testes.

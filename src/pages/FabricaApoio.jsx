@@ -89,6 +89,7 @@ function Ficha({apoio}) {
 export default function FabricaApoio({apoio,fechar}) {
   const caixa=useRef(null);
   const privado=apoio.tipo==='perfil';
+  const ensino=apoio.tipo==='ensino';
   const fontes=apoio.tipo==='fontes'||apoio.tipo==='escola';
   useEffect(()=>{
     const el=caixa.current;
@@ -103,10 +104,23 @@ export default function FabricaApoio({apoio,fechar}) {
     onClick={e=>{if(e.target===e.currentTarget)fechar();}}
     className="fixed inset-0 m-auto max-h-[93dvh] w-[min(95vw,580px)] rounded-2xl border bg-white p-0 text-slate-800 shadow-xl backdrop:bg-slate-950/55">
     <section className="space-y-3 p-4 sm:p-6">
-      <header className="flex items-center justify-between"><h2 className="text-lg font-bold" id="fabrica-apoio">{privado?'RH · Consulta individual':fontes?'Impresilk · Referências':'Planejar no Google Maps'}</h2>
+      <header className="flex items-center justify-between"><h2 className="text-lg font-bold" id="fabrica-apoio">{ensino?'Escola Impresilk':privado?'RH · Consulta individual':fontes?'Impresilk · Referências':'Planejar no Google Maps'}</h2>
         <button type="button" aria-label="Fechar e voltar à fábrica" onClick={fechar} className="rounded-xl bg-slate-100 p-3"><X aria-hidden="true" size={17}/></button>
       </header>
-      {privado?<Ficha apoio={apoio}/>:fontes?<Fontes apoio={apoio}/>:<Rota apoio={apoio}/>}
+      {ensino?<div className="space-y-4">
+        <p className="font-semibold">{apoio.nome}</p>
+        <p className="text-sm leading-relaxed">{apoio.drive
+          ? 'Abra o documento com sua conta autorizada do Drive. Para continuar o treino, volte a esta aba.'
+          : 'Use seu crachá pessoal na Escola. Lá você confere as atividades liberadas e o histórico oficial. Para continuar o treino, volte a esta aba.'}</p>
+        <div className="flex flex-wrap gap-2">
+          <a href={apoio.link} rel="noopener noreferrer" target="_blank" referrerPolicy="no-referrer"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-800 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-900"
+            onClick={()=>setTimeout(fechar,0)}>
+            Abrir em nova aba <ExternalLink size={16} aria-hidden="true"/>
+          </a>
+          <button type="button" onClick={fechar} className="min-h-11 rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-200">Voltar à Fábrica</button>
+        </div>
+      </div>:privado?<Ficha apoio={apoio}/>:fontes?<Fontes apoio={apoio}/>:<Rota apoio={apoio}/>}
     </section>
   </dialog>;
 }
