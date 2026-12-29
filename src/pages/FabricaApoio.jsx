@@ -109,7 +109,9 @@ export default function FabricaApoio({apoio,fechar}) {
       </header>
       {ensino?<div className="space-y-4">
         <p className="font-semibold">{apoio.nome}</p>
-        <p className="text-sm leading-relaxed">{apoio.drive
+        <p className="text-sm leading-relaxed">{apoio.fabricante
+          ? 'Referência externa do fabricante. Confira o modelo e a versão com o instrutor. Volte a esta aba para continuar o exercício.'
+          : apoio.drive
           ? 'Abra o documento com sua conta autorizada do Drive. Para continuar o treino, volte a esta aba.'
           : 'Use seu crachá pessoal na Escola. Lá você confere as atividades liberadas e o histórico oficial. Para continuar o treino, volte a esta aba.'}</p>
         <div className="flex flex-wrap gap-2">

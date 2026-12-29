@@ -13,8 +13,30 @@ const rotas = new Map([
   ['pop', ['Procedimento', 'pop/', /^pop-[a-z]{2,5}-[0-9]{2}$/]],
 ]);
 
-// Os três identificadores privados vivem exclusivamente no pacote autenticado.
+const fabricantes = new Map([
+  ['flama', ['Manual da Flama', 'https://boxersoldas.com.br/wp-content/uploads/2026/01/MANUAL-FLAMA-161-BV-2-1.pdf#page=19']],
+  ['mig', ['Manual MIGFLEX', 'https://boxersoldas.com.br/wp-content/uploads/2025/12/MANUAL-MIGFLEX-250.pdf#page=20']],
+  ['prool', ['Demonstração Prool', 'https://prool.com.br/prool-refiladeira/']],
+  ['gweike', ['Gweike LCW1500II', 'https://www.gwklaser.com/about/exhibition/zh-20231120.html']],
+  ['metalique', ['Ficha Metalique', 'https://metalique.com.br/produto/laser-fiber']],
+  ['esab', ['Manuais ESAB', 'https://manuals.esab.com/']],
+  ['roland', ['Manual SG-540', 'https://downloadcenter.rolanddg.com/contents/manuals/SG-300_540_USE_EN_R1_POR_DIB.pdf#page=56']],
+  ['baydtf', ['Ficha BN-300', 'https://cnbaysoon.com/baysoon-bn-300uv-30cm-uv-dtf-sticker-printer/']],
+  ['bayroll', ['Família BN-1602Li', 'https://cnbaysoon.com/baysoon-bn-1602li-1802li-1-8m-eco-solvent-printer-for-vinyl/']],
+  ['myprinter', ['Variantes Z4', 'https://www.arkombrasil.com.br/plotter-de-impressao-myprinter-z4-1801']],
+  ['magic', ['Família Magic CCD', 'https://akad.com.br/products/novacut-magic-1325-130w-cnc-laser-co-com-ccd']],
+  ['schulz', ['Assistência Schulz', 'https://www.schulz.com.br/pt_BR/pos-venda#assistencia-autorizada']],
+  ['ninal', ['Ficha NinaCut 2516L', 'https://bannerjet.com.br/ninacut-2516l/']],
+  ['plotter', ['Linha NovaCut', 'https://akad.com.br/collections/plotter-de-recorte-novacut']],
+]);
+
+// Os identificadores do Drive vêm exclusivamente do pacote autenticado.
 const guias = new Map([
+  ['sgdrive','SG-540 no Drive'],
+  ['caderno','Caderno 03'],
+  ['novajet','Manual UV'],
+  ['acabamento','Caderno 05'],
+  ['gwprec','Cuidados Gweike'],
   ['codigo','Código de Ética e Conduta'],
   ['ampla','Manual da linha Targa XT'],
   ['ninacut','Ficha de instalação da NinaCut'],
@@ -35,6 +57,10 @@ export function guiasDaEscola(html) {
 }
 
 export function destinoEscola(destino, id, documentos) {
+  if (fabricantes.has(destino)) {
+    const [nome, link] = fabricantes.get(destino);
+    return {tipo:'ensino', alvo:destino, nome, link, fabricante:true};
+  }
   if (guias.has(destino) && documentos?.has(destino)) {
     return {tipo:'ensino', alvo:destino, nome:guias.get(destino), drive:true,
       link:'https://drive.google.com/file/d/' + documentos.get(destino) + '/view'};

@@ -105,3 +105,19 @@ test('o link do documento vem do pacote e ignora o destino externo sugerido pelo
   assert.equal(destinoEscola('ampla',ref,docs),null);
   assert.equal(destinoEscola('codigo',ref,guiasDaEscola('/*escola3d-guias*/{invalid}/*fim-guias*/')),null);
 });
+
+test('a oficina usa endereços fixos e exige a referência privada para documentos internos',()=>{
+  const ref='documento-da-escola-exemplo-123456789';
+  const docs=guiasDaEscola('/*escola3d-guias*/'+JSON.stringify({caderno:ref,sgdrive:'../invalido'})+'/*fim-guias*/');
+  assert.equal(destinoEscola('caderno','https://example.org',docs)?.link,'https://drive.google.com/file/d/'+ref+'/view');
+  assert.equal(destinoEscola('sgdrive','123',docs),null);
+  assert.equal(destinoEscola('caderno',ref),null);
+  for (const alvo of ['flama','mig','prool','gweike','metalique','esab','roland','baydtf','bayroll','myprinter','magic','schulz','ninal','plotter']) {
+    const a=destinoEscola(alvo,'https://example.org',docs);
+    assert.equal(a.fabricante,true);
+    assert.equal(new URL(a.link).protocol,'https:');
+    assert.equal(a.link.includes('example.org'),false);
+    assert.deepEqual(a,destinoEscola(alvo));
+  }
+  assert.equal(destinoEscola('roland/../../',''),null);
+});

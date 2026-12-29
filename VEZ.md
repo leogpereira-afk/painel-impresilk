@@ -1,3 +1,7 @@
+## Fábrica 3D · Operação simulada · codex · 29/12/2026
+
+Treino passo a passo das máquinas e acesso a referências técnicas. Publicação autorizada pelo dono. Preservar os dados privados, as permissões e as avaliações oficiais. O Painel só abre páginas predefinidas dos fabricantes ou material do pacote autenticado.
+
 ## Fábrica 3D · Escola 3D · codex · 29/12/2026
 
 Implementação e publicação autorizadas pelo dono. Integrar os percursos de estudo de máquinas, produtos e conduta com provas de treino e atalhos à Escola. Preservar as permissões, os históricos oficiais e os pacotes privados. Não publicar conteúdos, respostas ou cadastros no repositório.
